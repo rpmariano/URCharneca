@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { confirmAction } from './ConfirmHost'
-import { Bus, Copy, Download, ExternalLink, FileDown, FileText, Megaphone, Pencil, RefreshCw, Trash2, Trophy, UserPlus } from 'lucide-react'
+import { Bus, CheckCheck, ChevronDown, ChevronUp, Copy, Download, ExternalLink, FileDown, FileText, Megaphone, Pencil, RefreshCw, Trash2, Trophy, UserPlus } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import type { RegistrationBulkAction } from '../context/AppContext'
@@ -164,6 +164,9 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
   const [vanLocDraft, setVanLocDraft] = useState(race.van_departure_location || 'Sociedade U.R. Charneca')
   const [vehiclesDraft, setVehiclesDraft] = useState<RaceVehicle[]>(() => getRaceVehicles(race))
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [exportOpen, setExportOpen] = useState(false)
+  const [rosterOpen, setRosterOpen] = useState(false)
+  const [docsOpen, setDocsOpen] = useState(false)
 
   const openVehiclesSheet = () => {
     const existingVehicles = getRaceVehicles(race)
@@ -450,7 +453,11 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
               )}
             </div>
 
-            {race.documents && race.documents.length > 0 ? (
+            {isPast && !docsOpen && (race.documents?.length ?? 0) > 0 ? (
+              <Button variant="secondary" size="sm" aria-expanded={false} onClick={() => setDocsOpen(true)}>
+                <ChevronDown className="w-4 h-4" aria-hidden="true" /> Ver documentos ({race.documents?.length})
+              </Button>
+            ) : race.documents && race.documents.length > 0 ? (
               <div className="rule-list">
                 {race.documents.map((doc) => (
                   <a
@@ -482,7 +489,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
               </p>
             )}
 
-            <div className="bg-[var(--surface-raised)] p-3.5 space-y-2">
+            {(!isPast || docsOpen) && <div className="bg-[var(--surface-raised)] p-3.5 space-y-2">
               <div className="t-small text-[var(--text-1)]">
                 {isPast
                   ? 'Prova concluída. Arquivo documental sincronizado.'
@@ -506,7 +513,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
                   </Button>
                 )}
               </div>
-            </div>
+            </div>}
           </section>
         )}
 
@@ -686,8 +693,19 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
 
         {/* Inscritos */}
         <section className="py-6 space-y-4">
-          <SectionTitle title="Quem vai" count={raceRegs.length} />
+          <SectionTitle title={isPast ? 'Quem foi' : 'Quem vai'} count={raceRegs.length} />
           {raceRegs.length === 0 && <p className="rule-top pt-3 t-body text-[var(--text-2)]">Ainda ninguém se inscreveu. Sê o primeiro.</p>}
+          {canManage && pendingCount > 0 && (
+            <Button block onClick={() => confirmAllPendingForRace(race.id)}>
+              <CheckCheck className="w-4 h-4" aria-hidden="true" /> Confirmar {pendingCount === 1 ? 'o pedido pendente' : `os ${pendingCount} pedidos pendentes`}
+            </Button>
+          )}
+          {isPast && raceRegs.length > 0 && (
+            <Button variant="secondary" size="sm" aria-expanded={rosterOpen} onClick={() => setRosterOpen((v) => !v)}>
+              {rosterOpen ? <ChevronUp className="w-4 h-4" aria-hidden="true" /> : <ChevronDown className="w-4 h-4" aria-hidden="true" />}
+              {rosterOpen ? 'Esconder a lista' : `Ver a lista (${raceRegs.length})`}
+            </Button>
+          )}
           {canManage && raceRegs.length > 0 && (
             <ContextualHint id="admin-select">
               Escolhe inscrições com a caixa à esquerda para confirmar ou marcar dorsais só de algumas. "Pendentes" e "Todos" escolhem de uma vez.
@@ -699,14 +717,9 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
                 Pendentes ({pendingCount})
               </Chip>
               <Chip onClick={() => setSelected(new Set(raceRegs.map((r) => r.id)))}>Todos ({raceRegs.length})</Chip>
-              {selected.size > 0 && (
-                <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
-                  Limpar
-                </Button>
-              )}
             </div>
           )}
-          {byDistance.map(([dist, list]) => (
+          {(!isPast || rosterOpen) && byDistance.map(([dist, list]) => (
             <div key={dist}>
               <h3 className="flex items-baseline justify-between gap-3 pb-1.5 t-body t-strong text-[var(--text-1)]">
                 <span>{dist}</span>
@@ -730,22 +743,30 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
             </div>
           ))}
           {canManage && selected.size > 0 && (
-            <div className="card-raised p-4 space-y-3 sheet-in" role="region" aria-label="Ações sobre as inscrições escolhidas">
-              <div className="t-body t-strong text-[var(--text-1)]">
-                {selected.size} {selected.size === 1 ? 'inscrição escolhida' : 'inscrições escolhidas'}
-              </div>
-              <div className="grid grid-cols-1 gap-2">
-                <Button disabled={eligibleConfirm === 0} onClick={() => runOnSelected('confirm')}>
-                  Confirmar inscrição ({eligibleConfirm})
+            <div
+              className="sticky z-20 bottom-[calc(92px+env(safe-area-inset-bottom,0px))] bg-[var(--surface-card)] border-2 border-[var(--text-1)] p-3 space-y-2.5 sheet-in"
+              role="region"
+              aria-label="Ações sobre as inscrições escolhidas"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <span className="t-body t-strong text-[var(--text-1)]">
+                  {selected.size} {selected.size === 1 ? 'escolhida' : 'escolhidas'}
+                </span>
+                <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+                  Limpar
                 </Button>
-                <Button variant="secondary" disabled={eligibleAtClub === 0} onClick={() => runOnSelected('bib_at_club')}>
+              </div>
+              <div className="grid grid-cols-3 gap-2 [&>button]:!whitespace-normal [&>button]:!px-1.5 [&>button]:leading-tight [&>button]:text-center">
+                <Button size="sm" disabled={eligibleConfirm === 0} onClick={() => runOnSelected('confirm')}>
+                  Confirmar ({eligibleConfirm})
+                </Button>
+                <Button size="sm" variant="secondary" disabled={eligibleAtClub === 0} onClick={() => runOnSelected('bib_at_club')}>
                   Dorsal no clube ({eligibleAtClub})
                 </Button>
-                <Button variant="secondary" disabled={eligibleDelivered === 0} onClick={() => runOnSelected('bib_delivered')}>
-                  Dorsal entregue ({eligibleDelivered})
+                <Button size="sm" variant="secondary" disabled={eligibleDelivered === 0} onClick={() => runOnSelected('bib_delivered')}>
+                  Entregue ({eligibleDelivered})
                 </Button>
               </div>
-              <p className="t-small text-[var(--text-2)]">Os números entre parênteses são as escolhidas a que a ação se aplica.</p>
             </div>
           )}
         </section>
@@ -758,50 +779,69 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
               <p className="t-small text-[var(--text-2)]">A prova já se realizou: as inscrições ficam como estavam e já não se alteram.</p>
             )}
             {!isPast && <AdminEnroll race={race} raceRegs={raceRegs} vehicles={van.vehicles} />}
-            {canManage && (
-              <div className="space-y-1.5">
-                <Button variant="secondary" block disabled={bibRows.length === 0} onClick={() => void handleBibListPdf()}>
-                  <FileDown className="w-4 h-4" aria-hidden="true" /> Lista para levantar dorsais, PDF ({bibRows.length})
-                </Button>
-                <p className="t-small text-[var(--text-2)]">
-                  Nome, data de nascimento e número de dorsal dos inscritos confirmados.
-                  {pendingCount > 0 && ` ${pendingCount} ${pendingCount === 1 ? 'pedido por confirmar fica' : 'pedidos por confirmar ficam'} de fora.`}
-                </p>
-              </div>
-            )}
-            {/* Os rótulos compridos partem em duas linhas: numa só não cabiam em meia largura no telemóvel */}
             <div className="grid grid-cols-2 gap-2 [&>button]:!whitespace-normal [&>button]:!px-2 [&>button]:py-2 [&>button]:leading-tight [&>button]:text-center">
-              {canManage && (
-                <Button variant="secondary" size="sm" disabled={pendingCount === 0} onClick={() => confirmAllPendingForRace(race.id)}>
-                  Confirmar todas as pendentes ({pendingCount})
-                </Button>
-              )}
               {canManage && (
                 <Button variant="secondary" size="sm" disabled={pendingBibs === 0} onClick={() => markAllBibsAtClubForRace(race.id, currentUser.name)}>
                   Dorsais no clube, todos ({pendingBibs})
                 </Button>
               )}
-              <Button variant="secondary" size="sm" onClick={handleCopyWhatsApp}>
-                <Copy className="w-4 h-4" aria-hidden="true" /> Resumo WhatsApp
-              </Button>
-              <Button variant="secondary" size="sm" onClick={handleDownloadCSV}>
-                <Download className="w-4 h-4" aria-hidden="true" /> Exportar CSV
-              </Button>
-              <Button variant="secondary" size="sm" onClick={() => openCreateNotice(race.id)} className="col-span-2">
+              <Button variant="secondary" size="sm" onClick={() => openCreateNotice(race.id)} className={canManage ? '' : 'col-span-2'}>
                 <Megaphone className="w-4 h-4" aria-hidden="true" /> Publicar comunicado
               </Button>
+            </div>
+            <div className="border-2 border-[var(--text-1)]">
+              <button
+                type="button"
+                aria-expanded={exportOpen}
+                onClick={() => setExportOpen((v) => !v)}
+                className="w-full min-h-12 px-4 flex items-center justify-between gap-3 t-body t-strong text-[var(--text-1)] cursor-pointer pressable"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Download className="w-4 h-4" aria-hidden="true" /> Exportar e partilhar
+                </span>
+                {exportOpen ? <ChevronUp className="w-4 h-4" aria-hidden="true" /> : <ChevronDown className="w-4 h-4" aria-hidden="true" />}
+              </button>
+              {exportOpen && (
+                <div className="rule-list border-t-2 border-[var(--text-1)] px-4">
+                  {canManage && (
+                    <ExportRow
+                      icon={<FileDown className="w-4 h-4" aria-hidden="true" />}
+                      title={`Lista para levantar dorsais, PDF (${bibRows.length})`}
+                      detail={`Nome, data de nascimento e dorsal dos confirmados.${pendingCount > 0 ? ` ${pendingCount} ${pendingCount === 1 ? 'pedido por confirmar fica' : 'pedidos por confirmar ficam'} de fora.` : ''}`}
+                      disabled={bibRows.length === 0}
+                      onClick={() => void handleBibListPdf()}
+                    />
+                  )}
+                  <ExportRow
+                    icon={<Copy className="w-4 h-4" aria-hidden="true" />}
+                    title="Resumo para o WhatsApp"
+                    detail="Copia a lista por distância e a carrinha, pronta a colar no grupo."
+                    onClick={handleCopyWhatsApp}
+                  />
+                  <ExportRow
+                    icon={<Download className="w-4 h-4" aria-hidden="true" />}
+                    title="Folha de inscrições, CSV"
+                    detail="Para abrir no Excel: os dados de inscrição de cada atleta."
+                    onClick={handleDownloadCSV}
+                  />
+                </div>
+              )}
             </div>
           </section>
         )}
 
         {canEditRace && (
-          <section className="py-6 flex gap-2">
-            <Button variant="secondary" size="sm" className="flex-1" onClick={() => openCreateRace(race)}>
+          <section className="py-6 flex flex-wrap items-center justify-between gap-3">
+            <Button variant="secondary" size="sm" onClick={() => openCreateRace(race)}>
               <Pencil className="w-4 h-4" aria-hidden="true" /> Editar prova
             </Button>
-            <Button variant="danger" size="sm" className="flex-1" onClick={handleDelete}>
-              <Trash2 className="w-4 h-4" aria-hidden="true" /> Remover
-            </Button>
+            <button
+              type="button"
+              onClick={() => void handleDelete()}
+              className="inline-flex items-center gap-1.5 min-h-11 px-2 t-small t-strong text-[var(--danger)] underline underline-offset-4 cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" aria-hidden="true" /> Remover prova
+            </button>
           </section>
         )}
        </div>
@@ -950,6 +990,28 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
     </>
   )
 }
+
+/** Uma opção de exportação: a ação e o que sai. */
+const ExportRow: React.FC<{ icon: React.ReactNode; title: string; detail: string; disabled?: boolean; onClick: () => void }> = ({
+  icon,
+  title,
+  detail,
+  disabled,
+  onClick,
+}) => (
+  <button
+    type="button"
+    disabled={disabled}
+    onClick={onClick}
+    className="row-link w-full min-h-14 py-2.5 flex items-start gap-3 text-left cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+  >
+    <span className="pt-0.5 text-[var(--link)]">{icon}</span>
+    <span className="min-w-0">
+      <span className="block t-body t-strong text-[var(--text-1)]">{title}</span>
+      <span className="block t-small text-[var(--text-2)]">{detail}</span>
+    </span>
+  </button>
+)
 
 const VehicleSelectField: React.FC<{
   vehicles: VehicleAllocation[]

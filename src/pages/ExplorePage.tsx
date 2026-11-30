@@ -345,7 +345,10 @@ export const ExplorePage: React.FC = () => {
     [races, today, heroRace?.id]
   )
   // "Próximas provas": as que não são do Troféu (essas estão em "A seguir no Troféu")
-  const nextOtherRaces = upcomingRaces.filter((r) => r.category !== 'trofeu_cascais' && r.id !== heroRace?.id)
+  // nem as que já estão em "Mais inscrições abertas" (não repetir a mesma prova duas vezes)
+  const nextOtherRaces = upcomingRaces.filter(
+    (r) => r.category !== 'trofeu_cascais' && r.id !== heroRace?.id && !otherOpenRaces.some((o) => o.id === r.id)
+  )
   const topClubs = useMemo(
     () => [...(openTrofeuSeason?.club_standings ?? [])].sort((a, b) => a.pos - b.pos).slice(0, 5),
     [openTrofeuSeason]
@@ -720,7 +723,9 @@ export const ExplorePage: React.FC = () => {
                   onAction={() => openCreateRace()}
                 />
               ) : nextOtherRaces.length === 0 ? (
-                <p className="rule-top pt-3 t-body text-[var(--text-2)]">As próximas provas são do Troféu (acima).</p>
+                <p className="rule-top pt-3 t-body text-[var(--text-2)]">
+                  {otherOpenRaces.length > 0 ? 'As próximas provas estão acima.' : 'As próximas provas são do Troféu (acima).'}
+                </p>
               ) : (
                 <div className={LIST_GRID} role="list" aria-label="Próximas provas">
                   {nextOtherRaces.slice(0, 4).map((r) => (

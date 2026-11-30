@@ -71,7 +71,7 @@ export const ActivityRow: React.FC<{
       <span className="min-w-0 flex flex-col items-start gap-1">
         <span className="t-item text-[var(--text-1)] line-clamp-2">{title}</span>
         {lines.filter(Boolean).map((l, i) => (
-          <span key={i} className="t-small text-[var(--text-2)] max-w-full truncate">
+          <span key={i} className="t-small text-[var(--text-2)] max-w-full line-clamp-2">
             {l}
           </span>
         ))}
@@ -117,10 +117,10 @@ const useRaceRowData = (race: Race) => {
         {` · ${tidyText(race.location)}`}
         {countdown && <span className="t-strong text-[var(--text-1)]">{` · ${countdown}`}</span>}
       </>,
-      <span className="inline-flex items-center gap-2">
-        <KindMark kind={race.category} />
+      <>
+        <KindMark kind={race.category} />{' '}
         {[KIND_SINGULAR[race.category], who, vanText].filter(Boolean).join(' · ')}
-      </span>,
+      </>,
     ],
     tags: (
       <>
