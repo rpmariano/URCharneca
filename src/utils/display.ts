@@ -27,3 +27,15 @@ export const raceDisplayTitle = (race: Pick<Race, 'title' | 'trophy_stage_number
   const { stage, name } = raceTitleParts(race)
   return stage ? `Etapa ${stage}, ${name}` : name
 }
+
+/** Tempo de prova como os atletas o dizem: "00:05:41" -> "5:41"; "00:41:05" -> "41:05"; "01:02:03" -> "1:02:03". */
+export const raceTime = (t: string | undefined | null): string => {
+  const s = (t ?? '').trim()
+  const m = s.match(/^(\d{1,2}):(\d{2}):(\d{2})(?:[.,]\d+)?$/)
+  if (!m) return s
+  const [h, mm, ss] = [Number(m[1]), m[2], m[3]]
+  return h > 0 ? `${h}:${mm}:${ss}` : `${Number(mm)}:${ss}`
+}
+
+/** O nosso clube aparece sempre como "U.R. Charneca" (o site usa siglas e maiúsculas). */
+export const clubName = (name: string, isUrc: boolean): string => (isUrc ? 'U.R. Charneca' : name)

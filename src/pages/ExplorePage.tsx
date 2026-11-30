@@ -12,6 +12,7 @@ import { useRetract, useScrollingDown } from '../layout/useScrollRetract'
 import { openCreateRace } from '../utils/appEvents'
 import { EventListItem, RaceListItem, TrophyStageRow } from '../components/ActivityItems'
 import { raceDisplayTitle, tidyText } from '../utils/display'
+import { clubName } from '../utils/display'
 import { CreateMenuSheet } from '../components/CreateMenuSheet'
 import { CATEGORIA_LABELS, EVENT_TYPE_LABELS } from '../types'
 import { Sheet } from '../components/Sheet'
@@ -308,7 +309,7 @@ export const ExplorePage: React.FC = () => {
         ],
         5,
         today
-      ),
+      ).filter((b) => b.daysAway <= 30),
     [canViewTeamPersonalData, profiles, youthAthletes, today]
   )
 
@@ -345,7 +346,10 @@ export const ExplorePage: React.FC = () => {
     [races, today, heroRace?.id]
   )
   // "Próximas provas": as que não são do Troféu (essas estão em "A seguir no Troféu")
-  const nextOtherRaces = upcomingRaces.filter((r) => r.category !== 'trofeu_cascais' && r.id !== heroRace?.id)
+  // nem as que já estão em "Mais inscrições abertas" (não repetir a mesma prova duas vezes)
+  const nextOtherRaces = upcomingRaces.filter(
+    (r) => r.category !== 'trofeu_cascais' && r.id !== heroRace?.id && !otherOpenRaces.some((o) => o.id === r.id)
+  )
   const topClubs = useMemo(
     () => [...(openTrofeuSeason?.club_standings ?? [])].sort((a, b) => a.pos - b.pos).slice(0, 5),
     [openTrofeuSeason]
@@ -400,7 +404,7 @@ export const ExplorePage: React.FC = () => {
                   {c.pos}
                   <span className="sr-only">.º</span>
                 </span>
-                <span className={`min-w-0 ${c.is_urc ? 'text-[18px] font-bold' : 'text-[15px] font-semibold'} leading-tight`}>{c.team}</span>
+                <span className={`min-w-0 ${c.is_urc ? 'text-[18px] font-bold' : 'text-[15px] font-semibold'} leading-tight`}>{clubName(c.team, c.is_urc)}</span>
                 <span className={`num-wide ${c.is_urc ? 'text-[40px] font-black' : 'text-[28px]'}`}>{c.total}</span>
               </li>
             ))}
@@ -625,7 +629,7 @@ export const ExplorePage: React.FC = () => {
           <div className="space-y-10 pt-6">
             {adminPending > 0 && (
               <button type="button" onClick={() => navigate('/admin')} className="block-gold w-full p-4 flex items-center gap-4 text-left cursor-pointer [--focus:#0d1726]">
-                <span className="num text-[44px]" aria-hidden="true">{adminPending}</span>
+                <span className="t-num text-[34px] font-extrabold leading-none" aria-hidden="true">{adminPending}</span>
                 <span className="flex-1 min-w-0">
                   <span className="block text-[16px] font-bold">
                     {adminPending} {adminPending === 1 ? 'pedido de inscrição' : 'pedidos de inscrição'}
@@ -720,7 +724,9 @@ export const ExplorePage: React.FC = () => {
                   onAction={() => openCreateRace()}
                 />
               ) : nextOtherRaces.length === 0 ? (
-                <p className="rule-top pt-3 t-body text-[var(--text-2)]">As próximas provas são do Troféu (acima).</p>
+                <p className="rule-top pt-3 t-body text-[var(--text-2)]">
+                  {otherOpenRaces.length > 0 ? 'As próximas provas estão acima.' : 'As próximas provas são do Troféu (acima).'}
+                </p>
               ) : (
                 <div className={LIST_GRID} role="list" aria-label="Próximas provas">
                   {nextOtherRaces.slice(0, 4).map((r) => (

@@ -152,7 +152,7 @@ export const StatTile: React.FC<{
       disabled={!onClick}
       className="rule-top pt-2 pb-2 text-left min-h-11 row-link disabled:cursor-default flex flex-col"
     >
-      <span className="num text-[48px]" style={{ color: on ? 'var(--link)' : 'var(--text-3)' }}>
+      <span className="t-num text-[34px] font-extrabold leading-none" style={{ color: on ? 'var(--link)' : 'var(--text-3)' }}>
         {value}
       </span>
       <span className="t-small t-strong text-[var(--text-1)] mt-1">{label}</span>
@@ -264,10 +264,10 @@ export const Tag: React.FC<{ tone?: TagTone; children: React.ReactNode }> = ({ t
     yellow: 'bg-[var(--gold)] text-[var(--on-gold)] border-[var(--gold)]',
     danger: 'bg-[var(--alert)] text-[var(--on-alert)] border-[var(--alert)]',
     red: 'bg-[var(--alert)] text-[var(--on-alert)] border-[var(--alert)]',
-    info: 'bg-transparent text-[var(--link)] border-[var(--link)]',
-    green: 'bg-transparent text-[var(--link)] border-[var(--link)]',
-    neutral: 'bg-transparent text-[var(--text-1)] border-[var(--text-1)]',
-    brown: 'bg-transparent text-[var(--text-1)] border-[var(--text-1)]',
+    info: 'bg-[var(--tint-blue-bg)] text-[var(--tint-blue-fg)] border-transparent',
+    green: 'bg-[var(--tint-blue-bg)] text-[var(--tint-blue-fg)] border-transparent',
+    neutral: 'bg-[var(--surface-raised)] text-[var(--text-1)] border-transparent',
+    brown: 'bg-[var(--surface-raised)] text-[var(--text-1)] border-transparent',
   }
   return (
     <span className={`inline-flex items-center gap-1 shrink-0 t-small t-strong px-2 py-px border-2 whitespace-nowrap ${map[tone]}`}>
@@ -446,8 +446,8 @@ export const ListRow: React.FC<{
 /** Barra de ação fixa no fundo de uma página de detalhe: régua escura de 3 px, resumo à esquerda, botão principal à direita. */
 export const StickyActionBar: React.FC<{ children: React.ReactNode; summary?: React.ReactNode }> = ({ children, summary }) => (
   <div
-    className="fixed-bar fixed-bar-pad pt-3 flex items-center justify-between gap-4 border-t-[3px] border-[var(--rule-strong)]"
-    style={{ background: 'var(--bg-nav)', paddingBottom: 'max(14px, env(safe-area-inset-bottom, 0px))' }}
+    className="fixed-bar fixed-bar-pad pt-2 lg:pt-3 flex items-center justify-between gap-4 border-t-[3px] border-[var(--rule-strong)]"
+    style={{ background: 'var(--bg-nav)', paddingBottom: 'max(10px, env(safe-area-inset-bottom, 0px))' }}
   >
     <div className="min-w-0 flex-1">{summary}</div>
     {children}

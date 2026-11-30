@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { confirmAction } from '../components/ConfirmHost'
 import { useNavigate } from 'react-router-dom'
 import { BookOpen, Check, CircleHelp, IdCard, Link2, LogOut, Moon, Pencil, Plus, RotateCcw, ShieldCheck, Sun, Trophy, UsersRound } from 'lucide-react'
 import { useApp } from '../context/AppContext'
@@ -123,7 +124,7 @@ export const ProfilePage: React.FC = () => {
         {(currentUser.dorsais_trofeu?.['2026/2027'] || currentUser.dorsal_trofeu) && (
           <div className="bg-[#ffffff] text-[#0d1726] px-3 pt-1.5 pb-2 flex flex-col items-center shrink-0 min-w-[96px]">
             <span className="t-label t-strong" aria-hidden="true">Dorsal 26/27</span>
-            <span className="num text-[52px]" aria-hidden="true">{currentUser.dorsais_trofeu?.['2026/2027'] || currentUser.dorsal_trofeu}</span>
+            <span className="t-num text-[30px] font-extrabold leading-tight" aria-hidden="true">{currentUser.dorsais_trofeu?.['2026/2027'] || currentUser.dorsal_trofeu}</span>
             <span className="sr-only">Dorsal do Troféu 2026/27: {currentUser.dorsais_trofeu?.['2026/2027'] || currentUser.dorsal_trofeu}</span>
           </div>
         )}
@@ -183,7 +184,11 @@ export const ProfilePage: React.FC = () => {
                   </div>
                   <div className="t-body t-strong text-[var(--text-1)] mt-1 truncate">{st.name}</div>
                   <div className="t-small text-[var(--text-3)]">
-                    {st.stages_participated}/{st.total_season_stages} provas · {st.dorsal ? `Dorsal #${st.dorsal}` : 'Dorsal por atribuir'}
+                    {st.stages_participated}/{st.total_season_stages} provas · {(() => {
+                      const ficha = st.matched_profile_id === currentUser.id ? currentUser : youthAthletes.find((y) => y.id === st.matched_profile_id)
+                      const bib = st.dorsal || ficha?.dorsais_trofeu?.[st.season]
+                      return bib ? `Dorsal #${bib}` : 'Dorsal por atribuir'
+                    })()}
                   </div>
                 </div>
                 <div className="text-right shrink-0">
@@ -352,7 +357,7 @@ export const ProfilePage: React.FC = () => {
               icon={RotateCcw}
               title="Repor os dados iniciais"
               description="Restaura a base de dados do Troféu para o estado inicial"
-              onClick={() => window.confirm('Repor os dados iniciais? As alterações feitas perdem-se.') && resetDemoData()}
+              onClick={async () => (await confirmAction({ title: 'Repor os dados iniciais?', details: ['As alterações feitas neste modo de demonstração perdem-se.'], confirmLabel: 'Repor' })) && resetDemoData()}
             />
           </div>
         </section>
@@ -527,8 +532,13 @@ export const ProfilePage: React.FC = () => {
               <Button
                 variant="danger"
                 block
-                onClick={() => {
-                  if (window.confirm(`Apagar o perfil de ${editing.name} e as suas inscrições?`)) {
+                onClick={async () => {
+                  const ok = await confirmAction({
+                    title: `Apagar o perfil de ${editing.name}?`,
+                    details: ['As inscrições desta criança também são apagadas. Não dá para desfazer.'],
+                    confirmLabel: 'Apagar perfil',
+                  })
+                  if (ok) {
                     removeYouthAthlete(editing.id)
                     setEditingChild(null)
                   }

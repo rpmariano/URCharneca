@@ -10,6 +10,8 @@ import type {
 import { fetchGeneralStandings, fetchStageResults } from '../services/trofeuResultsService'
 import { isSupabaseConfigured } from '../lib/supabaseClient'
 import { plural } from '../utils/formatters'
+import { clubName, raceTime } from '../utils/display'
+import { StageHeader } from './TrofeuStandings'
 
 const count = (n: number, one: string, many: string) => `${n} ${plural(n, one, many)}`
 import { EmptyState, Segmented, inputClass } from './ui'
@@ -123,7 +125,7 @@ function useFiltered<T extends { escalao: string; name: string; club: string }>(
 const NameCell: React.FC<{ name: string; club: string; urc: boolean; showClub?: boolean }> = ({ name, club, urc, showClub = true }) => (
   <div className="min-w-0 py-1">
     <div className={`line-clamp-2 break-words ${urc ? 't-strong' : ''}`}>{name}</div>
-    {showClub && club && <div className="t-small text-[var(--text-2)] truncate">{club}</div>}
+    {showClub && club && <div className="t-small text-[var(--text-2)] truncate">{clubName(club, urc)}</div>}
   </div>
 )
 
@@ -176,7 +178,7 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
   const athleteColumns = (showClub: boolean): StandingsColumn<TrofeuPublicStageAthlete>[] => [
     { id: 'pos', header: 'Lugar', render: (a) => (a.pos ? <RankBadge pos={a.pos} highlight={a.urc && showClub} /> : '–'), className: 'st-col-pos' },
     { id: 'name', header: 'Atleta', rowHeader: true, render: (a) => <NameCell name={a.name} club={a.club} urc={a.urc && showClub} showClub={showClub} /> },
-    { id: 'time', header: 'Marca', align: 'right', render: (a) => <span className="t-num">{a.time || '–'}</span> },
+    { id: 'time', header: 'Marca', align: 'right', render: (a) => <span className="t-num">{raceTime(a.time) || '–'}</span> },
     { id: 'pts', header: 'Pontos', align: 'right', render: (a) => <span className="st-pts">{a.points}</span> },
   ]
 
@@ -188,7 +190,7 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
       rowHeader: true,
       render: (c) => (
         <div className="min-w-0 py-1">
-          <div className={`line-clamp-2 break-words ${c.urc ? 't-strong' : ''}`}>{c.name}</div>
+          <div className={`line-clamp-2 break-words ${c.urc ? 't-strong' : ''}`}>{clubName(c.name, c.urc)}</div>
           {c.athletes > 0 && <div className="t-small text-[var(--text-2)]">{count(c.athletes, 'atleta', 'atletas')}</div>}
         </div>
       ),
@@ -334,8 +336,8 @@ export const GeneralStandingsPanel: React.FC<{ season: TrofeuSeasonData; isDeskt
     { id: 'name', header: 'Atleta', rowHeader: true, render: (a) => <NameCell name={a.name} club={a.club} urc={a.urc} /> },
     ...stageCodes.map<StandingsColumn<TrofeuPublicGeneralAthlete>>((code) => ({
       id: code,
-      header: code,
-      title: `Prova ${stageNumber(code)}`,
+      header: <StageHeader code={code} />,
+      title: `Etapa ${stageNumber(code)}`,
       align: 'right',
       render: (a) => (a.pts[code] !== undefined ? <span className="t-num">{a.pts[code]}</span> : <span className="st-dash" aria-label="sem pontos">–</span>),
     })),

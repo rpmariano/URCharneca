@@ -83,6 +83,8 @@ interface ToastMessage {
   id: string
   text: string
   type: 'success' | 'info' | 'warning'
+  /** Botão na mensagem (ex.: "Anular" durante alguns segundos) */
+  action?: { label: string; onClick: () => void }
 }
 
 export interface RegisterForRaceInput {
@@ -148,6 +150,8 @@ interface AppContextValue {
   unreadNotificationsCount: number
   toasts: ToastMessage[]
   showToast: (text: string, type?: 'success' | 'info' | 'warning') => void
+  /** Mostra uma mensagem com "Anular" e só executa `commit` depois de alguns segundos */
+  withUndo: (text: string, commit: () => void, ms?: number) => void
   setCurrentUserById: (id: string) => void
   setActiveRole: (role: UserRole) => void
   // Atletas (admin)
@@ -538,6 +542,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setToasts((prev) => [...prev, { id, text, type }])
     setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3600)
   }
+
+  // Ações com "Anular": só são feitas depois de alguns segundos (ou ao sair da página), para dar tempo de voltar atrás
+  const pendingUndoRef = useRef(new Map<string, { commit: () => void; timer: ReturnType<typeof setTimeout> }>())
+  const withUndo = (text: string, commit: () => void, ms = 6000) => {
+    const id = uid('toast')
+    const finish = () => {
+      const p = pendingUndoRef.current.get(id)
+      if (!p) return
+      pendingUndoRef.current.delete(id)
+      setToasts((prev) => prev.filter((t) => t.id !== id))
+      p.commit()
+    }
+    const undo = () => {
+      const p = pendingUndoRef.current.get(id)
+      if (!p) return
+      clearTimeout(p.timer)
+      pendingUndoRef.current.delete(id)
+      setToasts((prev) => prev.filter((t) => t.id !== id))
+      showToast('Anulado. Nada foi alterado.', 'info')
+    }
+    pendingUndoRef.current.set(id, { commit, timer: setTimeout(finish, ms) })
+    setToasts((prev) => [...prev, { id, text, type: 'info', action: { label: 'Anular', onClick: undo } }])
+  }
+  useEffect(() => {
+    const flush = () => {
+      for (const [id, p] of pendingUndoRef.current) {
+        clearTimeout(p.timer)
+        pendingUndoRef.current.delete(id)
+        p.commit()
+      }
+    }
+    window.addEventListener('pagehide', flush)
+    return () => window.removeEventListener('pagehide', flush)
+  }, [])
 
   // ---------------------------------------------------------------------------
   // Gravação no servidor: em modo configurado o Supabase decide. O estado local é aplicado de imediato,
@@ -1995,6 +2033,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         unreadNotificationsCount,
         toasts,
         showToast,
+        withUndo,
         setCurrentUserById,
         setActiveRole,
         updateProfile,

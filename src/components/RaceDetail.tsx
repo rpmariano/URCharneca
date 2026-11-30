@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Bus, Copy, Download, ExternalLink, FileDown, FileText, Megaphone, Pencil, RefreshCw, Trash2, Trophy, UserPlus } from 'lucide-react'
+import { confirmAction } from './ConfirmHost'
+import { Bus, CheckCheck, ChevronDown, ChevronUp, Copy, Download, ExternalLink, FileDown, FileText, Megaphone, Pencil, RefreshCw, Trash2, Trophy, UserPlus } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import type { RegistrationBulkAction } from '../context/AppContext'
@@ -17,7 +18,7 @@ import type { VehicleAllocation } from '../utils/formatters'
 import { seasonOf, todayISO } from '../utils/dates'
 import { markRaceSeen } from '../utils/openRaces'
 import { openCreateNotice, openCreateRace } from '../utils/appEvents'
-import { raceTitleParts, tidyText } from '../utils/display'
+import { raceTime, raceTitleParts, tidyText } from '../utils/display'
 import { buildBibListPdf, buildBibRows } from '../utils/bibList'
 import { saveFile } from '../utils/saveFile'
 import { DetailBar } from './AppHeader'
@@ -56,6 +57,38 @@ const TRANSPORT_HELP: Record<TransportMode, string> = {
 const STATUS_HELP: Partial<Record<RaceRegistration['status'], string>> = {
   interested: 'O pedido foi enviado. O clube trata da inscrição, confirma e avisa nos Comunicados.',
   enrolled_by_admin: 'O clube já inscreveu. Se não puderes ir, cancela para libertar o lugar.',
+}
+
+/**
+ * O que um atleta (ou um pai) quer saber depois de se inscrever, numa linha por tema:
+ * a inscrição está feita? tem lugar na carrinha? quem levanta o dorsal?
+ */
+const registrationSteps = (reg: RaceRegistration, van: ReturnType<typeof computeVanAllocation>) => {
+  const steps: Array<{ label: string; text: string; done: boolean }> = []
+  steps.push(
+    reg.status === 'enrolled_by_admin'
+      ? { label: 'Inscrição', text: 'feita pelo clube.', done: true }
+      : { label: 'Inscrição', text: 'o clube ainda vai confirmar e avisa nos Comunicados.', done: false }
+  )
+  if (TRANSPORT_LABELS[reg.transport_mode]?.usesVanSeat) {
+    const wait = van.waitlistPassengers.findIndex((p) => p.id === reg.id)
+    const placed = van.vehicles.find((v) => v.passengers.some((p) => p.id === reg.id))
+    steps.push(
+      wait >= 0
+        ? { label: 'Carrinha', text: `em lista de espera (${wait + 1}.º). Sobes se alguém cancelar.`, done: false }
+        : placed
+        ? { label: 'Carrinha', text: `lugar garantido na ${placed.vehicle.name}.`, done: true }
+        : { label: 'Carrinha', text: 'lugar pedido.', done: false }
+    )
+  }
+  steps.push(
+    reg.bib_status === 'delivered'
+      ? { label: 'Dorsal', text: `entregue${reg.bib_number ? ` (n.º ${reg.bib_number})` : ''}.`, done: true }
+      : reg.bib_status === 'at_club'
+      ? { label: 'Dorsal', text: `já está no clube${reg.bib_number ? ` (n.º ${reg.bib_number})` : ''}. Levanta-o na sede.`, done: true }
+      : { label: 'Dorsal', text: 'o clube levanta-o e avisa quando estiver na sede.', done: false }
+  )
+  return steps
 }
 
 const transportOptions = (race: Race): TransportMode[] => {
@@ -163,6 +196,9 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
   const [vanLocDraft, setVanLocDraft] = useState(race.van_departure_location || 'Sociedade U.R. Charneca')
   const [vehiclesDraft, setVehiclesDraft] = useState<RaceVehicle[]>(() => getRaceVehicles(race))
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [exportOpen, setExportOpen] = useState(false)
+  const [rosterOpen, setRosterOpen] = useState(false)
+  const [docsOpen, setDocsOpen] = useState(false)
 
   const openVehiclesSheet = () => {
     const existingVehicles = getRaceVehicles(race)
@@ -272,8 +308,18 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
     }
   }
 
-  const handleDelete = () => {
-    if (window.confirm(`Remover "${race.title}" e todas as inscrições?`)) {
+  const handleDelete = async () => {
+    const ok = await confirmAction({
+      title: `Remover "${tidyText(race.title)}"?`,
+      details: [
+        raceRegs.length > 0
+          ? `As ${raceRegs.length} inscrições desta prova são apagadas.`
+          : 'A prova ainda não tem inscrições.',
+        'A prova deixa de aparecer a toda a equipa. Não dá para desfazer.',
+      ],
+      confirmLabel: 'Remover prova',
+    })
+    if (ok) {
       deleteRace(race.id)
       onBack()
     }
@@ -315,7 +361,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
         name: a.name,
         escalao: a.escalao,
         pos: a.stage_results?.[stageCode]?.pos,
-        time: a.stage_results?.[stageCode]?.time,
+        time: raceTime(a.stage_results?.[stageCode]?.time),
         points: a.stage_results?.[stageCode]?.points ?? a.points_per_stage[stageCode],
       }))
       .sort((a, b) => (a.pos ?? 999) - (b.pos ?? 999) || b.points - a.points || a.name.localeCompare(b.name, 'pt'))
@@ -439,7 +485,11 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
               )}
             </div>
 
-            {race.documents && race.documents.length > 0 ? (
+            {isPast && !docsOpen && (race.documents?.length ?? 0) > 0 ? (
+              <Button variant="secondary" size="sm" aria-expanded={false} onClick={() => setDocsOpen(true)}>
+                <ChevronDown className="w-4 h-4" aria-hidden="true" /> Ver documentos ({race.documents?.length})
+              </Button>
+            ) : race.documents && race.documents.length > 0 ? (
               <div className="rule-list">
                 {race.documents.map((doc) => (
                   <a
@@ -452,7 +502,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
                     <span className="flex items-center gap-3 min-w-0">
                       <FileText className="w-5 h-5 text-[var(--link)] shrink-0" aria-hidden="true" />
                       <span className="min-w-0">
-                        <span className="block t-body t-strong text-[var(--text-1)] truncate">{tidyText(doc.title)}</span>
+                        <span className="block t-body t-strong text-[var(--text-1)] break-words">{tidyText(doc.title)}</span>
                         <span className="block t-small text-[var(--text-2)]">
                           Detetado a {new Date(doc.detected_at).toLocaleDateString('pt-PT')}
                         </span>
@@ -471,7 +521,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
               </p>
             )}
 
-            <div className="bg-[var(--surface-raised)] p-3.5 space-y-2">
+            {(!isPast || docsOpen) && <div className="bg-[var(--surface-raised)] p-3.5 space-y-2">
               <div className="t-small text-[var(--text-1)]">
                 {isPast
                   ? 'Prova concluída. Arquivo documental sincronizado.'
@@ -495,7 +545,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
                   </Button>
                 )}
               </div>
-            </div>
+            </div>}
           </section>
         )}
 
@@ -543,22 +593,37 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
                 const vehName = r.vehicle_id
                   ? van.vehicles.find((v) => v.vehicle.id === r.vehicle_id)?.vehicle.name
                   : undefined
+                const status = isIndividual || isPast ? [] : registrationSteps(r, van)
                 return (
-                  <div key={r.id} className="flex items-center gap-4 min-h-16 py-2.5">
-                    <PersonAvatar id={r.dependent_id || r.athlete_id} name={r.athlete_name} child={r.is_dependent} />
-                    <div className="min-w-0 flex-1">
-                      <div className="t-body t-strong text-[var(--text-1)] truncate">{r.athlete_name}</div>
-                      <div className="t-small text-[var(--text-2)] truncate">
-                        {r.distance} · {TRANSPORT_LABELS[r.transport_mode].short}
-                        {vehName ? ` (${vehName})` : ''}
+                  <div key={r.id} className="py-2.5 space-y-2">
+                    <div className="flex items-center gap-4 min-h-12">
+                      <PersonAvatar id={r.dependent_id || r.athlete_id} name={r.athlete_name} child={r.is_dependent} />
+                      <div className="min-w-0 flex-1">
+                        <div className="t-body t-strong text-[var(--text-1)] truncate">{r.athlete_name}</div>
+                        <div className="t-small text-[var(--text-2)] truncate">
+                          {r.distance} · {TRANSPORT_LABELS[r.transport_mode].short}
+                          {vehName ? ` (${vehName})` : ''}
+                        </div>
                       </div>
+                      <Tag tone={REG_STATUS_LABELS[r.status].tone}>{REG_STATUS_LABELS[r.status].label}</Tag>
                     </div>
-                    <Tag tone={REG_STATUS_LABELS[r.status].tone}>{REG_STATUS_LABELS[r.status].label}</Tag>
+                    {status.length > 0 && (
+                      <ul className="m-0 p-0 list-none pl-[60px] space-y-0.5" aria-label={`Estado da inscrição de ${r.athlete_name}`}>
+                        {status.map((st) => (
+                          <li key={st.label} className="t-small text-[var(--text-1)] flex gap-2">
+                            <span className={`mt-[7px] w-1.5 h-1.5 shrink-0 ${st.done ? 'bg-[var(--run)]' : 'bg-[var(--text-3)]'}`} aria-hidden="true" />
+                            <span>
+                              <span className="t-strong">{st.label}:</span> {st.text}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 )
               })}
             </div>
-            {!isPast && STATUS_HELP[myRegs[0].status] && <p className="t-small text-[var(--text-2)] pt-3">{STATUS_HELP[myRegs[0].status]}</p>}
+            {isIndividual && !isPast && STATUS_HELP[myRegs[0].status] && <p className="t-small text-[var(--text-2)] pt-3">{STATUS_HELP[myRegs[0].status]}</p>}
           </section>
         )}
 
@@ -675,8 +740,19 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
 
         {/* Inscritos */}
         <section className="py-6 space-y-4">
-          <SectionTitle title="Quem vai" count={raceRegs.length} />
+          <SectionTitle title={isPast ? 'Quem foi' : 'Quem vai'} count={raceRegs.length} />
           {raceRegs.length === 0 && <p className="rule-top pt-3 t-body text-[var(--text-2)]">Ainda ninguém se inscreveu. Sê o primeiro.</p>}
+          {canManage && pendingCount > 0 && (
+            <Button block onClick={() => confirmAllPendingForRace(race.id)}>
+              <CheckCheck className="w-4 h-4" aria-hidden="true" /> Confirmar {pendingCount === 1 ? 'o pedido pendente' : `os ${pendingCount} pedidos pendentes`}
+            </Button>
+          )}
+          {isPast && raceRegs.length > 0 && (
+            <Button variant="secondary" size="sm" aria-expanded={rosterOpen} onClick={() => setRosterOpen((v) => !v)}>
+              {rosterOpen ? <ChevronUp className="w-4 h-4" aria-hidden="true" /> : <ChevronDown className="w-4 h-4" aria-hidden="true" />}
+              {rosterOpen ? 'Esconder a lista' : `Ver a lista (${raceRegs.length})`}
+            </Button>
+          )}
           {canManage && raceRegs.length > 0 && (
             <ContextualHint id="admin-select">
               Escolhe inscrições com a caixa à esquerda para confirmar ou marcar dorsais só de algumas. "Pendentes" e "Todos" escolhem de uma vez.
@@ -688,14 +764,9 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
                 Pendentes ({pendingCount})
               </Chip>
               <Chip onClick={() => setSelected(new Set(raceRegs.map((r) => r.id)))}>Todos ({raceRegs.length})</Chip>
-              {selected.size > 0 && (
-                <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
-                  Limpar
-                </Button>
-              )}
             </div>
           )}
-          {byDistance.map(([dist, list]) => (
+          {(!isPast || rosterOpen) && byDistance.map(([dist, list]) => (
             <div key={dist}>
               <h3 className="flex items-baseline justify-between gap-3 pb-1.5 t-body t-strong text-[var(--text-1)]">
                 <span>{dist}</span>
@@ -719,22 +790,30 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
             </div>
           ))}
           {canManage && selected.size > 0 && (
-            <div className="card-raised p-4 space-y-3 sheet-in" role="region" aria-label="Ações sobre as inscrições escolhidas">
-              <div className="t-body t-strong text-[var(--text-1)]">
-                {selected.size} {selected.size === 1 ? 'inscrição escolhida' : 'inscrições escolhidas'}
-              </div>
-              <div className="grid grid-cols-1 gap-2">
-                <Button disabled={eligibleConfirm === 0} onClick={() => runOnSelected('confirm')}>
-                  Confirmar inscrição ({eligibleConfirm})
+            <div
+              className="sticky z-20 bottom-[calc(92px+env(safe-area-inset-bottom,0px))] bg-[var(--surface-card)] border-2 border-[var(--text-1)] p-3 space-y-2.5 sheet-in"
+              role="region"
+              aria-label="Ações sobre as inscrições escolhidas"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <span className="t-body t-strong text-[var(--text-1)]">
+                  {selected.size} {selected.size === 1 ? 'escolhida' : 'escolhidas'}
+                </span>
+                <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+                  Limpar
                 </Button>
-                <Button variant="secondary" disabled={eligibleAtClub === 0} onClick={() => runOnSelected('bib_at_club')}>
+              </div>
+              <div className="grid grid-cols-3 gap-2 [&>button]:!whitespace-normal [&>button]:!px-1.5 [&>button]:leading-tight [&>button]:text-center">
+                <Button size="sm" disabled={eligibleConfirm === 0} onClick={() => runOnSelected('confirm')}>
+                  Confirmar ({eligibleConfirm})
+                </Button>
+                <Button size="sm" variant="secondary" disabled={eligibleAtClub === 0} onClick={() => runOnSelected('bib_at_club')}>
                   Dorsal no clube ({eligibleAtClub})
                 </Button>
-                <Button variant="secondary" disabled={eligibleDelivered === 0} onClick={() => runOnSelected('bib_delivered')}>
-                  Dorsal entregue ({eligibleDelivered})
+                <Button size="sm" variant="secondary" disabled={eligibleDelivered === 0} onClick={() => runOnSelected('bib_delivered')}>
+                  Entregue ({eligibleDelivered})
                 </Button>
               </div>
-              <p className="t-small text-[var(--text-2)]">Os números entre parênteses são as escolhidas a que a ação se aplica.</p>
             </div>
           )}
         </section>
@@ -747,50 +826,69 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
               <p className="t-small text-[var(--text-2)]">A prova já se realizou: as inscrições ficam como estavam e já não se alteram.</p>
             )}
             {!isPast && <AdminEnroll race={race} raceRegs={raceRegs} vehicles={van.vehicles} />}
-            {canManage && (
-              <div className="space-y-1.5">
-                <Button variant="secondary" block disabled={bibRows.length === 0} onClick={() => void handleBibListPdf()}>
-                  <FileDown className="w-4 h-4" aria-hidden="true" /> Lista para levantar dorsais, PDF ({bibRows.length})
-                </Button>
-                <p className="t-small text-[var(--text-2)]">
-                  Nome, data de nascimento e número de dorsal dos inscritos confirmados.
-                  {pendingCount > 0 && ` ${pendingCount} ${pendingCount === 1 ? 'pedido por confirmar fica' : 'pedidos por confirmar ficam'} de fora.`}
-                </p>
-              </div>
-            )}
-            {/* Os rótulos compridos partem em duas linhas: numa só não cabiam em meia largura no telemóvel */}
             <div className="grid grid-cols-2 gap-2 [&>button]:!whitespace-normal [&>button]:!px-2 [&>button]:py-2 [&>button]:leading-tight [&>button]:text-center">
-              {canManage && (
-                <Button variant="secondary" size="sm" disabled={pendingCount === 0} onClick={() => confirmAllPendingForRace(race.id)}>
-                  Confirmar todas as pendentes ({pendingCount})
-                </Button>
-              )}
               {canManage && (
                 <Button variant="secondary" size="sm" disabled={pendingBibs === 0} onClick={() => markAllBibsAtClubForRace(race.id, currentUser.name)}>
                   Dorsais no clube, todos ({pendingBibs})
                 </Button>
               )}
-              <Button variant="secondary" size="sm" onClick={handleCopyWhatsApp}>
-                <Copy className="w-4 h-4" aria-hidden="true" /> Resumo WhatsApp
-              </Button>
-              <Button variant="secondary" size="sm" onClick={handleDownloadCSV}>
-                <Download className="w-4 h-4" aria-hidden="true" /> Exportar CSV
-              </Button>
-              <Button variant="secondary" size="sm" onClick={() => openCreateNotice(race.id)} className="col-span-2">
+              <Button variant="secondary" size="sm" onClick={() => openCreateNotice(race.id)} className={canManage ? '' : 'col-span-2'}>
                 <Megaphone className="w-4 h-4" aria-hidden="true" /> Publicar comunicado
               </Button>
+            </div>
+            <div className="border-2 border-[var(--text-1)]">
+              <button
+                type="button"
+                aria-expanded={exportOpen}
+                onClick={() => setExportOpen((v) => !v)}
+                className="w-full min-h-12 px-4 flex items-center justify-between gap-3 t-body t-strong text-[var(--text-1)] cursor-pointer pressable"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Download className="w-4 h-4" aria-hidden="true" /> Exportar e partilhar
+                </span>
+                {exportOpen ? <ChevronUp className="w-4 h-4" aria-hidden="true" /> : <ChevronDown className="w-4 h-4" aria-hidden="true" />}
+              </button>
+              {exportOpen && (
+                <div className="rule-list border-t-2 border-[var(--text-1)] px-4">
+                  {canManage && (
+                    <ExportRow
+                      icon={<FileDown className="w-4 h-4" aria-hidden="true" />}
+                      title={`Lista para levantar dorsais, PDF (${bibRows.length})`}
+                      detail={`Nome, data de nascimento e dorsal dos confirmados.${pendingCount > 0 ? ` ${pendingCount} ${pendingCount === 1 ? 'pedido por confirmar fica' : 'pedidos por confirmar ficam'} de fora.` : ''}`}
+                      disabled={bibRows.length === 0}
+                      onClick={() => void handleBibListPdf()}
+                    />
+                  )}
+                  <ExportRow
+                    icon={<Copy className="w-4 h-4" aria-hidden="true" />}
+                    title="Resumo para o WhatsApp"
+                    detail="Copia a lista por distância e a carrinha, pronta a colar no grupo."
+                    onClick={handleCopyWhatsApp}
+                  />
+                  <ExportRow
+                    icon={<Download className="w-4 h-4" aria-hidden="true" />}
+                    title="Folha de inscrições, CSV"
+                    detail="Para abrir no Excel: os dados de inscrição de cada atleta."
+                    onClick={handleDownloadCSV}
+                  />
+                </div>
+              )}
             </div>
           </section>
         )}
 
         {canEditRace && (
-          <section className="py-6 flex gap-2">
-            <Button variant="secondary" size="sm" className="flex-1" onClick={() => openCreateRace(race)}>
+          <section className="py-6 flex flex-wrap items-center justify-between gap-3">
+            <Button variant="secondary" size="sm" onClick={() => openCreateRace(race)}>
               <Pencil className="w-4 h-4" aria-hidden="true" /> Editar prova
             </Button>
-            <Button variant="danger" size="sm" className="flex-1" onClick={handleDelete}>
-              <Trash2 className="w-4 h-4" aria-hidden="true" /> Remover
-            </Button>
+            <button
+              type="button"
+              onClick={() => void handleDelete()}
+              className="inline-flex items-center gap-1.5 min-h-11 px-2 t-small t-strong text-[var(--danger)] underline underline-offset-4 cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" aria-hidden="true" /> Remover prova
+            </button>
           </section>
         )}
        </div>
@@ -818,7 +916,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
       >
         {/* Prova realizada: sem botão para quem não estava inscrito; quem estava só vê a inscrição */}
         {(!isPast || myRegs.length > 0) && (
-          <Button size="lg" className="min-w-[44%] lg:min-w-0 lg:w-[332px]" disabled={!canRegisterSomeone} variant={myRegs.length > 0 ? 'secondary' : 'primary'} onClick={() => setSheetOpen(true)}>
+          <Button className="min-w-[44%] lg:min-w-0 lg:w-[332px] lg:min-h-[54px] lg:text-[17px]" disabled={!canRegisterSomeone} variant={myRegs.length > 0 ? 'secondary' : 'primary'} onClick={() => setSheetOpen(true)}>
             {ctaLabel}
           </Button>
         )}
@@ -940,6 +1038,28 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
   )
 }
 
+/** Uma opção de exportação: a ação e o que sai. */
+const ExportRow: React.FC<{ icon: React.ReactNode; title: string; detail: string; disabled?: boolean; onClick: () => void }> = ({
+  icon,
+  title,
+  detail,
+  disabled,
+  onClick,
+}) => (
+  <button
+    type="button"
+    disabled={disabled}
+    onClick={onClick}
+    className="row-link w-full min-h-14 py-2.5 flex items-start gap-3 text-left cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+  >
+    <span className="pt-0.5 text-[var(--link)]">{icon}</span>
+    <span className="min-w-0">
+      <span className="block t-body t-strong text-[var(--text-1)]">{title}</span>
+      <span className="block t-small text-[var(--text-2)]">{detail}</span>
+    </span>
+  </button>
+)
+
 const VehicleSelectField: React.FC<{
   vehicles: VehicleAllocation[]
   value: string
@@ -1003,7 +1123,7 @@ const RegistrationRow: React.FC<{
   const [vehicleId, setVehicleId] = useState(existing?.vehicle_id || '')
   const [seats, setSeats] = useState(existing?.carpool_seats || 3)
 
-  const { isAdminView } = useApp()
+  const { isAdminView, withUndo } = useApp()
   const radioName = useId()
   const cardRef = useRef<HTMLDivElement>(null)
   // Depois de uma ação o botão usado desaparece: o foco passa para o cartão da pessoa (e não para o <body>)
@@ -1055,7 +1175,7 @@ const RegistrationRow: React.FC<{
         {trofeuDorsal && (
           <span className="flex flex-col items-end shrink-0">
             <span className="t-label text-[var(--text-2)]" aria-hidden="true">Dorsal 26/27</span>
-            <span className="num text-[34px] text-[var(--link)]" aria-hidden="true">{trofeuDorsal}</span>
+            <span className="t-num text-[24px] font-extrabold leading-tight text-[var(--link)]" aria-hidden="true">{trofeuDorsal}</span>
             <span className="sr-only">Dorsal do Troféu 2026/27: {trofeuDorsal}</span>
           </span>
         )}
@@ -1169,13 +1289,19 @@ const RegistrationRow: React.FC<{
               <Button
                 size="sm"
                 variant="danger"
-                onClick={() => {
-                  const sure =
-                    existing.status === 'enrolled_by_admin'
-                      ? `O clube já confirmou a inscrição de ${name}. Cancelar mesmo? O clube é avisado.`
-                      : `Cancelar a inscrição de ${name}?`
-                  if (window.confirm(sure)) {
-                    onCancel()
+                onClick={async () => {
+                  const ok = await confirmAction({
+                    title: `Cancelar a inscrição de ${firstName}?`,
+                    details: [
+                      `${tidyText(race.title)}, ${formatShortDate(race.date)}.`,
+                      ...(TRANSPORT_LABELS[existing.transport_mode]?.usesVanSeat ? ['O lugar na carrinha fica livre para quem está em lista de espera.'] : []),
+                      ...(existing.status === 'enrolled_by_admin' ? ['O clube já tinha confirmado a inscrição e é avisado.'] : []),
+                    ],
+                    confirmLabel: 'Cancelar inscrição',
+                    cancelLabel: 'Manter inscrição',
+                  })
+                  if (ok) {
+                    withUndo(`Inscrição de ${firstName} cancelada.`, onCancel)
                     done()
                   }
                 }}
@@ -1203,6 +1329,7 @@ const RosterRow: React.FC<{
   onPatch: (patch: Partial<RaceRegistration>) => void
   onRemove: () => void
 }> = ({ reg, admin, canRemove, selectable, checked, onToggle, onPatch, onRemove }) => {
+  const { withUndo } = useApp()
   const [open, setOpen] = useState(false)
   const [bib, setBib] = useState(reg.bib_number || '')
   const editable = admin || canRemove
@@ -1283,7 +1410,16 @@ const RosterRow: React.FC<{
               size="sm"
               variant="danger"
               block
-              onClick={() => window.confirm(`Remover a inscrição de ${reg.athlete_name}?`) && onRemove()}
+              onClick={async () => {
+                const ok = await confirmAction({
+                  title: `Remover a inscrição de ${reg.athlete_name}?`,
+                  details: [
+                    reg.bib_status !== 'pending' ? 'O dorsal já foi tratado: confirma com o atleta antes de remover.' : 'O atleta deixa de constar na lista desta prova.',
+                  ],
+                  confirmLabel: 'Remover inscrição',
+                })
+                if (ok) withUndo(`Inscrição de ${reg.athlete_name} removida.`, onRemove)
+              }}
             >
               Remover inscrição
             </Button>
