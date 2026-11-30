@@ -502,7 +502,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
                     <span className="flex items-center gap-3 min-w-0">
                       <FileText className="w-5 h-5 text-[var(--link)] shrink-0" aria-hidden="true" />
                       <span className="min-w-0">
-                        <span className="block t-body t-strong text-[var(--text-1)] truncate">{tidyText(doc.title)}</span>
+                        <span className="block t-body t-strong text-[var(--text-1)] break-words">{tidyText(doc.title)}</span>
                         <span className="block t-small text-[var(--text-2)]">
                           Detetado a {new Date(doc.detected_at).toLocaleDateString('pt-PT')}
                         </span>
@@ -916,7 +916,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
       >
         {/* Prova realizada: sem botão para quem não estava inscrito; quem estava só vê a inscrição */}
         {(!isPast || myRegs.length > 0) && (
-          <Button size="lg" className="min-w-[44%] lg:min-w-0 lg:w-[332px]" disabled={!canRegisterSomeone} variant={myRegs.length > 0 ? 'secondary' : 'primary'} onClick={() => setSheetOpen(true)}>
+          <Button className="min-w-[44%] lg:min-w-0 lg:w-[332px] lg:min-h-[54px] lg:text-[17px]" disabled={!canRegisterSomeone} variant={myRegs.length > 0 ? 'secondary' : 'primary'} onClick={() => setSheetOpen(true)}>
             {ctaLabel}
           </Button>
         )}

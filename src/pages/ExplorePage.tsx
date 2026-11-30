@@ -309,7 +309,7 @@ export const ExplorePage: React.FC = () => {
         ],
         5,
         today
-      ),
+      ).filter((b) => b.daysAway <= 30),
     [canViewTeamPersonalData, profiles, youthAthletes, today]
   )
 

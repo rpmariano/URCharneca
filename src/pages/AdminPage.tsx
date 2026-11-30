@@ -151,11 +151,6 @@ const PanelTab: React.FC<{ onTab: (t: Tab) => void }> = ({ onTab }) => {
 
   return (
     <div className="space-y-8">
-      <div className="grid grid-cols-3 gap-x-4 lg:gap-x-8">
-        <StatTile value={profiles.length} label="Atletas" onClick={() => onTab('athletes')} />
-        <StatTile value={youthAthletes.length} label="Crianças" onClick={() => onTab('children')} />
-        <StatTile value={races.filter((r) => r.date >= today).length} label="Provas futuras" onClick={() => onTab('agenda')} />
-      </div>
 
       {/* Em ecrã largo (>= 1280 px) as duas secções do painel ficam lado a lado */}
       <div className="space-y-8 xl:space-y-0 xl:grid xl:grid-cols-2 xl:gap-8 xl:items-start">
@@ -289,6 +284,11 @@ const PanelTab: React.FC<{ onTab: (t: Tab) => void }> = ({ onTab }) => {
           </div>
         )}
       </section>
+      </div>
+      <div className="grid grid-cols-3 gap-x-4 lg:gap-x-8">
+        <StatTile value={profiles.length} label="Atletas" onClick={() => onTab('athletes')} />
+        <StatTile value={youthAthletes.length} label="Crianças" onClick={() => onTab('children')} />
+        <StatTile value={races.filter((r) => r.date >= today).length} label="Provas futuras" onClick={() => onTab('agenda')} />
       </div>
     </div>
   )

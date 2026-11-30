@@ -365,7 +365,7 @@ export const TrofeuPage: React.FC = () => {
                               >
                                 <span className="flex items-center gap-2 min-w-0">
                                   <FileText className="w-4 h-4 text-[var(--link)] shrink-0" aria-hidden="true" />
-                                  <span className="truncate">{tidyText(doc.title)}</span>
+                                  <span className="min-w-0 break-words">{tidyText(doc.title)}</span>
                                   {doc.is_new && <Tag tone="danger">Novo</Tag>}
                                 </span>
                                 <ExternalLink className="w-3.5 h-3.5 text-[var(--text-1)] shrink-0" aria-hidden="true" />

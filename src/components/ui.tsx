@@ -446,8 +446,8 @@ export const ListRow: React.FC<{
 /** Barra de ação fixa no fundo de uma página de detalhe: régua escura de 3 px, resumo à esquerda, botão principal à direita. */
 export const StickyActionBar: React.FC<{ children: React.ReactNode; summary?: React.ReactNode }> = ({ children, summary }) => (
   <div
-    className="fixed-bar fixed-bar-pad pt-3 flex items-center justify-between gap-4 border-t-[3px] border-[var(--rule-strong)]"
-    style={{ background: 'var(--bg-nav)', paddingBottom: 'max(14px, env(safe-area-inset-bottom, 0px))' }}
+    className="fixed-bar fixed-bar-pad pt-2 lg:pt-3 flex items-center justify-between gap-4 border-t-[3px] border-[var(--rule-strong)]"
+    style={{ background: 'var(--bg-nav)', paddingBottom: 'max(10px, env(safe-area-inset-bottom, 0px))' }}
   >
     <div className="min-w-0 flex-1">{summary}</div>
     {children}
