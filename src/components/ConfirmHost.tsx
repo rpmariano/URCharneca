@@ -57,7 +57,7 @@ export const ConfirmHost: React.FC = () => {
             ))}
           </ul>
         )}
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
+        <div className="flex flex-col sm:flex-row sm:justify-end gap-2 pt-1">
           <Button variant="secondary" data-confirm-cancel onClick={() => close(false)}>
             {current.cancelLabel ?? 'Voltar'}
           </Button>

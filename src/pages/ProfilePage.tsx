@@ -184,7 +184,11 @@ export const ProfilePage: React.FC = () => {
                   </div>
                   <div className="t-body t-strong text-[var(--text-1)] mt-1 truncate">{st.name}</div>
                   <div className="t-small text-[var(--text-3)]">
-                    {st.stages_participated}/{st.total_season_stages} provas · {st.dorsal ? `Dorsal #${st.dorsal}` : 'Dorsal por atribuir'}
+                    {st.stages_participated}/{st.total_season_stages} provas · {(() => {
+                      const ficha = st.matched_profile_id === currentUser.id ? currentUser : youthAthletes.find((y) => y.id === st.matched_profile_id)
+                      const bib = st.dorsal || ficha?.dorsais_trofeu?.[st.season]
+                      return bib ? `Dorsal #${bib}` : 'Dorsal por atribuir'
+                    })()}
                   </div>
                 </div>
                 <div className="text-right shrink-0">
