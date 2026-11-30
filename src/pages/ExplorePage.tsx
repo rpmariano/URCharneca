@@ -12,6 +12,7 @@ import { useRetract, useScrollingDown } from '../layout/useScrollRetract'
 import { openCreateRace } from '../utils/appEvents'
 import { EventListItem, RaceListItem, TrophyStageRow } from '../components/ActivityItems'
 import { raceDisplayTitle, tidyText } from '../utils/display'
+import { clubName } from '../utils/display'
 import { CreateMenuSheet } from '../components/CreateMenuSheet'
 import { CATEGORIA_LABELS, EVENT_TYPE_LABELS } from '../types'
 import { Sheet } from '../components/Sheet'
@@ -403,7 +404,7 @@ export const ExplorePage: React.FC = () => {
                   {c.pos}
                   <span className="sr-only">.º</span>
                 </span>
-                <span className={`min-w-0 ${c.is_urc ? 'text-[18px] font-bold' : 'text-[15px] font-semibold'} leading-tight`}>{c.team}</span>
+                <span className={`min-w-0 ${c.is_urc ? 'text-[18px] font-bold' : 'text-[15px] font-semibold'} leading-tight`}>{clubName(c.team, c.is_urc)}</span>
                 <span className={`num-wide ${c.is_urc ? 'text-[40px] font-black' : 'text-[28px]'}`}>{c.total}</span>
               </li>
             ))}

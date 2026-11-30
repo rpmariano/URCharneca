@@ -264,10 +264,10 @@ export const Tag: React.FC<{ tone?: TagTone; children: React.ReactNode }> = ({ t
     yellow: 'bg-[var(--gold)] text-[var(--on-gold)] border-[var(--gold)]',
     danger: 'bg-[var(--alert)] text-[var(--on-alert)] border-[var(--alert)]',
     red: 'bg-[var(--alert)] text-[var(--on-alert)] border-[var(--alert)]',
-    info: 'bg-transparent text-[var(--link)] border-[var(--link)]',
-    green: 'bg-transparent text-[var(--link)] border-[var(--link)]',
-    neutral: 'bg-transparent text-[var(--text-1)] border-[var(--text-1)]',
-    brown: 'bg-transparent text-[var(--text-1)] border-[var(--text-1)]',
+    info: 'bg-[var(--tint-blue-bg)] text-[var(--tint-blue-fg)] border-transparent',
+    green: 'bg-[var(--tint-blue-bg)] text-[var(--tint-blue-fg)] border-transparent',
+    neutral: 'bg-[var(--surface-raised)] text-[var(--text-1)] border-transparent',
+    brown: 'bg-[var(--surface-raised)] text-[var(--text-1)] border-transparent',
   }
   return (
     <span className={`inline-flex items-center gap-1 shrink-0 t-small t-strong px-2 py-px border-2 whitespace-nowrap ${map[tone]}`}>

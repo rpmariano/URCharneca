@@ -4,6 +4,7 @@ import type { TrofeuAthleteStanding, TrofeuClubStanding, TrofeuSeasonData } from
 import { TROFEU_ESCALOES_2026_2027 } from '../data/trofeuData'
 import { Avatar, Segmented } from './ui'
 import { plural } from '../utils/formatters'
+import { clubName, raceTime } from '../utils/display'
 import { RankBadge, StandingsTable } from './StandingsTable'
 import type { StandingsColumn, StandingsGroup } from './StandingsTable'
 
@@ -28,6 +29,14 @@ const stageTitle = (season: TrofeuSeasonData, code: string) => {
 }
 
 const pts = (n: number) => `${n} ${n === 1 ? 'pt' : 'pts'}`
+
+/** Cabeçalho de coluna de uma etapa: "Etapa" por cima do número (em vez de "P1"). */
+export const StageHeader: React.FC<{ code: string }> = ({ code }) => (
+  <span className="inline-flex flex-col items-end leading-none">
+    <span className="text-[11px] font-semibold">Etapa</span>
+    <span>{stageNumber(code)}</span>
+  </span>
+)
 
 // ---------------------------------------------------------------------------
 // Clubes
@@ -74,7 +83,7 @@ export const ClubStandingsView: React.FC<{ season: TrofeuSeasonData; isDesktop: 
       render: (c) => (
         <div className="min-w-0 py-1">
           <div className={`line-clamp-2 break-words ${c.is_urc ? 't-strong' : ''}`} title={c.team}>
-            {c.team}
+            {clubName(c.team, c.is_urc)}
           </div>
           {c.is_urc && gapText && <div className="t-small text-[var(--text-2)] whitespace-normal">{gapText}</div>}
           <span className="st-bar" aria-hidden="true">
@@ -85,7 +94,7 @@ export const ClubStandingsView: React.FC<{ season: TrofeuSeasonData; isDesktop: 
     },
     ...stageCodes.map<StandingsColumn<TrofeuClubStanding>>((code) => ({
       id: code,
-      header: code,
+      header: <StageHeader code={code} />,
       title: stageTitle(season, code),
       align: 'right',
       render: (c) =>
@@ -319,7 +328,7 @@ export const AthleteStandingsView: React.FC<{
     },
     ...stageCodes.map<StandingsColumn<TrofeuAthleteStanding>>((code) => ({
       id: code,
-      header: code,
+      header: <StageHeader code={code} />,
       title: stageTitle(season, code),
       align: 'right',
       render: (a) => {
@@ -382,7 +391,7 @@ export const AthleteStandingsView: React.FC<{
                 </span>
                 <span className="flex-1 min-w-0 text-[var(--text-2)]">
                   {r.pos > 0 ? `${r.pos}.º no escalão` : 'Sem lugar'}
-                  {r.time ? ` · ${r.time}` : ''}
+                  {r.time ? ` · ${raceTime(r.time)}` : ''}
                 </span>
                 <span className="t-strong text-[var(--text-1)] shrink-0">{pts(r.points)}</span>
               </li>

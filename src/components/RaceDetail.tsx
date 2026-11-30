@@ -18,7 +18,7 @@ import type { VehicleAllocation } from '../utils/formatters'
 import { seasonOf, todayISO } from '../utils/dates'
 import { markRaceSeen } from '../utils/openRaces'
 import { openCreateNotice, openCreateRace } from '../utils/appEvents'
-import { raceTitleParts, tidyText } from '../utils/display'
+import { raceTime, raceTitleParts, tidyText } from '../utils/display'
 import { buildBibListPdf, buildBibRows } from '../utils/bibList'
 import { saveFile } from '../utils/saveFile'
 import { DetailBar } from './AppHeader'
@@ -57,6 +57,38 @@ const TRANSPORT_HELP: Record<TransportMode, string> = {
 const STATUS_HELP: Partial<Record<RaceRegistration['status'], string>> = {
   interested: 'O pedido foi enviado. O clube trata da inscrição, confirma e avisa nos Comunicados.',
   enrolled_by_admin: 'O clube já inscreveu. Se não puderes ir, cancela para libertar o lugar.',
+}
+
+/**
+ * O que um atleta (ou um pai) quer saber depois de se inscrever, numa linha por tema:
+ * a inscrição está feita? tem lugar na carrinha? quem levanta o dorsal?
+ */
+const registrationSteps = (reg: RaceRegistration, van: ReturnType<typeof computeVanAllocation>) => {
+  const steps: Array<{ label: string; text: string; done: boolean }> = []
+  steps.push(
+    reg.status === 'enrolled_by_admin'
+      ? { label: 'Inscrição', text: 'feita pelo clube.', done: true }
+      : { label: 'Inscrição', text: 'o clube ainda vai confirmar e avisa nos Comunicados.', done: false }
+  )
+  if (TRANSPORT_LABELS[reg.transport_mode]?.usesVanSeat) {
+    const wait = van.waitlistPassengers.findIndex((p) => p.id === reg.id)
+    const placed = van.vehicles.find((v) => v.passengers.some((p) => p.id === reg.id))
+    steps.push(
+      wait >= 0
+        ? { label: 'Carrinha', text: `em lista de espera (${wait + 1}.º). Sobes se alguém cancelar.`, done: false }
+        : placed
+        ? { label: 'Carrinha', text: `lugar garantido na ${placed.vehicle.name}.`, done: true }
+        : { label: 'Carrinha', text: 'lugar pedido.', done: false }
+    )
+  }
+  steps.push(
+    reg.bib_status === 'delivered'
+      ? { label: 'Dorsal', text: `entregue${reg.bib_number ? ` (n.º ${reg.bib_number})` : ''}.`, done: true }
+      : reg.bib_status === 'at_club'
+      ? { label: 'Dorsal', text: `já está no clube${reg.bib_number ? ` (n.º ${reg.bib_number})` : ''}. Levanta-o na sede.`, done: true }
+      : { label: 'Dorsal', text: 'o clube levanta-o e avisa quando estiver na sede.', done: false }
+  )
+  return steps
 }
 
 const transportOptions = (race: Race): TransportMode[] => {
@@ -329,7 +361,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
         name: a.name,
         escalao: a.escalao,
         pos: a.stage_results?.[stageCode]?.pos,
-        time: a.stage_results?.[stageCode]?.time,
+        time: raceTime(a.stage_results?.[stageCode]?.time),
         points: a.stage_results?.[stageCode]?.points ?? a.points_per_stage[stageCode],
       }))
       .sort((a, b) => (a.pos ?? 999) - (b.pos ?? 999) || b.points - a.points || a.name.localeCompare(b.name, 'pt'))
@@ -561,22 +593,37 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
                 const vehName = r.vehicle_id
                   ? van.vehicles.find((v) => v.vehicle.id === r.vehicle_id)?.vehicle.name
                   : undefined
+                const status = isIndividual || isPast ? [] : registrationSteps(r, van)
                 return (
-                  <div key={r.id} className="flex items-center gap-4 min-h-16 py-2.5">
-                    <PersonAvatar id={r.dependent_id || r.athlete_id} name={r.athlete_name} child={r.is_dependent} />
-                    <div className="min-w-0 flex-1">
-                      <div className="t-body t-strong text-[var(--text-1)] truncate">{r.athlete_name}</div>
-                      <div className="t-small text-[var(--text-2)] truncate">
-                        {r.distance} · {TRANSPORT_LABELS[r.transport_mode].short}
-                        {vehName ? ` (${vehName})` : ''}
+                  <div key={r.id} className="py-2.5 space-y-2">
+                    <div className="flex items-center gap-4 min-h-12">
+                      <PersonAvatar id={r.dependent_id || r.athlete_id} name={r.athlete_name} child={r.is_dependent} />
+                      <div className="min-w-0 flex-1">
+                        <div className="t-body t-strong text-[var(--text-1)] truncate">{r.athlete_name}</div>
+                        <div className="t-small text-[var(--text-2)] truncate">
+                          {r.distance} · {TRANSPORT_LABELS[r.transport_mode].short}
+                          {vehName ? ` (${vehName})` : ''}
+                        </div>
                       </div>
+                      <Tag tone={REG_STATUS_LABELS[r.status].tone}>{REG_STATUS_LABELS[r.status].label}</Tag>
                     </div>
-                    <Tag tone={REG_STATUS_LABELS[r.status].tone}>{REG_STATUS_LABELS[r.status].label}</Tag>
+                    {status.length > 0 && (
+                      <ul className="m-0 p-0 list-none pl-[60px] space-y-0.5" aria-label={`Estado da inscrição de ${r.athlete_name}`}>
+                        {status.map((st) => (
+                          <li key={st.label} className="t-small text-[var(--text-1)] flex gap-2">
+                            <span className={`mt-[7px] w-1.5 h-1.5 shrink-0 ${st.done ? 'bg-[var(--run)]' : 'bg-[var(--text-3)]'}`} aria-hidden="true" />
+                            <span>
+                              <span className="t-strong">{st.label}:</span> {st.text}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 )
               })}
             </div>
-            {!isPast && STATUS_HELP[myRegs[0].status] && <p className="t-small text-[var(--text-2)] pt-3">{STATUS_HELP[myRegs[0].status]}</p>}
+            {isIndividual && !isPast && STATUS_HELP[myRegs[0].status] && <p className="t-small text-[var(--text-2)] pt-3">{STATUS_HELP[myRegs[0].status]}</p>}
           </section>
         )}
 

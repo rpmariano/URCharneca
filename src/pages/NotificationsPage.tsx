@@ -117,19 +117,19 @@ export const NotificationsPage: React.FC = () => {
                 >
                   <DateBlock date={n.created_at.slice(0, 10)} color={wide && isOpen ? '#ffffff' : isUnread ? undefined : 'var(--text-1)'} />
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5 t-small text-[var(--text-3)]">
-                      {n.pinned && <span className="shrink-0 t-strong text-[var(--text-1)]">Fixado ·</span>}
-                      <span className="truncate">{n.created_by_name}</span>
-                      <span className="sr-only">, {formatShortDate(n.created_at.slice(0, 10))}</span>
-                    </span>
                     <span className={`block text-[16px] leading-snug text-[var(--text-1)] ${isUnread ? 'font-bold' : 'font-semibold'}`}>{tidyText(n.title)}</span>
                     <span
                       className={`t-small text-[var(--text-2)] whitespace-pre-line ${isOpen && !wide ? 'block pt-1' : 'line-clamp-2'}`}
                     >
                       {tidyText(n.message)}
                     </span>
+                    <span className="flex items-center gap-1.5 t-small text-[var(--text-3)] pt-1">
+                      {n.pinned && <span className="shrink-0 t-strong text-[var(--text-1)]">Fixado ·</span>}
+                      <span className="truncate">{n.created_by_name}</span>
+                      <span className="sr-only">, {formatShortDate(n.created_at.slice(0, 10))}</span>
+                    </span>
                   </span>
-                  {isUnread ? <span className="w-2.5 h-2.5 bg-[var(--alert)] shrink-0 mt-2" aria-label="Por ler" role="img" /> : <span aria-hidden="true" />}
+                  {isUnread ? <Tag tone="danger">Novo</Tag> : <span aria-hidden="true" />}
                 </button>
                 {actions && <div className="flex flex-wrap gap-2 pb-4 pl-[66px]">{actions}</div>}
               </article>
