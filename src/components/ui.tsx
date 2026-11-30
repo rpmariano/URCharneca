@@ -152,7 +152,7 @@ export const StatTile: React.FC<{
       disabled={!onClick}
       className="rule-top pt-2 pb-2 text-left min-h-11 row-link disabled:cursor-default flex flex-col"
     >
-      <span className="num text-[48px]" style={{ color: on ? 'var(--link)' : 'var(--text-3)' }}>
+      <span className="t-num text-[34px] font-extrabold leading-none" style={{ color: on ? 'var(--link)' : 'var(--text-3)' }}>
         {value}
       </span>
       <span className="t-small t-strong text-[var(--text-1)] mt-1">{label}</span>

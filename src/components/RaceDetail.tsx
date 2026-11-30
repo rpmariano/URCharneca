@@ -1128,7 +1128,7 @@ const RegistrationRow: React.FC<{
         {trofeuDorsal && (
           <span className="flex flex-col items-end shrink-0">
             <span className="t-label text-[var(--text-2)]" aria-hidden="true">Dorsal 26/27</span>
-            <span className="num text-[34px] text-[var(--link)]" aria-hidden="true">{trofeuDorsal}</span>
+            <span className="t-num text-[24px] font-extrabold leading-tight text-[var(--link)]" aria-hidden="true">{trofeuDorsal}</span>
             <span className="sr-only">Dorsal do Troféu 2026/27: {trofeuDorsal}</span>
           </span>
         )}

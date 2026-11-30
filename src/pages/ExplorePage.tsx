@@ -628,7 +628,7 @@ export const ExplorePage: React.FC = () => {
           <div className="space-y-10 pt-6">
             {adminPending > 0 && (
               <button type="button" onClick={() => navigate('/admin')} className="block-gold w-full p-4 flex items-center gap-4 text-left cursor-pointer [--focus:#0d1726]">
-                <span className="num text-[44px]" aria-hidden="true">{adminPending}</span>
+                <span className="t-num text-[34px] font-extrabold leading-none" aria-hidden="true">{adminPending}</span>
                 <span className="flex-1 min-w-0">
                   <span className="block text-[16px] font-bold">
                     {adminPending} {adminPending === 1 ? 'pedido de inscrição' : 'pedidos de inscrição'}

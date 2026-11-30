@@ -177,15 +177,13 @@ export const TrophyStageRow: React.FC<{ race: Race; onOpen: () => void; wide?: b
         wide ? 'grid-cols-[60px_minmax(0,1fr)_auto] gap-[18px] min-h-[88px]' : 'grid-cols-[52px_minmax(0,1fr)_auto] gap-3.5 min-h-[66px]'
       } py-2`}
     >
-      <span className={`num text-[var(--link)] ${wide ? 'text-[56px]' : 'text-[44px]'}`} aria-hidden="true">
-        {stage ?? '·'}
-      </span>
-      <span className="min-w-0 flex flex-col items-start gap-1.5">
+      <DateBlock date={race.date} />
+      <span className="min-w-0 flex flex-col items-start gap-1">
         <span className={`t-strong text-[var(--text-1)] leading-[1.3] ${wide ? 'text-[18px]' : 'text-[16px]'}`}>{name}</span>
         {myState && <Tag tone={myState.tone}>{myState.label}</Tag>}
       </span>
-      <span className={`t-num text-[var(--text-1)] whitespace-nowrap ${wide ? 'text-[16px]' : 't-small'}`} aria-hidden="true">
-        {wide ? formatShortDate(race.date) : formatShortDate(race.date).split(', ')[1]}
+      <span className="t-small t-strong text-[var(--link)] whitespace-nowrap" aria-hidden="true">
+        {stage ? `Etapa ${stage}` : ''}
       </span>
     </button>
   )

@@ -124,7 +124,7 @@ export const ProfilePage: React.FC = () => {
         {(currentUser.dorsais_trofeu?.['2026/2027'] || currentUser.dorsal_trofeu) && (
           <div className="bg-[#ffffff] text-[#0d1726] px-3 pt-1.5 pb-2 flex flex-col items-center shrink-0 min-w-[96px]">
             <span className="t-label t-strong" aria-hidden="true">Dorsal 26/27</span>
-            <span className="num text-[52px]" aria-hidden="true">{currentUser.dorsais_trofeu?.['2026/2027'] || currentUser.dorsal_trofeu}</span>
+            <span className="t-num text-[30px] font-extrabold leading-tight" aria-hidden="true">{currentUser.dorsais_trofeu?.['2026/2027'] || currentUser.dorsal_trofeu}</span>
             <span className="sr-only">Dorsal do Troféu 2026/27: {currentUser.dorsais_trofeu?.['2026/2027'] || currentUser.dorsal_trofeu}</span>
           </div>
         )}

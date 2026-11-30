@@ -15,7 +15,7 @@ import { seasonOf, todayISO } from '../utils/dates'
 import { raceTitleParts, tidyText } from '../utils/display'
 import { AppHeader, HeaderButton, HeaderSegmented } from '../components/AppHeader'
 import { isSupabaseConfigured } from '../lib/supabaseClient'
-import { Button, Chip, EmptyState, SectionTitle, Segmented, Tag } from '../components/ui'
+import { Button, Chip, DateBlock, EmptyState, SectionTitle, Segmented, Tag } from '../components/ui'
 import { AthleteStandingsView, ClubStandingsView } from '../components/TrofeuStandings'
 import { GeneralStandingsPanel } from '../components/TrofeuFullResults'
 import { useDesktopShell } from '../layout/useDesktopShell'
@@ -339,15 +339,11 @@ export const TrofeuPage: React.FC = () => {
                   const n = stage ?? r.trophy_stage_number ?? index + 1
                   return (
                     <div key={r.id} className="grid grid-cols-[52px_minmax(0,1fr)] gap-3.5 py-3">
-                      <span className={`num text-[44px] pt-1 ${isPast ? 'text-[var(--text-1)]' : 'text-[var(--link)]'}`} aria-hidden="true">
-                        {n}
-                      </span>
+                      <DateBlock date={r.date} color={isPast ? 'var(--text-1)' : undefined} />
                       <div className="min-w-0 space-y-2">
                         <button type="button" onClick={() => navigate(`/prova/${r.id}`)} className="w-full text-left cursor-pointer space-y-1 hover:underline underline-offset-4">
-                          <h3 className="t-item text-[var(--text-1)]">
-                            <span className="sr-only">Prova {n}: </span>
-                            {name}
-                          </h3>
+                          <span className="block t-small t-strong text-[var(--link)]">Etapa {n}</span>
+                          <h3 className="t-item text-[var(--text-1)]">{name}</h3>
                           <span className="block t-small text-[var(--text-2)]">
                             {formatShortDate(r.date)} · {tidyText(r.location)}
                           </span>
@@ -442,7 +438,7 @@ export const TrofeuPage: React.FC = () => {
             <div className="grid grid-cols-3 gap-x-4 lg:grid-cols-6">
               {TROFEU_POINTS_TABLE.map((row) => (
                 <div key={row.label} className="rule-top pt-1.5 pb-3">
-                  <div className="num text-[44px] text-[var(--text-1)]">{row.points}</div>
+                  <div className="t-num text-[26px] font-extrabold leading-tight text-[var(--text-1)]">{row.points}</div>
                   <div className="t-small text-[var(--text-2)]">{row.label}</div>
                 </div>
               ))}
