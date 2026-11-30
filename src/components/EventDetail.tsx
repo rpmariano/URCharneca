@@ -1,4 +1,5 @@
 import React from 'react'
+import { confirmAction } from './ConfirmHost'
 import { Pencil, Trash2 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { useDesktopShell } from '../layout/useDesktopShell'
@@ -107,8 +108,13 @@ export const EventDetail: React.FC<{ event: TeamEvent; onBack: () => void }> = (
               variant="danger"
               size="sm"
               className="flex-1"
-              onClick={() => {
-                if (window.confirm(`Remover "${title}"?`)) {
+              onClick={async () => {
+                const ok = await confirmAction({
+                  title: `Remover "${title}"?`,
+                  details: ['As presenças marcadas também são apagadas. Não dá para desfazer.'],
+                  confirmLabel: 'Remover',
+                })
+                if (ok) {
                   deleteEvent(event.id)
                   onBack()
                 }

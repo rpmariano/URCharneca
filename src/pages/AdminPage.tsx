@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { confirmAction } from '../components/ConfirmHost'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { AlertTriangle, Check, ClipboardCheck, Download, LogIn, Pencil, Plus, RefreshCw, Search, ShieldCheck, Ticket, UserPlus, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
@@ -525,7 +526,7 @@ const AthletesTab: React.FC = () => {
                       <Pencil className="w-4 h-4" aria-hidden="true" /> Editar
                     </Button>
                     {p.id !== currentUser.id && (
-                      <Button size="sm" variant="danger" onClick={() => window.confirm(`Remover ${p.name} da equipa?`) && removeAthleteProfile(p.id)}>
+                      <Button size="sm" variant="danger" onClick={async () => (await confirmAction({ title: `Remover ${p.name} da equipa?`, details: ['A ficha, o acesso à app e as inscrições desta pessoa são apagados. Não dá para desfazer.'], confirmLabel: 'Remover da equipa' })) && removeAthleteProfile(p.id)}>
                         Remover
                       </Button>
                     )}
@@ -1001,7 +1002,7 @@ const ChildrenTab: React.FC = () => {
                     <Button size="sm" variant="secondary" className="flex-1" onClick={() => setEditId(c.id)}>
                       <Pencil className="w-4 h-4" aria-hidden="true" /> Editar
                     </Button>
-                    <Button size="sm" variant="danger" onClick={() => window.confirm(`Apagar ${c.name}?`) && removeYouthAthlete(c.id)}>
+                    <Button size="sm" variant="danger" onClick={async () => (await confirmAction({ title: `Apagar a ficha de ${c.name}?`, details: ['As inscrições desta criança também são apagadas. Não dá para desfazer.'], confirmLabel: 'Apagar ficha' })) && removeYouthAthlete(c.id)}>
                       Apagar
                     </Button>
                   </div>

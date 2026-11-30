@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { confirmAction } from '../components/ConfirmHost'
 import { useNavigate } from 'react-router-dom'
 import { BookOpen, Check, CircleHelp, IdCard, Link2, LogOut, Moon, Pencil, Plus, RotateCcw, ShieldCheck, Sun, Trophy, UsersRound } from 'lucide-react'
 import { useApp } from '../context/AppContext'
@@ -352,7 +353,7 @@ export const ProfilePage: React.FC = () => {
               icon={RotateCcw}
               title="Repor os dados iniciais"
               description="Restaura a base de dados do Troféu para o estado inicial"
-              onClick={() => window.confirm('Repor os dados iniciais? As alterações feitas perdem-se.') && resetDemoData()}
+              onClick={async () => (await confirmAction({ title: 'Repor os dados iniciais?', details: ['As alterações feitas neste modo de demonstração perdem-se.'], confirmLabel: 'Repor' })) && resetDemoData()}
             />
           </div>
         </section>
@@ -527,8 +528,13 @@ export const ProfilePage: React.FC = () => {
               <Button
                 variant="danger"
                 block
-                onClick={() => {
-                  if (window.confirm(`Apagar o perfil de ${editing.name} e as suas inscrições?`)) {
+                onClick={async () => {
+                  const ok = await confirmAction({
+                    title: `Apagar o perfil de ${editing.name}?`,
+                    details: ['As inscrições desta criança também são apagadas. Não dá para desfazer.'],
+                    confirmLabel: 'Apagar perfil',
+                  })
+                  if (ok) {
                     removeYouthAthlete(editing.id)
                     setEditingChild(null)
                   }

@@ -10,6 +10,7 @@ import { ExplorePage } from './pages/ExplorePage'
 import { LoginPage } from './pages/LoginPage'
 import { OPEN_EDITOR_EVENT, type EditorRequest } from './utils/appEvents'
 import { tidyText } from './utils/display'
+import { ConfirmHost } from './components/ConfirmHost'
 
 const RegistrationsPage = lazy(() => import('./pages/RegistrationsPage').then((m) => ({ default: m.RegistrationsPage })))
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })))
@@ -148,6 +149,7 @@ const AppShell: React.FC = () => {
         </>
       )}
 
+      <ConfirmHost />
       <div
         className="toast-region fixed left-1/2 -translate-x-1/2 w-[calc(100%-40px)] max-w-[440px] z-[110] space-y-2 pointer-events-none bottom-[calc(96px+env(safe-area-inset-bottom,0px))]"
         role="status"
@@ -161,7 +163,16 @@ const AppShell: React.FC = () => {
               className="sheet-in px-4 py-3 t-small t-strong bg-[var(--text-1)] text-[var(--bg-app)] flex items-center gap-3"
             >
               <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />
-              <span className="min-w-0">{tidyText(t.text)}</span>
+              <span className="min-w-0 flex-1">{tidyText(t.text)}</span>
+              {t.action && (
+                <button
+                  type="button"
+                  onClick={t.action.onClick}
+                  className="pointer-events-auto shrink-0 -my-1.5 -mr-2 min-h-11 px-3 t-strong underline underline-offset-4 decoration-2 cursor-pointer"
+                >
+                  {t.action.label}
+                </button>
+              )}
             </div>
           )
         })}

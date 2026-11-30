@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { confirmAction } from '../components/ConfirmHost'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { CheckCheck, ChevronRight, Pin, PinOff, Plus, Trash2 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
@@ -59,7 +60,7 @@ export const NotificationsPage: React.FC = () => {
               {n.pinned ? <PinOff className="w-4 h-4" aria-hidden="true" /> : <Pin className="w-4 h-4" aria-hidden="true" />}
               {n.pinned ? 'Desafixar' : 'Fixar'}
             </Button>
-            <Button size="sm" variant="danger" onClick={() => window.confirm('Remover este comunicado?') && deleteNotification(n.id)}>
+            <Button size="sm" variant="danger" onClick={async () => (await confirmAction({ title: 'Remover este comunicado?', details: ['Deixa de aparecer a toda a equipa.'], confirmLabel: 'Remover' })) && deleteNotification(n.id)}>
               <Trash2 className="w-4 h-4" aria-hidden="true" /> Remover
             </Button>
           </>

@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { confirmAction } from './ConfirmHost'
 import { Bus, Copy, Download, ExternalLink, FileDown, FileText, Megaphone, Pencil, RefreshCw, Trash2, Trophy, UserPlus } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
@@ -272,8 +273,18 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
     }
   }
 
-  const handleDelete = () => {
-    if (window.confirm(`Remover "${race.title}" e todas as inscrições?`)) {
+  const handleDelete = async () => {
+    const ok = await confirmAction({
+      title: `Remover "${tidyText(race.title)}"?`,
+      details: [
+        raceRegs.length > 0
+          ? `As ${raceRegs.length} inscrições desta prova são apagadas.`
+          : 'A prova ainda não tem inscrições.',
+        'A prova deixa de aparecer a toda a equipa. Não dá para desfazer.',
+      ],
+      confirmLabel: 'Remover prova',
+    })
+    if (ok) {
       deleteRace(race.id)
       onBack()
     }
@@ -1003,7 +1014,7 @@ const RegistrationRow: React.FC<{
   const [vehicleId, setVehicleId] = useState(existing?.vehicle_id || '')
   const [seats, setSeats] = useState(existing?.carpool_seats || 3)
 
-  const { isAdminView } = useApp()
+  const { isAdminView, withUndo } = useApp()
   const radioName = useId()
   const cardRef = useRef<HTMLDivElement>(null)
   // Depois de uma ação o botão usado desaparece: o foco passa para o cartão da pessoa (e não para o <body>)
@@ -1169,13 +1180,19 @@ const RegistrationRow: React.FC<{
               <Button
                 size="sm"
                 variant="danger"
-                onClick={() => {
-                  const sure =
-                    existing.status === 'enrolled_by_admin'
-                      ? `O clube já confirmou a inscrição de ${name}. Cancelar mesmo? O clube é avisado.`
-                      : `Cancelar a inscrição de ${name}?`
-                  if (window.confirm(sure)) {
-                    onCancel()
+                onClick={async () => {
+                  const ok = await confirmAction({
+                    title: `Cancelar a inscrição de ${firstName}?`,
+                    details: [
+                      `${tidyText(race.title)}, ${formatShortDate(race.date)}.`,
+                      ...(TRANSPORT_LABELS[existing.transport_mode]?.usesVanSeat ? ['O lugar na carrinha fica livre para quem está em lista de espera.'] : []),
+                      ...(existing.status === 'enrolled_by_admin' ? ['O clube já tinha confirmado a inscrição e é avisado.'] : []),
+                    ],
+                    confirmLabel: 'Cancelar inscrição',
+                    cancelLabel: 'Manter inscrição',
+                  })
+                  if (ok) {
+                    withUndo(`Inscrição de ${firstName} cancelada.`, onCancel)
                     done()
                   }
                 }}
@@ -1203,6 +1220,7 @@ const RosterRow: React.FC<{
   onPatch: (patch: Partial<RaceRegistration>) => void
   onRemove: () => void
 }> = ({ reg, admin, canRemove, selectable, checked, onToggle, onPatch, onRemove }) => {
+  const { withUndo } = useApp()
   const [open, setOpen] = useState(false)
   const [bib, setBib] = useState(reg.bib_number || '')
   const editable = admin || canRemove
@@ -1283,7 +1301,16 @@ const RosterRow: React.FC<{
               size="sm"
               variant="danger"
               block
-              onClick={() => window.confirm(`Remover a inscrição de ${reg.athlete_name}?`) && onRemove()}
+              onClick={async () => {
+                const ok = await confirmAction({
+                  title: `Remover a inscrição de ${reg.athlete_name}?`,
+                  details: [
+                    reg.bib_status !== 'pending' ? 'O dorsal já foi tratado: confirma com o atleta antes de remover.' : 'O atleta deixa de constar na lista desta prova.',
+                  ],
+                  confirmLabel: 'Remover inscrição',
+                })
+                if (ok) withUndo(`Inscrição de ${reg.athlete_name} removida.`, onRemove)
+              }}
             >
               Remover inscrição
             </Button>
