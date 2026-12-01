@@ -71,7 +71,7 @@ export const LoginPage: React.FC = () => {
       <header className="block-blue on-blue px-5 pt-8 pb-7 space-y-6" style={{ paddingTop: 'max(32px, env(safe-area-inset-top, 0px))' }}>
         <div className="flex items-center gap-3">
           <img
-            src={`${import.meta.env.BASE_URL}urc-emblema.jpg`}
+            src={`${import.meta.env.BASE_URL}urc-emblema.webp`}
             alt="Emblema da União Recreativa da Charneca"
             width={56}
             height={56}

@@ -19,7 +19,7 @@ export default defineConfig({
       injectRegister: null,
       includeAssets: ['favicon.svg'],
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,webmanifest}'],
         cleanupOutdatedCaches: true,
         importScripts: ['push-sw.js'],
         // Tipos de letra (Google Fonts): guardados na primeira visita para a app manter o aspeto sem rede.

@@ -44,7 +44,7 @@ export const Sidebar: React.FC<{ onHelp: () => void }> = ({ onHelp }) => {
   return (
     <aside className="desk-sidebar" aria-label="Barra lateral">
       <div className="desk-brand on-blue">
-        <img src={`${import.meta.env.BASE_URL}urc-emblema.jpg`} alt="" width={44} height={44} className="w-11 h-11 object-cover shrink-0" />
+        <img src={`${import.meta.env.BASE_URL}urc-emblema.webp`} alt="" width={44} height={44} className="w-11 h-11 object-cover shrink-0" />
         <div className="min-w-0">
           <div className="desk-brand-name">U.R. Charneca</div>
           <div className="desk-brand-role">{isAdminView ? 'Gestão da equipa' : 'Atletismo'}</div>
