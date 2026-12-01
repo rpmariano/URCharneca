@@ -5,6 +5,7 @@
 // Não regista nomes nem dorsais nos logs.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { extractText, getDocumentProxy } from 'npm:unpdf@0.12.1'
 import {
   aggregateAthletes,
   birthYearFromDate,
@@ -26,6 +27,9 @@ import {
   hiddenFields,
   parseStageDocuments,
   type StageDocument,
+  croquiDistances,
+  isPlaceholderDistances,
+  parseCroquiStarts,
   rankAthletes,
   seasonStartYear,
   todayLisbon,
@@ -220,6 +224,21 @@ async function fetchStageDocuments(competitionId: number): Promise<StageDocument
   return parseStageDocuments(await second.text())
 }
 
+/** Distâncias lidas do croqui (PDF). null se não for possível ler. */
+async function distancesFromCroqui(url: string): Promise<{ distances: string[]; children: string[] } | null> {
+  try {
+    const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
+    if (!res.ok) return null
+    const bytes = new Uint8Array(await res.arrayBuffer())
+    if (String.fromCharCode(...bytes.slice(0, 4)) !== '%PDF') return null
+    const { text } = await extractText(await getDocumentProxy(bytes), { mergePages: true })
+    const out = croquiDistances(parseCroquiStarts(Array.isArray(text) ? text.join(' ') : text))
+    return out.distances.length > 0 ? out : null
+  } catch {
+    return null
+  }
+}
+
 const shortHash = (text: string) => {
   let h = 0
   for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) | 0
@@ -233,6 +252,7 @@ interface DocRaceRow {
   trophy_stage_number: number | null
   trofeu_competition_id: number | null
   documents: Array<{ id: string; url: string; type?: string; title?: string }> | null
+  distances: string[] | null
 }
 
 /**
@@ -242,7 +262,7 @@ interface DocRaceRow {
 async function handleDocs(db: Db, raceId: string | undefined, scanAhead: number, cors: Record<string, string>): Promise<Response> {
   const { data: allRaces, error } = await db
     .from('races')
-    .select('id,title,date,trophy_stage_number,trofeu_competition_id,documents')
+    .select('id,title,date,trophy_stage_number,trofeu_competition_id,documents,distances')
     .eq('category', 'trofeu_cascais')
   if (error) throw new HttpError(500, 'Não foi possível ler as provas do Troféu.')
   const races = (allRaces ?? []) as DocRaceRow[]
@@ -279,6 +299,7 @@ async function handleDocs(db: Db, raceId: string | undefined, scanAhead: number,
 
   const nowIso = new Date().toISOString()
   const found: { race_id: string; stage: number | null; title: string; type: string }[] = []
+  const distancesSet: { race_id: string; stage: number | null; distances: string[]; children: string[] }[] = []
   const withId = targets.filter((r) => idByRace.has(r.id))
   await mapLimit(withId, STAGE_CONCURRENCY, async (race) => {
     const competitionId = idByRace.get(race.id)!
@@ -304,6 +325,19 @@ async function handleDocs(db: Db, raceId: string | undefined, scanAhead: number,
     const patch: Record<string, unknown> = { last_doc_check_at: nowIso }
     if (discovered.has(race.id)) patch.trofeu_competition_id = competitionId
     if (fresh.length > 0) patch.documents = [...existing, ...fresh]
+    // Distâncias da prova: lidas do croqui quando chega um novo ou enquanto ainda estão por definir
+    const croqui = [...fresh, ...existing].find((d) => d.type === 'croqui')
+    const freshCroqui = fresh.some((d) => d.type === 'croqui')
+    if (croqui && (freshCroqui || isPlaceholderDistances(race.distances))) {
+      const dist = await distancesFromCroqui(croqui.url)
+      if (dist) {
+        patch.distances = dist.distances
+        patch.children_distances = dist.children.length > 0 ? dist.children : null
+        distancesSet.push({ race_id: race.id, stage: race.trophy_stage_number, distances: dist.distances, children: dist.children })
+      } else if (freshCroqui) {
+        warnings.push(`Etapa ${race.trophy_stage_number ?? '?'}: não foi possível ler as distâncias do croqui.`)
+      }
+    }
     const { error: upErr } = await db.from('races').update(patch).eq('id', race.id)
     if (upErr) {
       warnings.push(`Etapa ${race.trophy_stage_number ?? '?'}: não foi possível gravar os documentos.`)
@@ -330,6 +364,7 @@ async function handleDocs(db: Db, raceId: string | undefined, scanAhead: number,
     ok: true,
     races_checked: withId.length,
     new_documents: found,
+    distances_updated: distancesSet,
     warnings,
     message:
       found.length > 0

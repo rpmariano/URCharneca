@@ -1971,7 +1971,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const res = await fetchAllFromSupabase()
     if (res.ok) applyRemote(res.data)
     const n = outcome.data.new_documents.length
-    showToast(n > 0 ? `${n} ${n === 1 ? 'documento novo' : 'documentos novos'} no site do Troféu. A equipa foi avisada.` : 'Documentos verificados no site do Troféu: nada de novo.', n > 0 ? 'success' : 'info')
+    const d = outcome.data.distances_updated?.length ?? 0
+    const extra = d > 0 ? ' Distâncias atualizadas a partir do croqui.' : ''
+    showToast(
+      n > 0
+        ? `${n} ${n === 1 ? 'documento novo' : 'documentos novos'} no site do Troféu. A equipa foi avisada.${extra}`
+        : d > 0
+          ? `Distâncias atualizadas a partir do croqui.`
+          : 'Documentos verificados no site do Troféu: nada de novo.',
+      n > 0 || d > 0 ? 'success' : 'info'
+    )
     return true
   }
 

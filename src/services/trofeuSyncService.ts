@@ -451,6 +451,7 @@ export interface TrofeuDocsResponse {
   ok: boolean
   races_checked: number
   new_documents: Array<{ race_id: string; stage: number | null; title: string; type: string }>
+  distances_updated?: Array<{ race_id: string; stage: number | null; distances: string[]; children: string[] }>
   warnings?: string[]
   message?: string
 }

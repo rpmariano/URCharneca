@@ -75,10 +75,10 @@ const registrationSteps = (reg: RaceRegistration, van: ReturnType<typeof compute
     const placed = van.vehicles.find((v) => v.passengers.some((p) => p.id === reg.id))
     steps.push(
       wait >= 0
-        ? { label: 'Carrinha', text: `em lista de espera (${wait + 1}.º). Sobes se alguém cancelar.`, done: false }
+        ? { label: 'Transporte', text: `em lista de espera (${wait + 1}.º). Sobes se alguém cancelar.`, done: false }
         : placed
-        ? { label: 'Carrinha', text: `lugar garantido na ${placed.vehicle.name}.`, done: true }
-        : { label: 'Carrinha', text: 'lugar pedido.', done: false }
+        ? { label: 'Transporte', text: `lugar garantido no veículo "${placed.vehicle.name}".`, done: true }
+        : { label: 'Transporte', text: 'lugar pedido.', done: false }
     )
   }
   steps.push(

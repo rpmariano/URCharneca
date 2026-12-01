@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useUrlTab } from '../layout/useUrlTab'
 import { AlertTriangle, ChevronLeft, ExternalLink, FileText, RefreshCw, Trophy } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import {
@@ -53,7 +54,7 @@ export const TrofeuPage: React.FC = () => {
   const [selectedSeasonId, setSelectedSeasonId] = useState<string>(
     () => trofeuSeasons.find((s) => s.status === 'open')?.season || '2026/2027'
   )
-  const [tab, setTab] = useState<TrofeuTab>('clubes')
+  const [tab, setTab] = useUrlTab<TrofeuTab>('separador', ['clubes', 'atletas', 'provas', 'regulamento'], 'clubes')
   const [athleteScope, setAthleteScope] = useState<'equipa' | 'todos'>('equipa')
   const isDesktop = useDesktopShell()
 
