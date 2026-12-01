@@ -837,3 +837,77 @@ export function docTypeFor(title: string): StageDocType {
   if (t.includes('inscrit')) return 'inscritos'
   return 'comunicado'
 }
+
+// ---------------------------------------------------------------------------
+// Distâncias de uma etapa, lidas do texto do croqui (PDF). Cada partida tem a forma
+// "Partida: 09h30 Escalões: ... Percurso 6200 m"; às vezes duas partidas partilham um bloco:
+// "Partida: 2400 m 10h50 Partida: 1200 m 11h10 Escalão: SUB16 M/F Escalão: SUB14 M/F".
+// ---------------------------------------------------------------------------
+
+export interface CroquiStart {
+  /** HH:MM */
+  time: string
+  meters: number
+  /** ex.: "SUB 20 M, SUB 23 M, SENIORES M, M35" */
+  escaloes: string
+}
+
+export function parseCroquiStarts(text: string): CroquiStart[] {
+  const flat = text.replace(/\s+/g, ' ')
+  const starts: CroquiStart[] = []
+  const waiting: { time: string; meters: number }[] = []
+  for (const seg of flat.split(/Partida\s*:/i).slice(1)) {
+    // Só conta como partida se começar pela hora (ou "2400 m 10h50"); "Partida: Rua ..." é o percurso
+    const head = /^\s*(?:([\d.]{3,6})\s*m\s*)?(\d{1,2})\s*h\s*(\d{2})/i.exec(seg)
+    if (!head) continue
+    const time = `${head[2].padStart(2, '0')}:${head[3]}`
+    const metersRaw = head[1] ?? /Percurso\s+([\d.]{3,6})\s*m\b/i.exec(seg)?.[1] ?? /([\d.]{3,6})\s*m\b/.exec(seg)?.[1]
+    const meters = metersRaw ? parseInt(metersRaw.replace(/\./g, ''), 10) : NaN
+    if (!Number.isFinite(meters) || meters <= 0) continue
+    const escaloes = [...seg.matchAll(/Escal(?:ão|ões|ao|oes)\s*:\s*(.*?)(?=Escal(?:ão|ões|ao|oes)\s*:|Percurso|Partida|$)/gi)]
+      .map((m) => m[1].trim().replace(/[.\s]+$/, ''))
+      .filter(Boolean)
+    if (escaloes.length === 0) {
+      waiting.push({ time, meters })
+      continue
+    }
+    // Escalões a mais neste bloco pertencem às partidas anteriores que ficaram sem eles
+    const own = escaloes.length > waiting.length ? escaloes.slice(waiting.length) : [escaloes[escaloes.length - 1]]
+    waiting.forEach((w, i) => starts.push({ ...w, escaloes: escaloes[Math.min(i, escaloes.length - 1)] }))
+    waiting.length = 0
+    starts.push({ time, meters, escaloes: own.join(', ') })
+  }
+  return starts.sort((a, b) => a.time.localeCompare(b.time))
+}
+
+const isYouthOnly = (escaloes: string) => {
+  const parts = escaloes.split(/,/).map((p) => p.trim()).filter(Boolean)
+  return parts.length > 0 && parts.every((p) => /^SUB\s*-?\s*1[246]\b/i.test(p))
+}
+
+function formatMeters(m: number): string {
+  if (m < 1000) return `${m} m`
+  const km = Math.round(m / 100) / 10
+  return `${String(km).replace('.', ',')} km`
+}
+
+/** Rótulos para a app: adultos "6,2 km às 09:30"; jovens "Sub-16: 2030 m". */
+export function croquiDistances(starts: CroquiStart[]): { distances: string[]; children: string[] } {
+  const distances: string[] = []
+  const children: string[] = []
+  for (const s of starts) {
+    if (isYouthOnly(s.escaloes)) {
+      const n = /SUB\s*-?\s*(1[246])/i.exec(s.escaloes)?.[1]
+      children.push(`Sub-${n}: ${s.meters} m`)
+    } else {
+      distances.push(`${formatMeters(s.meters)} às ${s.time}`)
+    }
+  }
+  return { distances, children }
+}
+
+/** Distâncias ainda por definir (texto genérico antigo ou "A confirmar"). */
+export function isPlaceholderDistances(distances: string[] | null | undefined): boolean {
+  if (!distances || distances.length === 0) return true
+  return distances.every((d) => /a confirmar|3[–-]9 km|corrida principal/i.test(d))
+}

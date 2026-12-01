@@ -475,7 +475,14 @@ p {
 .joined {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  /* Cada aba cabe sempre a palavra inteira: com letra maior no telemóvel (ex.: Samsung S26)
+     as mais curtas encolhem; se mesmo assim não couber, a fila desliza na horizontal. */
+  grid-auto-columns: minmax(max-content, 1fr);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.joined::-webkit-scrollbar {
+  display: none;
 }
 .joined > * + *,
 .joined-row > * + * {

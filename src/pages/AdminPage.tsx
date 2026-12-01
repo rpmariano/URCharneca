@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { confirmAction } from '../components/ConfirmHost'
 import { Navigate, useNavigate } from 'react-router-dom'
+import { useUrlTab } from '../layout/useUrlTab'
 import { AlertTriangle, Check, ClipboardCheck, Download, LogIn, Pencil, Plus, RefreshCw, Search, ShieldCheck, Ticket, UserPlus, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import type { AthleteProfile, RaceRegistration, TransportMode, YouthAthlete } from '../types'
@@ -57,7 +58,7 @@ function formatTrofeuDorsalsSummary(dorsais?: Record<string, string>): string | 
 /** Gerir (/admin) — apenas para administradores: painel, atletas, crianças e agenda. */
 export const AdminPage: React.FC = () => {
   const { isAdminView } = useApp()
-  const [tab, setTab] = useState<Tab>('panel')
+  const [tab, setTab] = useUrlTab<Tab>('separador', ['panel', 'athletes', 'children', 'regs', 'agenda'], 'panel')
   const [createOpen, setCreateOpen] = useState(false)
   const desktop = useDesktopShell()
   if (!isAdminView) return <Navigate to="/" replace />
