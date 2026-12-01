@@ -252,15 +252,16 @@ export const KindBadge: React.FC<{ kind: ActivityKind; label?: string; solid?: b
 export type TagTone = 'neutral' | 'ok' | 'warn' | 'danger' | 'info' | 'blue' | 'yellow' | 'red' | 'green' | 'brown'
 
 /**
- * Etiqueta de estado: bloco liso, sem pílula.
- * ok = azul cheio (inscrito, confirmado); warn = dourado (pendente, a aguardar); danger = vermelho (alerta);
- * info = contorno azul; neutral = contorno escuro. Os tons antigos (blue, yellow, ...) mapeiam para estes.
+ * Etiqueta de estado: letra condensada em maiúsculas e sem contorno grosso, para não se confundir com botões
+ * (o contorno de 2 px fica só para o que se carrega).
+ * ok = azul cheio (inscrito, confirmado); warn = à espera (tracejado, sem cor); danger = vermelho (alerta);
+ * info = azul claro; neutral = cinzento; yellow = dourado, só para o Troféu, a nossa equipa e pódios.
  */
 export const Tag: React.FC<{ tone?: TagTone; children: React.ReactNode }> = ({ tone = 'neutral', children }) => {
   const map: Record<TagTone, string> = {
     ok: 'bg-[var(--run)] text-[var(--on-accent)] border-[var(--run)]',
     blue: 'bg-[var(--run)] text-[var(--on-accent)] border-[var(--run)]',
-    warn: 'bg-[var(--gold)] text-[var(--on-gold)] border-[var(--gold)]',
+    warn: 'bg-transparent text-[var(--text-1)] border-dashed border-[var(--text-2)]',
     yellow: 'bg-[var(--gold)] text-[var(--on-gold)] border-[var(--gold)]',
     danger: 'bg-[var(--alert)] text-[var(--on-alert)] border-[var(--alert)]',
     red: 'bg-[var(--alert)] text-[var(--on-alert)] border-[var(--alert)]',
@@ -270,7 +271,9 @@ export const Tag: React.FC<{ tone?: TagTone; children: React.ReactNode }> = ({ t
     brown: 'bg-[var(--surface-raised)] text-[var(--text-1)] border-transparent',
   }
   return (
-    <span className={`inline-flex items-center gap-1 shrink-0 t-small t-strong px-2 py-px border-2 whitespace-nowrap ${map[tone]}`}>
+    <span
+      className={`inline-flex items-center gap-1 shrink-0 font-display [font-stretch:75%] font-extrabold uppercase tracking-[0.03em] text-[13px] leading-[18px] px-1.5 py-px border whitespace-nowrap ${map[tone]}`}
+    >
       {children}
     </span>
   )
@@ -278,7 +281,7 @@ export const Tag: React.FC<{ tone?: TagTone; children: React.ReactNode }> = ({ t
 
 /**
  * Bloco de data: dia em número grande (Archivo muito condensada) e mês por baixo.
- * `row` para listas (52 px), `hero` para o topo de uma prova (bloco dourado), `xl` para o topo no computador.
+ * `row` para listas (52 px), `hero` para o topo de uma prova (bloco branco), `xl` para o topo no computador.
  */
 export const DateBlock: React.FC<{ date: string; color?: string; size?: 'row' | 'hero' | 'xl'; className?: string }> = ({
   date,
@@ -304,7 +307,7 @@ export const DateBlock: React.FC<{ date: string; color?: string; size?: 'row' | 
   const xl = size === 'xl'
   return (
     <span
-      className={`block-gold shrink-0 flex flex-col items-center justify-center num ${xl ? 'w-[152px] min-h-[150px]' : 'w-24 min-h-[104px]'} ${className}`}
+      className={`bg-[#ffffff] text-[#004c94] shrink-0 flex flex-col items-center justify-center num ${xl ? 'w-[152px] min-h-[150px]' : 'w-24 min-h-[104px]'} ${className}`}
       aria-hidden="true"
     >
       <span className={xl ? 'text-[124px]' : 'text-[76px]'}>{day}</span>
@@ -456,7 +459,7 @@ export const StickyActionBar: React.FC<{ children: React.ReactNode; summary?: Re
 
 /** Etiqueta para os blocos azuis (contorno branco). */
 export const HeroTag: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <span className="inline-flex items-center shrink-0 px-2 py-px border-2 border-[#ffffff] text-[#ffffff] t-small t-strong whitespace-nowrap">
+  <span className="inline-flex items-center shrink-0 px-1.5 py-px bg-[rgba(255,255,255,0.14)] text-[#ffffff] font-display [font-stretch:75%] font-extrabold uppercase tracking-[0.03em] text-[13px] leading-[18px] whitespace-nowrap">
     {children}
   </span>
 )

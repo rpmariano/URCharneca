@@ -9,7 +9,7 @@ import { ActivityRow, countdownLabel } from '../components/ActivityItems'
 import { useDesktopShell } from '../layout/useDesktopShell'
 import { BP, useMediaQuery } from '../layout/useMediaQuery'
 import { AppHeader, HeaderSegmented } from '../components/AppHeader'
-import { EmptyState, KindMark, SectionTitle, Tag, kindOfEvent } from '../components/ui'
+import { EmptyState, KIND_SINGULAR, KindMark, SectionTitle, Tag, kindOfEvent } from '../components/ui'
 
 interface Entry {
   key: string
@@ -138,10 +138,9 @@ export const RegistrationsPage: React.FC = () => {
                   <span className="t-strong text-[var(--text-1)]">{who}</span>
                   {` · ${e.time}${countdown ? ` · ${countdown}` : ''}`}
                 </>,
-                <span className="inline-flex items-center gap-2">
-                  <KindMark kind={e.kind} />
-                  {e.detail}
-                </span>,
+                <>
+                  <KindMark kind={e.kind} /> {KIND_SINGULAR[e.kind]} · {e.detail}
+                </>,
               ]}
               tags={<Tag tone={which === 'past' ? 'neutral' : e.tag.tone}>{e.tag.label}</Tag>}
               imageUrl={e.imageUrl}

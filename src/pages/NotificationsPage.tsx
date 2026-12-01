@@ -169,7 +169,7 @@ export const NotificationsPage: React.FC = () => {
                   <PersonAvatar name={selected.created_by_name} size={44} />
                   <div className="min-w-0 t-small text-[var(--text-3)]">
                     <div className="flex items-center gap-1.5">
-                      {selected.pinned && <Tag tone="warn">Fixado</Tag>}
+                      {selected.pinned && <Tag tone="neutral">Fixado</Tag>}
                       <span className="truncate t-strong text-[var(--text-2)]">{selected.created_by_name}</span>
                     </div>
                     <div>{formatShortDate(selected.created_at.slice(0, 10))}</div>
