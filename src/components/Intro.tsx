@@ -145,7 +145,7 @@ const Welcome: React.FC<SlideProps> = ({ name }) => (
     art={
       <div className="absolute inset-0 block-blue flex items-center justify-center">
         <img
-          src={`${import.meta.env.BASE_URL}urc-emblema.jpg`}
+          src={`${import.meta.env.BASE_URL}urc-emblema.webp`}
           alt="Emblema da União Recreativa da Charneca"
           width={168}
           height={168}

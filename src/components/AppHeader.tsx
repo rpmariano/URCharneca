@@ -5,7 +5,7 @@ import { useRetract } from '../layout/useScrollRetract'
 /** Emblema do clube (quadrado, sem moldura). Decorativo: o título da barra diz onde estamos. */
 export const HeaderEmblem: React.FC<{ size?: number }> = ({ size = 40 }) => (
   <img
-    src={`${import.meta.env.BASE_URL}urc-emblema.jpg`}
+    src={`${import.meta.env.BASE_URL}urc-emblema.webp`}
     alt=""
     width={size}
     height={size}
