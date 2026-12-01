@@ -22,6 +22,10 @@ export const raceTitleParts = (race: Pick<Race, 'title' | 'trophy_stage_number' 
   return { stage: race.category === 'trofeu_cascais' || m ? stage : undefined, name }
 }
 
+/** Distâncias ainda por saber (o croqui da prova não saiu): "A confirmar (croqui ainda não publicado)". */
+export const isDistanceTbd = (list: string[] | undefined | null): boolean =>
+  Boolean(list?.length) && list!.every((d) => /\b(a|por) confirmar\b/i.test(d))
+
 /** Título numa só linha: "Etapa 2, Corrida da Padroeira" ou o nome da prova. */
 export const raceDisplayTitle = (race: Pick<Race, 'title' | 'trophy_stage_number' | 'category'>): string => {
   const { stage, name } = raceTitleParts(race)
