@@ -377,7 +377,7 @@ const AthletesTab: React.FC = () => {
       render: (p) =>
         p.login_email ? <Tag tone="ok">Login ativo</Tag> : p.login_authorized || p.role === 'admin' ? <Tag tone="info">Autorizado</Tag> : <Tag>Sem login</Tag>,
     },
-    { id: 'role', header: 'Perfil', className: 'col-opt', sortValue: (p) => p.role, render: (p) => (p.role === 'admin' ? <Tag tone="warn">Admin</Tag> : 'Atleta') },
+    { id: 'role', header: 'Perfil', className: 'col-opt', sortValue: (p) => p.role, render: (p) => (p.role === 'admin' ? <Tag tone="info">Admin</Tag> : 'Atleta') },
     { id: 'kids', header: 'Crianças', className: 'col-opt', sortValue: kidCount, render: (p) => <span className="t-num">{kidCount(p)}</span> },
   ]
 
@@ -675,7 +675,7 @@ const AthletesTab: React.FC = () => {
                   ) : (
                     <Tag tone="neutral">Sem login</Tag>
                   )}
-                  {p.role === 'admin' && <Tag tone="warn">Admin</Tag>}
+                  {p.role === 'admin' && <Tag tone="info">Admin</Tag>}
                 </span>
               </button>
               {open && athleteDetail(p, kids, dorsalsSummary)}

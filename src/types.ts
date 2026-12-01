@@ -10,7 +10,7 @@ export type RegistrationStatus =
 
 /** Rótulo e tom de cada estado de uma inscrição: os mesmos em todos os ecrãs. */
 export const REG_STATUS_LABELS: Record<RegistrationStatus, { label: string; tone: 'ok' | 'warn' | 'info' | 'neutral' }> = {
-  interested: { label: 'Pedido enviado', tone: 'warn' },
+  interested: { label: 'À espera do clube', tone: 'warn' },
   enrolled_by_admin: { label: 'Inscrito', tone: 'ok' },
   self_enrolled: { label: 'Por conta própria', tone: 'info' },
   cancelled: { label: 'Cancelado', tone: 'neutral' },

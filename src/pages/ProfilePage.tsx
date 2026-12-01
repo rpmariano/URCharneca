@@ -177,7 +177,7 @@ export const ProfilePage: React.FC = () => {
                     <Tag tone={st.season_status === 'open' ? 'ok' : 'neutral'}>
                       {st.season} · {st.season_status === 'open' ? 'Aberto' : 'Histórico'}
                     </Tag>
-                    <Tag tone={st.pos > 0 && st.pos <= 3 ? 'warn' : 'neutral'}>
+                    <Tag tone={st.pos > 0 && st.pos <= 3 ? 'yellow' : 'neutral'}>
                       {st.pos > 0 ? `${st.pos}º ` : 'Inscrito · '}
                       {st.escalao}
                     </Tag>

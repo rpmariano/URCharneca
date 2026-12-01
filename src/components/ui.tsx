@@ -261,7 +261,7 @@ export const Tag: React.FC<{ tone?: TagTone; children: React.ReactNode }> = ({ t
   const map: Record<TagTone, string> = {
     ok: 'bg-[var(--run)] text-[var(--on-accent)] border-[var(--run)]',
     blue: 'bg-[var(--run)] text-[var(--on-accent)] border-[var(--run)]',
-    warn: 'bg-[var(--gold)] text-[var(--on-gold)] border-[var(--gold)]',
+    warn: 'bg-transparent text-[var(--text-1)] border-dashed border-[var(--text-2)]',
     yellow: 'bg-[var(--gold)] text-[var(--on-gold)] border-[var(--gold)]',
     danger: 'bg-[var(--alert)] text-[var(--on-alert)] border-[var(--alert)]',
     red: 'bg-[var(--alert)] text-[var(--on-alert)] border-[var(--alert)]',
@@ -281,7 +281,7 @@ export const Tag: React.FC<{ tone?: TagTone; children: React.ReactNode }> = ({ t
 
 /**
  * Bloco de data: dia em número grande (Archivo muito condensada) e mês por baixo.
- * `row` para listas (52 px), `hero` para o topo de uma prova (bloco dourado), `xl` para o topo no computador.
+ * `row` para listas (52 px), `hero` para o topo de uma prova (bloco branco), `xl` para o topo no computador.
  */
 export const DateBlock: React.FC<{ date: string; color?: string; size?: 'row' | 'hero' | 'xl'; className?: string }> = ({
   date,
@@ -307,7 +307,7 @@ export const DateBlock: React.FC<{ date: string; color?: string; size?: 'row' | 
   const xl = size === 'xl'
   return (
     <span
-      className={`block-gold shrink-0 flex flex-col items-center justify-center num ${xl ? 'w-[152px] min-h-[150px]' : 'w-24 min-h-[104px]'} ${className}`}
+      className={`bg-[#ffffff] text-[#004c94] shrink-0 flex flex-col items-center justify-center num ${xl ? 'w-[152px] min-h-[150px]' : 'w-24 min-h-[104px]'} ${className}`}
       aria-hidden="true"
     >
       <span className={xl ? 'text-[124px]' : 'text-[76px]'}>{day}</span>

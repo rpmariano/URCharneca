@@ -676,7 +676,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
                           <span className="num-wide text-[22px] text-[var(--text-1)]">
                             {va.occupiedSeats}/{va.vehicle.seats}
                           </span>
-                          <Tag tone={va.availableSeats > 0 ? 'ok' : 'warn'}>
+                          <Tag tone={va.availableSeats > 0 ? 'ok' : 'neutral'}>
                             {va.availableSeats > 0 ? `${va.availableSeats} ${va.availableSeats === 1 ? 'vago' : 'vagos'}` : 'Lotado'}
                           </Tag>
                         </span>
@@ -708,7 +708,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
                 </div>
 
                 {van.waitlistPassengers.length > 0 && (
-                  <p className="t-small t-strong block-gold px-3 py-2">
+                  <p className="t-small t-strong bg-[var(--surface-raised)] text-[var(--text-1)] px-3 py-2">
                     Lista de espera: {van.waitlistPassengers.map((p) => p.athlete_name).join(', ')}
                   </p>
                 )}
