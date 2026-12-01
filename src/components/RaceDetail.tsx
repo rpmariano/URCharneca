@@ -18,7 +18,7 @@ import type { VehicleAllocation } from '../utils/formatters'
 import { seasonOf, todayISO } from '../utils/dates'
 import { markRaceSeen } from '../utils/openRaces'
 import { openCreateNotice, openCreateRace } from '../utils/appEvents'
-import { raceTime, raceTitleParts, tidyText } from '../utils/display'
+import { isDistanceTbd, raceTime, raceTitleParts, tidyText } from '../utils/display'
 import { buildBibListPdf, buildBibRows } from '../utils/bibList'
 import { saveFile } from '../utils/saveFile'
 import { DetailBar } from './AppHeader'
@@ -229,6 +229,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
   const today = todayISO()
   const isPast = race.date < today
   const deadlinePassed = Boolean(race.registration_deadline && race.registration_deadline < today)
+  const distancesTbd = isDistanceTbd(race.distances)
   // Depois do dia da prova ninguém inscreve, altera ou cancela (nem o admin). Antes: o admin sempre; atletas até ao prazo
   const registrationOpen = !isPast && (isAdminView || !(race.category !== 'individual' && deadlinePassed))
   const canEditRace = isAdminView || race.created_by === currentUser.id
@@ -416,7 +417,9 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
       <FactStrip
         className={desktop ? 'px-10' : ''}
         items={[
-          ...(race.distances.length > 0 ? [{ label: race.distances.length > 1 ? 'Distâncias' : 'Distância', value: race.distances.join(' · ') }] : []),
+          ...(race.distances.length > 0
+            ? [{ label: race.distances.length > 1 ? 'Distâncias' : 'Distância', value: distancesTbd ? 'Por confirmar' : race.distances.join(' · ') }]
+            : []),
           { label: 'Local', value: tidyText(race.location) },
           { label: 'Inscrições', value: regState, accent: regState === 'Abertas' || regState.startsWith('Até') },
         ]}
@@ -429,26 +432,27 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
           <SectionTitle title="Informação" />
           <dl className="rule-list m-0">
             <FactRow label="Tipo" title={<span className="inline-flex items-center gap-2"><KindMark kind={race.category} />{KIND_SINGULAR[race.category]}</span>} detail={CATEGORIA_LABELS[race.category].desc} />
-            <FactRow label="Partida" title={<span className="first-letter:uppercase inline-block">{formatLongDate(race.date)}</span>} detail={`Às ${race.start_time}`} />
-            <FactRow label="Local" title={tidyText(race.location)} />
             {race.meeting_point && (
               <FactRow label="Encontro" title={race.meeting_time ? `Às ${race.meeting_time}` : 'Hora a definir'} detail={tidyText(race.meeting_point)} />
             )}
-            {race.distances.length > 0 && (
-              <FactRow
-                label="Distâncias"
-                title={race.distances.join(' · ')}
-                detail={race.open_to_children && race.children_distances?.length ? `Crianças: ${race.children_distances.join(' · ')}` : undefined}
-              />
+            {race.distances.length > 0 &&
+              (distancesTbd ? (
+                <FactRow label="Distâncias" title="Por confirmar" detail="Saem no croqui da prova, que ainda não foi publicado." />
+              ) : (
+                <FactRow
+                  label="Distâncias"
+                  title={race.distances.join(' · ')}
+                  detail={
+                    race.open_to_children && race.children_distances?.length && !isDistanceTbd(race.children_distances)
+                      ? `Crianças: ${race.children_distances.join(' · ')}`
+                      : undefined
+                  }
+                />
+              ))}
+            {deadlinePassed && race.registration_deadline && (
+              <FactRow label="Prazo" title="Inscrições fechadas" detail={`O prazo terminou a ${formatShortDate(race.registration_deadline)}`} />
             )}
-            {race.registration_deadline && (
-              <FactRow
-                label="Prazo"
-                title={deadlinePassed ? 'Inscrições fechadas' : `Inscrições até ${formatShortDate(race.registration_deadline)}`}
-                detail={deadlinePassed ? `O prazo terminou a ${formatShortDate(race.registration_deadline)}` : undefined}
-              />
-            )}
-            {race.bib_pickup_info && <FactRow label="Dorsais" title={tidyText(race.bib_pickup_info)} />}
+            {race.bib_pickup_info && <FactRow label="Dorsais" title={<span className="font-normal">{tidyText(race.bib_pickup_info)}</span>} />}
           </dl>
         </section>
 

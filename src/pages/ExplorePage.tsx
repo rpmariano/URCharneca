@@ -11,7 +11,7 @@ import { BP, useMediaQuery } from '../layout/useMediaQuery'
 import { useRetract, useScrollingDown } from '../layout/useScrollRetract'
 import { openCreateRace } from '../utils/appEvents'
 import { EventListItem, RaceListItem, TrophyStageRow } from '../components/ActivityItems'
-import { raceDisplayTitle, tidyText } from '../utils/display'
+import { isDistanceTbd, raceDisplayTitle, tidyText } from '../utils/display'
 import { clubName } from '../utils/display'
 import { CreateMenuSheet } from '../components/CreateMenuSheet'
 import { CATEGORIA_LABELS, EVENT_TYPE_LABELS } from '../types'
@@ -599,7 +599,7 @@ export const ExplorePage: React.FC = () => {
               </h2>
               <p className={`${desktop ? 'text-[17px]' : 'text-[15px]'} leading-[1.4] text-[var(--hdr-fg)] first-letter:uppercase`}>
                 {formatShortDate(heroRace.date).split(',')[0]}, {heroRace.start_time}. {tidyText(heroRace.location)}
-                {heroRace.distances.length > 0 ? `, ${heroRace.distances.join(' · ')}` : ''}.
+                {heroRace.distances.length > 0 && !isDistanceTbd(heroRace.distances) ? `, ${heroRace.distances.join(' · ')}` : ''}.
               </p>
               {heroOpen && <p className={`${desktop ? 'text-[17px]' : 'text-[15px]'} font-bold text-[var(--hdr-fg)]`}>Inscrições abertas.</p>}
             </div>
@@ -614,10 +614,6 @@ export const ExplorePage: React.FC = () => {
           </Button>
         </section>
       )}
-
-      <p className="t-body text-[var(--text-2)] px-5 pt-4">
-        Olá, {currentUser.nickname || currentUser.name.split(' ')[0]}
-      </p>
 
       <div className={`px-5 ${sideCalendar ? 'grid grid-cols-[minmax(0,1fr)_340px] gap-10 items-start' : ''}`}>
         {/* Calendário por cima da lista (telemóvel e computador estreito) */}
@@ -657,7 +653,8 @@ export const ExplorePage: React.FC = () => {
               {!sideCalendar && <div className="mt-4">{trofeuBand}</div>}
             </section>
 
-            {/* Comunicados */}
+            {/* Comunicados (sem nenhum, a secção não aparece) */}
+            {topNotice && (
             <section>
               <SectionTitle
                 title="Comunicados"
@@ -687,10 +684,9 @@ export const ExplorePage: React.FC = () => {
                     </span>
                   </span>
                 </button>
-              ) : (
-                <p className="rule-top pt-3 t-body text-[var(--text-2)]">Ainda não há comunicados.</p>
-              )}
+              ) : null}
             </section>
+            )}
 
             {/* Provas com inscrições abertas (do clube e da comunidade), mesmo que sejam daqui a meses */}
             {otherOpenRaces.length > 0 && (
@@ -714,7 +710,8 @@ export const ExplorePage: React.FC = () => {
               </section>
             )}
 
-            {/* Próximas provas (clube e comunidade) */}
+            {/* Próximas provas (clube e comunidade). Se as próximas já estão acima (Troféu ou inscrições abertas), não repete */}
+            {(upcomingRaces.length === 0 || nextOtherRaces.length > 0) && (
             <section>
               <SectionTitle title="Próximas provas" action="Ver todas" onAction={() => setCategory('provas')} />
               {upcomingRaces.length === 0 ? (
@@ -723,10 +720,6 @@ export const ExplorePage: React.FC = () => {
                   action={isAdminView ? 'Criar prova' : 'Sugerir uma prova'}
                   onAction={() => openCreateRace()}
                 />
-              ) : nextOtherRaces.length === 0 ? (
-                <p className="rule-top pt-3 t-body text-[var(--text-2)]">
-                  {otherOpenRaces.length > 0 ? 'As próximas provas estão acima.' : 'As próximas provas são do Troféu (acima).'}
-                </p>
               ) : (
                 <div className={LIST_GRID} role="list" aria-label="Próximas provas">
                   {nextOtherRaces.slice(0, 4).map((r) => (
@@ -737,6 +730,7 @@ export const ExplorePage: React.FC = () => {
                 </div>
               )}
             </section>
+            )}
 
             {/* Próximo evento */}
             {nextEvent && (
@@ -748,19 +742,17 @@ export const ExplorePage: React.FC = () => {
               </section>
             )}
 
-            {/* Treinos */}
-            <section>
-              <SectionTitle title="Próximos treinos" action="Ver todos" onAction={() => setCategory('training')} />
-              {nextTrainings.length === 0 ? (
-                <p className="rule-top pt-3 t-body text-[var(--text-2)]">Não há treinos marcados.</p>
-              ) : (
+            {/* Treinos (sem treinos marcados, a secção não aparece) */}
+            {nextTrainings.length > 0 && (
+              <section>
+                <SectionTitle title="Próximos treinos" action="Ver todos" onAction={() => setCategory('training')} />
                 <div className={LIST_GRID}>
                   {nextTrainings.map((t) => (
                     <EventListItem key={t.id} event={t} compact showRsvp onOpen={() => openEvent(t.id)} />
                   ))}
                 </div>
-              )}
-            </section>
+              </section>
+            )}
 
             {/* Aniversários */}
             {birthdays.length > 0 && (
@@ -863,11 +855,14 @@ export const ExplorePage: React.FC = () => {
         )}
       </div>
 
+      {/* Espaço no fim para o botão do calendário não tapar o último bloco */}
+      {!desktop && <div className="h-16" aria-hidden="true" />}
+
       {/* Botão flutuante do calendário (expandir / colapsar): só em telemóvel */}
       {!desktop && (
       <div
         {...fab.props}
-        className={`fab fixed left-1/2 -translate-x-1/2 z-20 bottom-[calc(76px+env(safe-area-inset-bottom,0px))] ${fab.hidden ? 'is-retracted' : ''}`}
+        className={`fab fixed right-4 z-20 bottom-[calc(76px+env(safe-area-inset-bottom,0px))] ${fab.hidden ? 'is-retracted' : ''}`}
       >
         <button
           type="button"
