@@ -33,6 +33,7 @@ import {
   Tag,
   inputClass,
   kindOfEvent,
+  SlidingFill,
 } from '../components/ui'
 import { AppHeader, HeaderButton } from '../components/AppHeader'
 
@@ -573,6 +574,7 @@ export const ExplorePage: React.FC = () => {
                   </button>
                 )
               })}
+              <SlidingFill color="#ffffff" />
             </div>
           )}
           {isRaceCategory && !desktop && (
@@ -582,6 +584,7 @@ export const ExplorePage: React.FC = () => {
                   {o.label}
                 </button>
               ))}
+              <SlidingFill color="#ffffff" />
             </div>
           )}
         </div>
