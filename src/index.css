@@ -497,6 +497,35 @@ p {
   border-left-width: 0 !important;
 }
 
+/* Separadores com fundo que desliza (SlidingFill): o fundo do ativo passa a ser a peça que se move */
+.has-fill > :not(.sliding-fill) {
+  position: relative;
+  z-index: 1;
+}
+.has-fill > :is([aria-selected='true'], [aria-pressed='true'], [aria-current='page']) {
+  background-color: transparent !important;
+}
+/* A cor do texto acompanha o fundo: quem sai muda logo (o fundo já não está lá);
+   quem chega espera que o fundo quase chegue, para nunca ficar texto claro sobre claro */
+.has-fill > :not(.sliding-fill) {
+  transition: color 0s, background-color 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+}
+.has-fill > :is([aria-selected='true'], [aria-pressed='true'], [aria-current='page']) {
+  transition: color 0.12s ease 0.09s, background-color 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+}
+.sliding-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100px;
+  height: 100px;
+  transform-origin: 0 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1), opacity 120ms ease;
+}
+
 /* =========================================================================
    Telemóvel: ferramentas do cabeçalho (AppHeader `collapsible`) e botão flutuante
    recolhem ao descer. Só mudam com transform/opacity: o conteúdo não salta.

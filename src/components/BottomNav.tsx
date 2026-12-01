@@ -3,7 +3,7 @@ import { NavLink } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { useOpenRaces } from '../utils/openRaces'
 import { plural } from '../utils/formatters'
-import { Counter } from './ui'
+import { Counter, SlidingFill } from './ui'
 
 /**
  * Navegação inferior: Explorar · Inscrições · Comunicados · Perfil (+ Gerir para administradores).
@@ -56,6 +56,7 @@ export const BottomNav: React.FC = () => {
           )}
         </NavLink>
       ))}
+      <SlidingFill color="var(--run)" />
     </nav>
   )
 }

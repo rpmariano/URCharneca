@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, Share } from 'lucide-react'
 import { useRetract } from '../layout/useScrollRetract'
+import { SlidingFill } from './ui'
 
 /** Emblema do clube (quadrado, sem moldura). Decorativo: o título da barra diz onde estamos. */
 export const HeaderEmblem: React.FC<{ size?: number }> = ({ size = 40 }) => (
@@ -48,6 +49,7 @@ export const HeaderSegmented = <T extends string>({
         </button>
       )
     })}
+    <SlidingFill color="#ffffff" />
   </div>
 )
 

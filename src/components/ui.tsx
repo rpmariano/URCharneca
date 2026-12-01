@@ -4,7 +4,7 @@
  * Direção "Pista": cantos retos, sem sombras, réguas (1 px e 3 px escura), blocos de cor sólida,
  * Archivo condensada nos títulos e números, Public Sans no texto.
  */
-import React, { useId } from 'react'
+import React, { useId, useLayoutEffect, useRef } from 'react'
 import { DefaultAvatar, avatarKind } from './DefaultAvatar'
 import { CalendarHeart, ChevronRight, Dumbbell, Lightbulb, Search, Shield, Trophy, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -415,6 +415,7 @@ export const CategoryTabs = <T extends string>({
         </button>
       )
     })}
+    <SlidingFill color="#ffffff" />
   </div>
 )
 
@@ -586,6 +587,48 @@ export const SheetHeader: React.FC<{ title: string; subtitle?: string; onClose: 
 )
 
 /** Seletor em botões unidos (2 a 4 opções). Dar-lhe nome com `label` ou pô-lo dentro de um `Field`. */
+/**
+ * Fundo do separador ativo que desliza de um separador para o outro, em vez de saltar.
+ * Vai como último filho de uma fila de separadores (`.joined`, barra de baixo): mede o separador
+ * ativo (aria-selected / aria-pressed / aria-current) e posiciona-se por trás dele só com transform.
+ * Na primeira medição aparece já no sítio; depois anima. Com "reduzir movimento" troca sem deslizar.
+ */
+export const SlidingFill: React.FC<{ color: string }> = ({ color }) => {
+  const ref = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const fill = ref.current
+    const parent = fill?.parentElement
+    if (!fill || !parent) return
+    if (getComputedStyle(parent).position === 'static') parent.style.position = 'relative'
+    parent.classList.add('has-fill')
+    let placed = false
+    const place = () => {
+      const active = parent.querySelector<HTMLElement>(
+        ':scope > :is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"])'
+      )
+      if (!active) {
+        fill.style.opacity = '0'
+        return
+      }
+      fill.style.transition = placed ? '' : 'none'
+      fill.style.opacity = '1'
+      fill.style.transform = `translate(${active.offsetLeft}px, ${active.offsetTop}px) scale(${active.offsetWidth / 100}, ${active.offsetHeight / 100})`
+      placed = true
+    }
+    place()
+    const mo = new MutationObserver(place)
+    mo.observe(parent, { subtree: true, attributes: true, attributeFilter: ['aria-selected', 'aria-pressed', 'aria-current'] })
+    const ro = new ResizeObserver(place)
+    ro.observe(parent)
+    return () => {
+      mo.disconnect()
+      ro.disconnect()
+      parent.classList.remove('has-fill')
+    }
+  }, [])
+  return <span ref={ref} aria-hidden="true" className="sliding-fill" style={{ background: color }} />
+}
+
 export const Segmented = <T extends string>({
   value,
   options,
@@ -614,5 +657,6 @@ export const Segmented = <T extends string>({
         {o.label}
       </button>
     ))}
+    <SlidingFill color="var(--run)" />
   </div>
 )
