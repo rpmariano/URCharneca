@@ -97,6 +97,9 @@ const transportOptions = (race: Race): TransportMode[] => {
 }
 
 /** Linha de facto numa lista em grelha: rótulo à esquerda, valor e nota à direita (data, local, encontro, ...). */
+/** Distância de uma inscrição; enquanto o croqui não sai, diz só que está por confirmar. */
+const distanceLabel = (d: string) => (isDistanceTbd([d]) ? 'Distância por confirmar' : d)
+
 export const FactRow: React.FC<{ label: string; title: React.ReactNode; detail?: React.ReactNode }> = ({ label, title, detail }) => (
   <div className="grid grid-cols-[104px_minmax(0,1fr)] gap-3 py-3 min-h-12 items-baseline">
     <dt className="t-small t-strong text-[var(--text-2)]">{label}</dt>
@@ -250,6 +253,34 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
   )
   const myChildRegs = raceRegs.filter((r) => r.is_dependent && myChildren.some((c) => c.id === r.dependent_id))
   const myRegs = [...(myReg ? [myReg] : []), ...myChildRegs]
+
+  // Inscrições que aparecem enquanto a página está aberta (acabadas de fazer) acendem uma vez
+  const seenRegIds = useRef<Set<string> | null>(null)
+  const [freshRegIds, setFreshRegIds] = useState<string[]>([])
+  const myRegIdsKey = myRegs.map((r) => r.id).join('|')
+  useEffect(() => {
+    const ids = myRegIdsKey ? myRegIdsKey.split('|') : []
+    if (seenRegIds.current === null) {
+      seenRegIds.current = new Set(ids)
+      return
+    }
+    const fresh = ids.filter((id) => !seenRegIds.current!.has(id))
+    ids.forEach((id) => seenRegIds.current!.add(id))
+    if (fresh.length === 0) return
+    // Com a folha de inscrição ainda aberta o realce ficava escondido: espera que feche (até 1 min)
+    let clear = 0
+    const started = Date.now()
+    const wait = window.setInterval(() => {
+      if (document.querySelector('[aria-modal="true"]') && Date.now() - started < 60_000) return
+      window.clearInterval(wait)
+      setFreshRegIds(fresh)
+      clear = window.setTimeout(() => setFreshRegIds([]), 2000)
+    }, 150)
+    return () => {
+      window.clearInterval(wait)
+      window.clearTimeout(clear)
+    }
+  }, [myRegIdsKey])
   const van = useMemo(() => computeVanAllocation(race, raceRegs), [race, raceRegs])
   const pendingCount = raceRegs.filter((r) => r.status === 'interested').length
   const pendingBibs = raceRegs.filter((r) => r.bib_status === 'pending').length
@@ -679,13 +710,13 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
                   : undefined
                 const status = isIndividual || isPast ? [] : registrationSteps(r, van)
                 return (
-                  <div key={r.id} className="py-2.5 space-y-2">
+                  <div key={r.id} className={`py-2.5 space-y-2 ${freshRegIds.includes(r.id) ? 'flash-done' : ''}`}>
                     <div className="flex items-center gap-4 min-h-12">
                       <PersonAvatar id={r.dependent_id || r.athlete_id} name={r.athlete_name} child={r.is_dependent} />
                       <div className="min-w-0 flex-1">
                         <div className="t-body t-strong text-[var(--text-1)] truncate">{r.athlete_name}</div>
                         <div className="t-small text-[var(--text-2)] truncate">
-                          {r.distance} · {TRANSPORT_LABELS[r.transport_mode].short}
+                          {distanceLabel(r.distance)} · {TRANSPORT_LABELS[r.transport_mode].short}
                           {vehName ? ` (${vehName})` : ''}
                         </div>
                       </div>
@@ -1179,7 +1210,7 @@ const RegistrationRow: React.FC<{
           <div className="t-item text-[var(--text-1)] truncate">{name}</div>
           <div className="t-small text-[var(--text-2)] truncate">
             {existing && !editing
-              ? `${existing.distance} · ${TRANSPORT_LABELS[existing.transport_mode].short}${existingVehicleName ? ` (${existingVehicleName})` : ''}`
+              ? `${distanceLabel(existing.distance)} · ${TRANSPORT_LABELS[existing.transport_mode].short}${existingVehicleName ? ` (${existingVehicleName})` : ''}`
               : child && !isSelf
               ? 'Criança a meu cargo'
               : 'Eu'}

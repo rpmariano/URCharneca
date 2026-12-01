@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useUrlTab } from '../layout/useUrlTab'
+import { useRaceOpener } from '../layout/useRaceOpener'
 import { AlertTriangle, ChevronLeft, ExternalLink, FileText, RefreshCw, Trophy } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import {
@@ -36,6 +37,7 @@ const formatSyncedAt = (iso: string) => {
  */
 export const TrofeuPage: React.FC = () => {
   const navigate = useNavigate()
+  const openRace = useRaceOpener()
   const {
     races,
     isAdminView,
@@ -342,7 +344,7 @@ export const TrofeuPage: React.FC = () => {
                     <div key={r.id} className="grid grid-cols-[52px_minmax(0,1fr)] gap-3.5 py-3">
                       <DateBlock date={r.date} color={isPast ? 'var(--text-1)' : undefined} />
                       <div className="min-w-0 space-y-2">
-                        <button type="button" onClick={() => navigate(`/prova/${r.id}`)} className="w-full text-left cursor-pointer space-y-1 hover:underline underline-offset-4">
+                        <button type="button" onClick={() => openRace(r.id)} className="w-full text-left cursor-pointer space-y-1 hover:underline underline-offset-4">
                           <span className="block t-small t-strong text-[var(--link)]">Etapa {n}</span>
                           <h3 className="t-item text-[var(--text-1)]">{name}</h3>
                           <span className="block t-small text-[var(--text-2)]">

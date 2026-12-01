@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react'
 import { confirmAction } from '../components/ConfirmHost'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { useUrlTab } from '../layout/useUrlTab'
+import { useRaceOpener } from '../layout/useRaceOpener'
 import { AlertTriangle, Check, ClipboardCheck, Download, LogIn, Pencil, Plus, RefreshCw, Search, ShieldCheck, Ticket, UserPlus, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import type { AthleteProfile, RaceRegistration, TransportMode, YouthAthlete } from '../types'
@@ -104,6 +105,7 @@ export const AdminPage: React.FC = () => {
 
 // ---------------------------------------------------------------------------
 const PanelTab: React.FC<{ onTab: (t: Tab) => void }> = ({ onTab }) => {
+  const openRace = useRaceOpener()
   const {
     races,
     registrations,
@@ -253,7 +255,7 @@ const PanelTab: React.FC<{ onTab: (t: Tab) => void }> = ({ onTab }) => {
           <div className="rule-list">
             {work.map(({ race, total, pending, bibs }) => (
               <div key={race.id} className="py-3 space-y-3">
-                <button type="button" className="row-link w-full grid grid-cols-[52px_minmax(0,1fr)] gap-3.5 items-center text-left" onClick={() => navigate(`/prova/${race.id}`)}>
+                <button type="button" className="row-link w-full grid grid-cols-[52px_minmax(0,1fr)] gap-3.5 items-center text-left" onClick={() => openRace(race.id)}>
                   <DateBlock date={race.date} />
                   <span className="min-w-0 flex-1">
                     <span className="t-item text-[var(--text-1)] line-clamp-2">{raceDisplayTitle(race)}</span>
