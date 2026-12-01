@@ -108,18 +108,26 @@ const Filters: React.FC<{
   </div>
 )
 
+/**
+ * Filtros da classificação completa. Por defeito mostra só o primeiro escalão: com todos os clubes
+ * são perto de 800 atletas, pesado de desenhar de uma vez num telemóvel. "Todos os escalões" continua
+ * disponível. Uma pesquisa sem escalão escolhido procura em todos (para encontrar um nome sem saber o escalão).
+ */
 function useFiltered<T extends { escalao: string; name: string; club: string }>(rows: T[]) {
-  const [escalao, setEscalao] = useState('')
+  // null = ainda não escolhido (usa o primeiro escalão); '' = todos os escalões
+  const [picked, setPicked] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const escaloes = useMemo(
     () => [...new Set(rows.map((r) => r.escalao))].sort((a, b) => escalaoRank(a) - escalaoRank(b) || a.localeCompare(b, 'pt')),
     [rows]
   )
-  const filtered = useMemo(() => {
-    const q = normalize(query.trim())
-    return rows.filter((r) => (!escalao || r.escalao === escalao) && (!q || normalize(r.name).includes(q) || normalize(r.club).includes(q)))
-  }, [rows, escalao, query])
-  return { escalao, setEscalao, query, setQuery, escaloes, filtered }
+  const q = normalize(query.trim())
+  const escalao = picked ?? (q ? '' : escaloes[0] ?? '')
+  const filtered = useMemo(
+    () => rows.filter((r) => (!escalao || r.escalao === escalao) && (!q || normalize(r.name).includes(q) || normalize(r.club).includes(q))),
+    [rows, escalao, q]
+  )
+  return { escalao, setEscalao: (v: string) => setPicked(v), query, setQuery, escaloes, filtered }
 }
 
 const NameCell: React.FC<{ name: string; club: string; urc: boolean; showClub?: boolean }> = ({ name, club, urc, showClub = true }) => (
