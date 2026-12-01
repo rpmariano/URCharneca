@@ -252,9 +252,10 @@ export const KindBadge: React.FC<{ kind: ActivityKind; label?: string; solid?: b
 export type TagTone = 'neutral' | 'ok' | 'warn' | 'danger' | 'info' | 'blue' | 'yellow' | 'red' | 'green' | 'brown'
 
 /**
- * Etiqueta de estado: bloco liso, sem pílula.
- * ok = azul cheio (inscrito, confirmado); warn = dourado (pendente, a aguardar); danger = vermelho (alerta);
- * info = contorno azul; neutral = contorno escuro. Os tons antigos (blue, yellow, ...) mapeiam para estes.
+ * Etiqueta de estado: letra condensada em maiúsculas e sem contorno grosso, para não se confundir com botões
+ * (o contorno de 2 px fica só para o que se carrega).
+ * ok = azul cheio (inscrito, confirmado); warn = à espera (tracejado, sem cor); danger = vermelho (alerta);
+ * info = azul claro; neutral = cinzento; yellow = dourado, só para o Troféu, a nossa equipa e pódios.
  */
 export const Tag: React.FC<{ tone?: TagTone; children: React.ReactNode }> = ({ tone = 'neutral', children }) => {
   const map: Record<TagTone, string> = {
@@ -270,7 +271,9 @@ export const Tag: React.FC<{ tone?: TagTone; children: React.ReactNode }> = ({ t
     brown: 'bg-[var(--surface-raised)] text-[var(--text-1)] border-transparent',
   }
   return (
-    <span className={`inline-flex items-center gap-1 shrink-0 t-small t-strong px-2 py-px border-2 whitespace-nowrap ${map[tone]}`}>
+    <span
+      className={`inline-flex items-center gap-1 shrink-0 font-display [font-stretch:75%] font-extrabold uppercase tracking-[0.03em] text-[13px] leading-[18px] px-1.5 py-px border whitespace-nowrap ${map[tone]}`}
+    >
       {children}
     </span>
   )
@@ -456,7 +459,7 @@ export const StickyActionBar: React.FC<{ children: React.ReactNode; summary?: Re
 
 /** Etiqueta para os blocos azuis (contorno branco). */
 export const HeroTag: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <span className="inline-flex items-center shrink-0 px-2 py-px border-2 border-[#ffffff] text-[#ffffff] t-small t-strong whitespace-nowrap">
+  <span className="inline-flex items-center shrink-0 px-1.5 py-px bg-[rgba(255,255,255,0.14)] text-[#ffffff] font-display [font-stretch:75%] font-extrabold uppercase tracking-[0.03em] text-[13px] leading-[18px] whitespace-nowrap">
     {children}
   </span>
 )
