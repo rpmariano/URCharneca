@@ -774,3 +774,66 @@ export function buildGeneralStandings(ranked: AthleteAggregate[]): PublicGeneral
     })
     .sort(byGroupThenPos)
 }
+
+// ---------------------------------------------------------------------------
+// Documentos de cada etapa (croquis, regulamento...). No site estão por trás do botão
+// "Regulamentos e Notas", que é um postback ASP.NET: é preciso reenviar o formulário da página.
+// ---------------------------------------------------------------------------
+
+export type StageDocType = 'regulamento_prova' | 'croqui' | 'classificacao' | 'inscritos' | 'comunicado'
+
+export interface StageDocument {
+  title: string
+  /** AAAA-MM-DD */
+  date?: string
+  /** caminho relativo no site, ex.: /General/Download.ashx?abc= */
+  path: string
+}
+
+/** Campos escondidos do formulário (__VIEWSTATE, __EVENTVALIDATION, ...). */
+export function hiddenFields(html: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const m of html.matchAll(/<input[^>]*type="hidden"[^>]*>/gi)) {
+    const name = /name="([^"]+)"/i.exec(m[0])?.[1]
+    const value = /value="([^"]*)"/i.exec(m[0])?.[1] ?? ''
+    if (name) out[name] = decodeEntities(value)
+  }
+  return out
+}
+
+/** Alvo do postback de um botão cujo texto corresponde a `label` (ex.: /Regulamentos e Notas/). */
+export function findPostbackTarget(html: string, label: RegExp): string | null {
+  for (const m of html.matchAll(/<a[^>]*href="javascript:__doPostBack\(([^)]*)\)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+    if (!label.test(cellText(m[2]))) continue
+    const args = decodeEntities(m[1])
+    const target = /^'([^']+)'/.exec(args)?.[1]
+    if (target) return target
+  }
+  return null
+}
+
+/** Lista de documentos da etapa (tabela com uma linha por documento e o link no onclick). */
+export function parseStageDocuments(html: string): StageDocument[] {
+  const table = /<table[^>]*listaDocumentos[^>]*>([\s\S]*?)<\/table>/i.exec(html)?.[1]
+  if (!table) return []
+  const docs: StageDocument[] = []
+  for (const tr of table.match(/<tr[\s\S]*?<\/tr>/gi) ?? []) {
+    const open = /window\.open\((?:'|&#39;)(\/General\/Download\.ashx\?[^'&]+?)(?:'|&#39;)\)/i.exec(tr)
+    if (!open) continue
+    const cells = tr.match(/<td[^>]*>[\s\S]*?<\/td>/gi) ?? []
+    const title = cellText(cells[0] ?? '')
+    if (!title) continue
+    const d = /(\d{2})-(\d{2})-(\d{4})/.exec(cellText(cells[1] ?? ''))
+    docs.push({ title, path: decodeEntities(open[1]), date: d ? `${d[3]}-${d[2]}-${d[1]}` : undefined })
+  }
+  return docs
+}
+
+export function docTypeFor(title: string): StageDocType {
+  const t = normalizeName(title)
+  if (t.includes('croqui') || t.includes('percurso') || t.includes('mapa')) return 'croqui'
+  if (t.includes('regulament')) return 'regulamento_prova'
+  if (t.includes('classifica') || t.includes('resultado')) return 'classificacao'
+  if (t.includes('inscrit')) return 'inscritos'
+  return 'comunicado'
+}

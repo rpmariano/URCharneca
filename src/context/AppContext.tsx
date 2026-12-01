@@ -24,7 +24,7 @@ import {
 } from '../data/seedData'
 import { INITIAL_TROFEU_SEASONS } from '../data/trofeuData'
 import { TROFEU_HISTORY_RACES } from '../data/trofeuHistory'
-import { computeNextBiweeklyCheck, invokeTrofeuResultsSync, isBiweeklyCheckDue, isResultsSyncDue, runTrofeuSync } from '../services/trofeuSyncService'
+import { computeNextBiweeklyCheck, invokeTrofeuDocsSync, invokeTrofeuResultsSync, isBiweeklyCheckDue, isResultsSyncDue, runTrofeuSync } from '../services/trofeuSyncService'
 import {
   deleteEventById,
   deleteNotificationById,
@@ -1799,6 +1799,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (trigger === 'manual_admin') {
         showToast(`Troféu sincronizado: ${result.log.summary}`)
       }
+      // Documentos: a lista local é só de arranque; os verdadeiros vêm do site oficial
+      if (isSupabaseConfigured && isAdminView) await syncDocsFromSite()
       return result.log
     } finally {
       setIsSyncingTrofeu(false)
@@ -1958,9 +1960,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(cleanDorsal ? `Dorsal #${cleanDorsal} (${season}) associado.` : `Dorsal de ${season} removido.`)
   }
 
+  /** Com a base de dados ligada, os documentos vêm do site oficial (função no servidor) e recarrega-se o que mudou. */
+  const syncDocsFromSite = async (raceId?: string): Promise<boolean> => {
+    if (!isSupabaseConfigured) return false
+    const outcome = await invokeTrofeuDocsSync(raceId)
+    if (outcome.kind !== 'ok') {
+      showToast(outcome.kind === 'error' && outcome.message ? outcome.message : 'Não foi possível ler os documentos no site do Troféu. Tenta mais tarde.', 'warning')
+      return true
+    }
+    const res = await fetchAllFromSupabase()
+    if (res.ok) applyRemote(res.data)
+    const n = outcome.data.new_documents.length
+    showToast(n > 0 ? `${n} ${n === 1 ? 'documento novo' : 'documentos novos'} no site do Troféu. A equipa foi avisada.` : 'Documentos verificados no site do Troféu: nada de novo.', n > 0 ? 'success' : 'info')
+    return true
+  }
+
   const checkRaceDocumentsNow = async (raceId: string) => {
     const race = races.find((r) => r.id === raceId)
     if (!race) return
+    if (isSupabaseConfigured) {
+      setIsSyncingTrofeu(true)
+      try {
+        await syncDocsFromSite(raceId)
+      } finally {
+        setIsSyncingTrofeu(false)
+      }
+      return
+    }
     const now = new Date()
     const nextCheck = computeNextBiweeklyCheck(now)
     const log = await syncTrofeuCascais('manual_admin')

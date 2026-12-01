@@ -21,6 +21,11 @@ import {
   parseClassificationPage,
   parseCollectivePage,
   parseCompetitionPage,
+  docTypeFor,
+  findPostbackTarget,
+  hiddenFields,
+  parseStageDocuments,
+  type StageDocument,
   rankAthletes,
   seasonStartYear,
   todayLisbon,
@@ -187,6 +192,152 @@ async function discoverCompetitionIds(
   return { ...matchCompetitionsToRaces(pending, found, usedIds), scanned }
 }
 
+/** Documentos de uma competição: abre a página e reenvia o formulário do botão "Regulamentos e Notas". */
+async function fetchStageDocuments(competitionId: number): Promise<StageDocument[]> {
+  const url = `${SITE}/Competicoes/${competitionId}`
+  const first = await fetch(url, {
+    headers: { 'User-Agent': USER_AGENT, Accept: 'text/html' },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  })
+  if (!first.ok) throw new Error(`HTTP ${first.status}`)
+  const html = await first.text()
+  const target = findPostbackTarget(html, /Regulamentos e Notas/i)
+  if (!target) return []
+  const cookie = (first.headers.getSetCookie?.() ?? []).map((c) => c.split(';')[0]).join('; ')
+  const form = new URLSearchParams({ ...hiddenFields(html), __EVENTTARGET: target, __EVENTARGUMENT: '' })
+  const second = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'User-Agent': USER_AGENT,
+      Accept: 'text/html',
+      'Content-Type': 'application/x-www-form-urlencoded',
+      ...(cookie ? { Cookie: cookie } : {}),
+    },
+    body: form.toString(),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  })
+  if (!second.ok) throw new Error(`HTTP ${second.status}`)
+  return parseStageDocuments(await second.text())
+}
+
+const shortHash = (text: string) => {
+  let h = 0
+  for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) | 0
+  return (h >>> 0).toString(36)
+}
+
+interface DocRaceRow {
+  id: string
+  title: string
+  date: string
+  trophy_stage_number: number | null
+  trofeu_competition_id: number | null
+  documents: Array<{ id: string; url: string; type?: string; title?: string }> | null
+}
+
+/**
+ * Procura documentos novos no site para as etapas do Troféu: as próximas (até 5 meses) e as do último mês,
+ * ou só a etapa pedida. Grava os novos em `races.documents` (marcados como novos) e avisa a equipa.
+ */
+async function handleDocs(db: Db, raceId: string | undefined, scanAhead: number, cors: Record<string, string>): Promise<Response> {
+  const { data: allRaces, error } = await db
+    .from('races')
+    .select('id,title,date,trophy_stage_number,trofeu_competition_id,documents')
+    .eq('category', 'trofeu_cascais')
+  if (error) throw new HttpError(500, 'Não foi possível ler as provas do Troféu.')
+  const races = (allRaces ?? []) as DocRaceRow[]
+  const today = todayLisbon()
+  const from = new Date(Date.parse(today) - 31 * 864e5).toISOString().slice(0, 10)
+  const until = new Date(Date.parse(today) + 150 * 864e5).toISOString().slice(0, 10)
+  const targets = raceId
+    ? races.filter((r) => r.id === raceId)
+    : races.filter((r) => r.trophy_stage_number != null && r.date >= from && r.date <= until)
+  if (targets.length === 0) throw new HttpError(404, 'Etapa do Troféu não encontrada.')
+
+  // Ids de competição em falta: procura no site pela data (como nas classificações)
+  const knownIds = races.map((r) => r.trofeu_competition_id).filter((x): x is number => typeof x === 'number')
+  const idByRace = new Map<string, number>()
+  for (const r of targets) if (r.trofeu_competition_id != null) idByRace.set(r.id, r.trofeu_competition_id)
+  const missing = targets.filter((r) => !idByRace.has(r.id))
+  const warnings: string[] = []
+  const discovered = new Set<string>()
+  if (missing.length > 0 && knownIds.length > 0) {
+    const res = await discoverCompetitionIds(
+      missing.map((r) => ({ id: r.id, date: r.date, title: r.title })),
+      Math.max(...knownIds),
+      scanAhead,
+      new Set(knownIds),
+    )
+    for (const m of res.matches) {
+      idByRace.set(m.raceId, m.competitionId)
+      discovered.add(m.raceId)
+    }
+  }
+  for (const r of targets) {
+    if (!idByRace.has(r.id)) warnings.push(`Etapa ${r.trophy_stage_number ?? '?'}: ainda não está no site do Troféu.`)
+  }
+
+  const nowIso = new Date().toISOString()
+  const found: { race_id: string; stage: number | null; title: string; type: string }[] = []
+  const withId = targets.filter((r) => idByRace.has(r.id))
+  await mapLimit(withId, STAGE_CONCURRENCY, async (race) => {
+    const competitionId = idByRace.get(race.id)!
+    let docs: StageDocument[]
+    try {
+      docs = await fetchStageDocuments(competitionId)
+    } catch {
+      warnings.push(`Etapa ${race.trophy_stage_number ?? '?'}: não foi possível ler os documentos no site.`)
+      return
+    }
+    const existing = race.documents ?? []
+    const known = new Set(existing.map((d) => d.url))
+    const fresh = docs
+      .filter((d) => !known.has(SITE + d.path))
+      .map((d) => ({
+        id: `doc-${competitionId}-${shortHash(d.path)}`,
+        title: d.title,
+        type: docTypeFor(d.title),
+        url: SITE + d.path,
+        detected_at: nowIso,
+        is_new: true,
+      }))
+    const patch: Record<string, unknown> = { last_doc_check_at: nowIso }
+    if (discovered.has(race.id)) patch.trofeu_competition_id = competitionId
+    if (fresh.length > 0) patch.documents = [...existing, ...fresh]
+    const { error: upErr } = await db.from('races').update(patch).eq('id', race.id)
+    if (upErr) {
+      warnings.push(`Etapa ${race.trophy_stage_number ?? '?'}: não foi possível gravar os documentos.`)
+      return
+    }
+    if (fresh.length === 0) return
+    for (const d of fresh) found.push({ race_id: race.id, stage: race.trophy_stage_number, title: d.title, type: d.type })
+    const { error: nErr } = await db.from('notifications').insert({
+      id: `notif-docs-${race.id}-${shortHash(fresh.map((d) => d.url).join('|'))}`,
+      title: `Nova documentação: etapa ${race.trophy_stage_number ?? ''} do Troféu`.replace('  ', ' '),
+      message: `Já estão no site do Troféu: ${fresh.map((d) => d.title).join(', ')}.`,
+      type: 'new_document',
+      related_race_id: race.id,
+      created_by_name: 'Sincronização Troféu Cascais',
+      created_at: nowIso,
+      pinned: fresh.some((d) => d.type === 'croqui'),
+      read_by: [],
+    })
+    if (nErr) warnings.push(`Etapa ${race.trophy_stage_number ?? '?'}: documentos gravados, mas o aviso à equipa falhou.`)
+  })
+
+  console.log(`trofeu-sync docs: etapas=${withId.length} novos=${found.length}`)
+  return reply(200, {
+    ok: true,
+    races_checked: withId.length,
+    new_documents: found,
+    warnings,
+    message:
+      found.length > 0
+        ? `${found.length} ${found.length === 1 ? 'documento novo' : 'documentos novos'}: ${found.map((f) => `${f.title} (etapa ${f.stage})`).join(', ')}.`
+        : `Sem documentos novos em ${withId.length} ${withId.length === 1 ? 'etapa' : 'etapas'}.`,
+  }, cors)
+}
+
 async function handle(req: Request, cors: Record<string, string>): Promise<Response> {
   const supabaseUrl = Deno.env.get('SUPABASE_URL')
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY')
@@ -208,7 +359,7 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
   if (isAdmin !== true) throw new HttpError(403, 'Apenas administradores podem sincronizar o Troféu.')
 
   // 2. Pedido
-  let body: { season?: unknown; dry_run?: unknown; scan_ahead?: unknown } = {}
+  let body: { season?: unknown; dry_run?: unknown; scan_ahead?: unknown; docs?: unknown; race_id?: unknown } = {}
   try {
     const text = await req.text()
     if (text.trim()) body = JSON.parse(text)
@@ -222,6 +373,11 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
   )
 
   const db: Db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
+
+  // Só documentos (croquis, regulamentos): pedido do botão "Procurar novos documentos" e da verificação automática
+  if (body.docs === true) {
+    return await handleDocs(db, typeof body.race_id === 'string' ? body.race_id : undefined, scanAhead, cors)
+  }
 
   // 3. Época
   let seasonQuery = db.from('trofeu_seasons').select('*')
