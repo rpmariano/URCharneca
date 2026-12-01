@@ -447,6 +447,34 @@ export async function invokeTrofeuResultsSync(season: string): Promise<TrofeuRes
   }
 }
 
+export interface TrofeuDocsResponse {
+  ok: boolean
+  races_checked: number
+  new_documents: Array<{ race_id: string; stage: number | null; title: string; type: string }>
+  warnings?: string[]
+  message?: string
+}
+
+/** Procura documentos novos no site oficial (croquis, regulamentos) para uma etapa ou para as próximas. Só admin. */
+export async function invokeTrofeuDocsSync(raceId?: string): Promise<
+  { kind: 'ok'; data: TrofeuDocsResponse } | { kind: 'unavailable' } | { kind: 'error'; message?: string }
+> {
+  try {
+    const { data, error } = await supabase.functions.invoke('trofeu-sync', { body: { docs: true, ...(raceId ? { race_id: raceId } : {}) } })
+    if (error) {
+      const status = (error as { context?: { status?: number } }).context?.status
+      if (status === 404 || (error as { name?: string }).name === 'FunctionsFetchError') return { kind: 'unavailable' }
+      return { kind: 'error' }
+    }
+    const res = data as TrofeuDocsResponse | null
+    if (!res || typeof res !== 'object') return { kind: 'error' }
+    if (!res.ok) return { kind: 'error', message: res.message }
+    return { kind: 'ok', data: res }
+  } catch {
+    return { kind: 'error' }
+  }
+}
+
 export const RESULTS_SYNC_INTERVAL_MS = 12 * 60 * 60 * 1000
 
 /** Há uma prova já realizada e passaram >= 12 h desde a última leitura das classificações. */
