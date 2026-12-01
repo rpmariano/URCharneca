@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useRaceOpener } from '../layout/useRaceOpener'
 import { CalendarDays, ChevronLeft, ChevronRight, Flag, Plus, SlidersHorizontal, Sparkles, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import type { ActivityKind, Race, TeamEvent } from '../types'
@@ -144,7 +145,8 @@ export const ExplorePage: React.FC = () => {
   const [createOpen, setCreateOpen] = useState(false)
   const [cursor, setCursor] = useState(() => ({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) - 1 }))
 
-  const openRace = (id: string) => navigate(`/prova/${id}`)
+  const openRaceWithMotion = useRaceOpener()
+  const openRace = (id: string) => openRaceWithMotion(id)
   const openEvent = (id: string) => navigate(`/evento/${id}`)
 
   // Todas as atividades filtradas por categoria e pesquisa (sem filtro de data → usadas no calendário)
@@ -608,7 +610,7 @@ export const ExplorePage: React.FC = () => {
             variant="inverse"
             size="lg"
             className={desktop ? 'mt-7 w-[332px]' : 'mt-5 w-full'}
-            onClick={() => navigate(`/prova/${heroRace.id}`, heroOpen && !heroMine ? { state: { register: true } } : undefined)}
+            onClick={() => openRaceWithMotion(heroRace.id, heroOpen && !heroMine ? { register: true } : undefined)}
           >
             {heroOpen && !heroMine ? 'Inscrever-me' : 'Ver a prova'}
           </Button>

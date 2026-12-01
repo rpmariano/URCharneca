@@ -297,6 +297,7 @@ export const DateBlock: React.FC<{ date: string; color?: string; size?: 'row' | 
       <span
         className={`w-[52px] shrink-0 flex flex-col items-center justify-center num ${className}`}
         style={{ color: color ?? 'var(--link)' }}
+        data-vt-date=""
         aria-hidden="true"
       >
         <span className="text-[44px]">{day}</span>
@@ -308,6 +309,7 @@ export const DateBlock: React.FC<{ date: string; color?: string; size?: 'row' | 
   return (
     <span
       className={`bg-[#ffffff] text-[#004c94] shrink-0 flex flex-col items-center justify-center num ${xl ? 'w-[152px] min-h-[150px]' : 'w-24 min-h-[104px]'} ${className}`}
+      data-vt-date=""
       aria-hidden="true"
     >
       <span className={xl ? 'text-[124px]' : 'text-[76px]'}>{day}</span>
