@@ -1,5 +1,6 @@
 import React, { useEffect, useState, lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { applyPendingUpdate } from './lib/appUpdate'
 import { CircleAlert, CircleCheck, Info } from 'lucide-react'
 import { AppProvider, useApp } from './context/AppContext'
 import { BottomNav } from './components/BottomNav'
@@ -70,6 +71,7 @@ const ScrollToTop: React.FC = () => {
   const { pathname } = useLocation()
   useEffect(() => {
     window.scrollTo(0, 0)
+    applyPendingUpdate()
   }, [pathname])
   return null
 }

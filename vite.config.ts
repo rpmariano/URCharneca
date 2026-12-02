@@ -15,7 +15,8 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // 'prompt': a versão nova espera e é aplicada ao mudar de página (src/lib/appUpdate.ts), sem recarregar a meio do trabalho
+      registerType: 'prompt',
       injectRegister: null,
       includeAssets: ['favicon.svg'],
       workbox: {

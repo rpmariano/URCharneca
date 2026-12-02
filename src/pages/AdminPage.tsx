@@ -3,6 +3,23 @@ import { confirmAction } from '../components/ConfirmHost'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { useUrlTab } from '../layout/useUrlTab'
 import { useRaceOpener } from '../layout/useRaceOpener'
+import { useSearchParams } from 'react-router-dom'
+
+/**
+ * Ficha aberta guardada no endereço (?ficha=id). Se a página recarregar (ex.: atualização da app),
+ * a ficha volta a abrir no mesmo atleta em vez de obrigar a procurá-lo outra vez.
+ */
+function useOpenFicha(): [string | null, (id: string | null) => void] {
+  const [params, setParams] = useSearchParams()
+  const openId = params.get('ficha')
+  const setOpenId = (id: string | null) => {
+    const p = new URLSearchParams(params)
+    if (id) p.set('ficha', id)
+    else p.delete('ficha')
+    setParams(p, { replace: true })
+  }
+  return [openId, setOpenId]
+}
 import { AlertTriangle, Check, ClipboardCheck, Download, LogIn, Pencil, Plus, RefreshCw, Search, ShieldCheck, Ticket, UserPlus, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import type { AthleteProfile, RaceRegistration, TransportMode, YouthAthlete } from '../types'
@@ -59,7 +76,7 @@ function formatTrofeuDorsalsSummary(dorsais?: Record<string, string>): string | 
 /** Gerir (/admin) — apenas para administradores: painel, atletas, crianças e agenda. */
 export const AdminPage: React.FC = () => {
   const { isAdminView } = useApp()
-  const [tab, setTab] = useUrlTab<Tab>('separador', ['panel', 'athletes', 'children', 'regs', 'agenda'], 'panel')
+  const [tab, setTab] = useUrlTab<Tab>('separador', ['panel', 'athletes', 'children', 'regs', 'agenda'], 'panel', ['ficha'])
   const [createOpen, setCreateOpen] = useState(false)
   const desktop = useDesktopShell()
   if (!isAdminView) return <Navigate to="/" replace />
@@ -313,7 +330,7 @@ const AthletesTab: React.FC = () => {
   } = useApp()
   const [q, setQ] = useState('')
   const [creating, setCreating] = useState(false)
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [openId, setOpenId] = useOpenFicha()
   const [editId, setEditId] = useState<string | null>(null)
   const [draftEmails, setDraftEmails] = useState<Record<string, string>>({})
 
@@ -793,7 +810,7 @@ const ChildrenTab: React.FC = () => {
   const [creating, setCreating] = useState(false)
   const [guardian, setGuardian] = useState('')
   const [editId, setEditId] = useState<string | null>(null)
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [openId, setOpenId] = useOpenFicha()
   const [addGuardian, setAddGuardian] = useState<Record<string, string>>({})
   const [draftEmails, setDraftEmails] = useState<Record<string, string>>({})
   const adults = [...profiles].sort((a, b) => a.name.localeCompare(b.name))
