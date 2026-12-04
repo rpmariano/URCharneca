@@ -387,9 +387,13 @@ async function handleHistoryImport(db: Db, seasonRaw: unknown, competitionsRaw: 
   if (!parsed.ok) throw new HttpError(400, parsed.message)
   const competitions = parsed.value
 
-  const { data: seasonRows, error: seasonErr } = await db.from('trofeu_seasons').select('season,status').eq('season', season)
+  const { data: seasonRows, error: seasonErr } = await db
+    .from('trofeu_seasons')
+    .select('season,status,athlete_standings,club_standings')
+    .eq('season', season)
   if (seasonErr) throw new HttpError(500, 'Não foi possível ler as épocas do Troféu.')
-  if (seasonRows?.[0]?.status === 'open') {
+  const seasonRow = seasonRows?.[0]
+  if (seasonRow?.status === 'open') {
     throw new HttpError(409, 'Esta é a época em curso: usa "Atualizar classificações".')
   }
 
@@ -445,15 +449,63 @@ async function handleHistoryImport(db: Db, seasonRaw: unknown, competitionsRaw: 
     .upsert({ season, athletes: general, synced_at: nowIso }, { onConflict: 'season' })
   if (genErr) throw new HttpError(500, 'As provas foram gravadas, mas não foi possível gravar a classificação geral.')
 
-  console.log(`trofeu-sync history: epoca=${season} etapas=${withResults.length} atletas=${general.length}`)
+  // Classificação por clubes e atletas da equipa dessa época: só se a época ainda não os tiver
+  // (nunca substitui o que já está guardado, que pode ter sido acertado à mão).
+  let clubsFilled = 0
+  let teamFilled = 0
+  if (seasonRow) {
+    const patch: Record<string, unknown> = {}
+    const hasClubs = Array.isArray(seasonRow.club_standings) && seasonRow.club_standings.length > 0
+    const hasTeam = Array.isArray(seasonRow.athlete_standings) && seasonRow.athlete_standings.length > 0
+    if (!hasClubs) {
+      const clubs = computeClubStandings(withResults.map((f) => ({ code: `P${f.c.stage}`, rows: f.clubs })), season)
+      if (clubs.length > 0) {
+        patch.club_standings = clubs
+        clubsFilled = clubs.length
+      }
+    }
+    if (!hasTeam) {
+      const [{ data: profs, error: e1 }, { data: youths, error: e2 }] = await Promise.all([
+        db.from('profiles').select('id,name,birth_date,dorsal_trofeu,dorsais_trofeu'),
+        db.from('youth_athletes').select('id,name,birth_date,dorsal_trofeu,dorsais_trofeu'),
+      ])
+      if (e1 || e2) {
+        warnings.push('Não foi possível ler as fichas: os atletas da equipa desta época ficaram por montar.')
+      } else {
+        const fichas = [...toFichas((profs ?? []) as PersonRow[], season, false), ...toFichas((youths ?? []) as PersonRow[], season, true)]
+        const { standings } = buildUrcStandings(ranked, { season, totalSeasonStages: competitions.length, fichas })
+        if (standings.length > 0) {
+          patch.athlete_standings = standings.map((st) => ({ ...st, season_status: 'completed' }))
+          teamFilled = standings.length
+        }
+      }
+    }
+    if (Object.keys(patch).length > 0) {
+      const { error: upErr } = await db.from('trofeu_seasons').update(patch).eq('season', season)
+      if (upErr) {
+        warnings.push('A geral foi gravada, mas não foi possível montar a classificação por clubes e os atletas da equipa.')
+        clubsFilled = 0
+        teamFilled = 0
+      }
+    }
+  } else {
+    warnings.push(`A época ${season} não existe na app: só foi gravada a geral individual.`)
+  }
+
+  console.log(`trofeu-sync history: epoca=${season} etapas=${withResults.length} atletas=${general.length} clubes=${clubsFilled} equipa=${teamFilled}`)
   return reply(200, {
     ok: true,
     season,
     stages_imported: withResults.length,
     athletes: general.length,
     urc_athletes: general.filter((a) => a.urc).length,
+    clubs_filled: clubsFilled,
+    team_filled: teamFilled,
     warnings,
-    message: `Época ${season}: ${general.length} atletas de todos os clubes em ${withResults.length} ${withResults.length === 1 ? 'prova' : 'provas'}.`,
+    message:
+      `Época ${season}: ${general.length} atletas de todos os clubes em ${withResults.length} ${withResults.length === 1 ? 'prova' : 'provas'}.` +
+      (clubsFilled ? ` Classificação por clubes montada (${clubsFilled} clubes).` : '') +
+      (teamFilled ? ` ${teamFilled} atletas da U.R. Charneca.` : ''),
   }, cors)
 }
 

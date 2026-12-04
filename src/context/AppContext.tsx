@@ -205,6 +205,8 @@ interface AppContextValue {
   pendingDorsalAthletesCount: number
   syncTrofeuCascais: (trigger?: TrofeuSyncLog['trigger']) => Promise<TrofeuSyncLog>
   syncTrofeuResults: (auto?: boolean) => Promise<void>
+  /** Volta a ler as épocas do Troféu da base de dados (ex.: depois de importar uma época passada). */
+  refreshTrofeuSeasons: () => Promise<void>
   isSyncingTrofeuResults: boolean
   assignTrofeuDorsal: (personId: string, isYouth: boolean, dorsal: string, season?: string) => void
   checkRaceDocumentsNow: (raceId: string) => Promise<void>
@@ -1984,6 +1986,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return true
   }
 
+  const refreshTrofeuSeasons = async () => {
+    if (!isSupabaseConfigured) return
+    const fresh = await fetchTrofeuSeasons()
+    if (fresh && fresh.length > 0) setTrofeuSeasons(fresh)
+  }
+
   const checkRaceDocumentsNow = async (raceId: string) => {
     const race = races.find((r) => r.id === raceId)
     if (!race) return
@@ -2105,6 +2113,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         pendingDorsalAthletesCount,
         syncTrofeuCascais,
         syncTrofeuResults,
+        refreshTrofeuSeasons,
         isSyncingTrofeuResults,
         assignTrofeuDorsal,
         checkRaceDocumentsNow,
