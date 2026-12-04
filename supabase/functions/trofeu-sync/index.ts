@@ -30,6 +30,8 @@ import {
   croquiDistances,
   isPlaceholderDistances,
   parseCroquiStarts,
+  validateHistoryCompetitions,
+  type HistoryCompetition,
   rankAthletes,
   seasonStartYear,
   todayLisbon,
@@ -373,6 +375,88 @@ async function handleDocs(db: Db, raceId: string | undefined, scanAhead: number,
   }, cors)
 }
 
+/**
+ * Importa a classificação de uma época passada a partir do site oficial: grava a classificação de cada
+ * prova (trofeu_stage_results) e a geral individual de todos os clubes (trofeu_general_standings).
+ * Não toca em trofeu_seasons: as classificações da equipa dessas épocas já estão guardadas e não se perdem.
+ */
+async function handleHistoryImport(db: Db, seasonRaw: unknown, competitionsRaw: unknown, cors: Record<string, string>): Promise<Response> {
+  const season = typeof seasonRaw === 'string' ? seasonRaw.trim() : ''
+  if (seasonStartYear(season) === null) throw new HttpError(400, 'Época inválida (esperava AAAA/AAAA).')
+  const parsed = validateHistoryCompetitions(competitionsRaw)
+  if (!parsed.ok) throw new HttpError(400, parsed.message)
+  const competitions = parsed.value
+
+  const { data: seasonRows, error: seasonErr } = await db.from('trofeu_seasons').select('season,status').eq('season', season)
+  if (seasonErr) throw new HttpError(500, 'Não foi possível ler as épocas do Troféu.')
+  if (seasonRows?.[0]?.status === 'open') {
+    throw new HttpError(409, 'Esta é a época em curso: usa "Atualizar classificações".')
+  }
+
+  interface Fetched {
+    c: HistoryCompetition
+    rows: ClassificationRow[]
+    clubs: ClubRow[]
+  }
+  let fetched: Fetched[]
+  try {
+    fetched = await mapLimit(competitions, STAGE_CONCURRENCY, async (c) => {
+      const [indHtml, colHtml] = await Promise.all([
+        fetchText(`${SITE}/Classificacao/${c.competition_id}/1`),
+        fetchText(`${SITE}/Coletiva/${c.competition_id}/1`),
+      ])
+      return { c, rows: indHtml ? parseClassificationPage(indHtml) : [], clubs: colHtml ? parseCollectivePage(colHtml) : [] }
+    })
+  } catch {
+    throw new HttpError(502, 'Não foi possível ler as classificações do site do Troféu (falha de ligação). Nada foi gravado; tenta de novo daqui a pouco.')
+  }
+
+  const withResults = fetched.filter((f) => f.rows.length > 0)
+  const warnings = fetched
+    .filter((f) => f.rows.length === 0)
+    .map((f) => `Etapa P${f.c.stage}: o site não tem classificação publicada (competição ${f.c.competition_id}).`)
+  if (withResults.length === 0) {
+    throw new HttpError(404, 'O site oficial não tem classificações para as provas desta época. Nada foi gravado.')
+  }
+
+  const stageInputs: StageInput[] = withResults.map((f) => ({
+    code: `P${f.c.stage}`,
+    rows: f.rows,
+    competitionId: f.c.competition_id,
+    raceId: f.c.race_id,
+  }))
+  const ranked = rankAthletes(aggregateAthletes(stageInputs))
+  const nowIso = new Date().toISOString()
+
+  const stageRows = withResults.map((f) => ({
+    season,
+    stage: `P${f.c.stage}`,
+    race_id: f.c.race_id ?? null,
+    competition_id: f.c.competition_id,
+    athletes: buildStageAthletes(f.rows),
+    clubs: buildStageClubs(f.clubs),
+    synced_at: nowIso,
+  }))
+  const { error: stErr } = await db.from('trofeu_stage_results').upsert(stageRows, { onConflict: 'season,stage' })
+  if (stErr) throw new HttpError(500, 'Não foi possível gravar as classificações das provas.')
+  const general = buildGeneralStandings(ranked)
+  const { error: genErr } = await db
+    .from('trofeu_general_standings')
+    .upsert({ season, athletes: general, synced_at: nowIso }, { onConflict: 'season' })
+  if (genErr) throw new HttpError(500, 'As provas foram gravadas, mas não foi possível gravar a classificação geral.')
+
+  console.log(`trofeu-sync history: epoca=${season} etapas=${withResults.length} atletas=${general.length}`)
+  return reply(200, {
+    ok: true,
+    season,
+    stages_imported: withResults.length,
+    athletes: general.length,
+    urc_athletes: general.filter((a) => a.urc).length,
+    warnings,
+    message: `Época ${season}: ${general.length} atletas de todos os clubes em ${withResults.length} ${withResults.length === 1 ? 'prova' : 'provas'}.`,
+  }, cors)
+}
+
 async function handle(req: Request, cors: Record<string, string>): Promise<Response> {
   const supabaseUrl = Deno.env.get('SUPABASE_URL')
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY')
@@ -394,7 +478,15 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
   if (isAdmin !== true) throw new HttpError(403, 'Apenas administradores podem sincronizar o Troféu.')
 
   // 2. Pedido
-  let body: { season?: unknown; dry_run?: unknown; scan_ahead?: unknown; docs?: unknown; race_id?: unknown } = {}
+  let body: {
+    season?: unknown
+    dry_run?: unknown
+    scan_ahead?: unknown
+    docs?: unknown
+    race_id?: unknown
+    history_import?: unknown
+    competitions?: unknown
+  } = {}
   try {
     const text = await req.text()
     if (text.trim()) body = JSON.parse(text)
@@ -408,6 +500,11 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
   )
 
   const db: Db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
+
+  // Época passada: importa a classificação completa (todos os clubes) sem mexer em trofeu_seasons
+  if (body.history_import === true) {
+    return await handleHistoryImport(db, body.season, body.competitions, cors)
+  }
 
   // Só documentos (croquis, regulamentos): pedido do botão "Procurar novos documentos" e da verificação automática
   if (body.docs === true) {

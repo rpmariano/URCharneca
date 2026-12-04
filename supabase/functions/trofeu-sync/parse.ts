@@ -911,3 +911,35 @@ export function isPlaceholderDistances(distances: string[] | null | undefined): 
   if (!distances || distances.length === 0) return true
   return distances.every((d) => /a confirmar|3[–-]9 km|corrida principal/i.test(d))
 }
+
+// ---------------------------------------------------------------------------
+// Importação de épocas passadas: lista de provas enviada pela app (etapa e id da competição no site)
+// ---------------------------------------------------------------------------
+
+export interface HistoryCompetition {
+  stage: number
+  competition_id: number
+  race_id?: string
+}
+
+export function validateHistoryCompetitions(
+  raw: unknown,
+): { ok: true; value: HistoryCompetition[] } | { ok: false; message: string } {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 20) {
+    return { ok: false, message: 'Lista de provas inválida (esperava entre 1 e 20 provas).' }
+  }
+  const out: HistoryCompetition[] = []
+  const stages = new Set<number>()
+  for (const item of raw) {
+    const c = (item ?? {}) as Record<string, unknown>
+    const stage = Number(c.stage)
+    const competitionId = Number(c.competition_id)
+    if (!Number.isInteger(stage) || stage < 1 || stage > 30 || !Number.isInteger(competitionId) || competitionId <= 0) {
+      return { ok: false, message: 'Lista de provas inválida (etapa ou id de competição em falta).' }
+    }
+    if (stages.has(stage)) return { ok: false, message: `Etapa ${stage} repetida na lista de provas.` }
+    stages.add(stage)
+    out.push({ stage, competition_id: competitionId, ...(typeof c.race_id === 'string' ? { race_id: c.race_id } : {}) })
+  }
+  return { ok: true, value: out.sort((a, b) => a.stage - b.stage) }
+}
