@@ -89,6 +89,7 @@
   --band-fg-2: #b9c8de;
   --band-rule: #2b3b57;
   --band-accent: #f2d94e;
+  --band-bg-hover: #1b2a44;
 
   /* Avatares por defeito: figura >= 3:1 sobre o fundo */
   --avatar-m-bg: #dbe6f2;
@@ -182,11 +183,13 @@
   --bg-scrim: rgba(3, 8, 16, 0.75);
 
   --surface-card: #0d1726;
-  --surface-card-hover: #142139;
-  --surface-raised: #16233a;
-  --border-card: #2b3b57;
-  --border-card-strong: #6f82a3;
-  --rule: #2b3b57;
+  /* Superfícies e réguas com degraus visíveis: no tema claro a app vive de réguas fortes e blocos,
+     aqui as réguas finas ficam a 2,8:1 do fundo (antes 1,6:1) e as superfícies sobem um degrau */
+  --surface-card-hover: #1a2a45;
+  --surface-raised: #1b2b47;
+  --border-card: #4a5f82;
+  --border-card-strong: #8496b6;
+  --rule: #4a5f82;
   --rule-strong: #dbe3ef;
 
   --text-1: #ffffff;
@@ -207,11 +210,13 @@
   --hdr-fg: #ffffff;
   --hdr-fg-2: #dfe8f3;
   --hdr-ring: #d0a838;
-  --band-bg: #16233a;
+  /* Faixas de números (equipa no Troféu): azul do clube, que se destaca do fundo quase-preto */
+  --band-bg: #0a3a73;
   --band-fg: #ffffff;
-  --band-fg-2: #b9c8de;
-  --band-rule: #2b3b57;
+  --band-fg-2: #c9d6ea;
+  --band-rule: #3f6aa3;
   --band-accent: #f2d94e;
+  --band-bg-hover: #0f4688;
 
   --avatar-m-bg: #16315c;
   --avatar-m-fg: #8cbcf0;
@@ -286,6 +291,16 @@
 .scope-dark {
   background-color: var(--bg-app);
   color: var(--text-1);
+}
+/* No tema escuro, os quadros escuros (classificação por clubes, Troféu em Explorar) seriam da cor
+   do fundo e perdiam-se: passam a azul-escuro do clube, com réguas azuis */
+[data-theme="dark"] .scope-dark {
+  --bg-app: #0f2a4f;
+  --surface-card: #0f2a4f;
+  --surface-card-hover: #163764;
+  --surface-raised: #163764;
+  --border-card: #3f6aa3;
+  --rule: #3f6aa3;
 }
 
 /* Blocos de cor: dentro deles o foco e as ligações usam as cores do bloco */
