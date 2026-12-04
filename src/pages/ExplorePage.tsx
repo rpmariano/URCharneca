@@ -367,6 +367,7 @@ export const ExplorePage: React.FC = () => {
     >
       <span className="min-w-0">
         <span className="block text-[15px]">A equipa no Troféu</span>
+        <span className="block t-small text-[var(--text-3)] mt-0.5 underline underline-offset-4">Ver classificação geral</span>
         {isAdminView && pendingDorsalAthletesCount > 0 && (
           <span className="block t-small t-strong text-[var(--band-accent)] mt-0.5">
             {pendingDorsalAthletesCount} {plural(pendingDorsalAthletesCount, 'atleta aguarda', 'atletas aguardam')} nº de dorsal
