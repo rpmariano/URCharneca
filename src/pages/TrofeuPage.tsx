@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useUrlTab } from '../layout/useUrlTab'
 import { useRaceOpener } from '../layout/useRaceOpener'
 import { AlertTriangle, ChevronLeft, ExternalLink, FileText, RefreshCw, Trophy } from 'lucide-react'
@@ -22,7 +22,7 @@ import { AthleteStandingsView, ClubStandingsView } from '../components/TrofeuSta
 import { GeneralStandingsPanel } from '../components/TrofeuFullResults'
 import { useDesktopShell } from '../layout/useDesktopShell'
 
-type TrofeuTab = 'clubes' | 'atletas' | 'provas' | 'regulamento'
+type TrofeuTab = 'geral' | 'equipa' | 'provas' | 'regulamento'
 
 const formatSyncedAt = (iso: string) => {
   const d = new Date(iso)
@@ -53,19 +53,29 @@ export const TrofeuPage: React.FC = () => {
     youthAthletes,
   } = useApp()
 
-  const [selectedSeasonId, setSelectedSeasonId] = useState<string>(
-    () => trofeuSeasons.find((s) => s.status === 'open')?.season || '2026/2027'
+  // Época no endereço (?epoca=2025/2026): o voltar do telemóvel e as ligações partilhadas mantêm a época
+  const [params, setParams] = useSearchParams()
+  const openSeasonId = trofeuSeasons.find((s) => s.status === 'open')?.season || '2026/2027'
+  const selectedSeasonId = params.get('epoca') || openSeasonId
+  const setSelectedSeasonId = (season: string) => {
+    const p = new URLSearchParams(params)
+    if (season === openSeasonId) p.delete('epoca')
+    else p.set('epoca', season)
+    setParams(p, { replace: true })
+  }
+  // 'clubes' e 'atletas' eram os nomes antigos dos separadores: as ligações antigas continuam a abrir
+  const [rawTab, setTab] = useUrlTab<TrofeuTab | 'clubes' | 'atletas'>(
+    'separador',
+    ['geral', 'equipa', 'provas', 'regulamento', 'clubes', 'atletas'],
+    'geral'
   )
-  const [tab, setTab] = useUrlTab<TrofeuTab>('separador', ['clubes', 'atletas', 'provas', 'regulamento'], 'clubes')
-  const [athleteScope, setAthleteScope] = useState<'equipa' | 'todos'>('equipa')
+  const tab: TrofeuTab = rawTab === 'clubes' ? 'geral' : rawTab === 'atletas' ? 'equipa' : rawTab
+  const [geralView, setGeralView] = useState<'clubes' | 'individual'>('clubes')
   const isDesktop = useDesktopShell()
 
   const today = todayISO()
-  // Só épocas em que a U.R. Charneca teve atletas (ou a época em curso)
-  const visibleSeasons = useMemo(
-    () => trofeuSeasons.filter((s) => s.status === 'open' || s.athlete_standings.length > 0),
-    [trofeuSeasons]
-  )
+  // Todas as épocas, da mais recente para a mais antiga (as antigas têm pelo menos as classificações oficiais em PDF)
+  const visibleSeasons = useMemo(() => [...trofeuSeasons].sort((a, b) => b.season.localeCompare(a.season)), [trofeuSeasons])
   const activeSeason = useMemo(
     () => trofeuSeasons.find((s) => s.season === selectedSeasonId) || trofeuSeasons[0],
     [trofeuSeasons, selectedSeasonId]
@@ -89,6 +99,7 @@ export const TrofeuPage: React.FC = () => {
   const lastLog = trofeuSyncLogs[0]
   const nextAutoCheck = computeNextBiweeklyCheck(lastLog ? new Date(lastLog.timestamp) : new Date())
   const urc = activeSeason?.club_standings.find((c) => c.is_urc)
+  const hasClubData = Boolean(activeSeason?.club_standings.length)
   const isOpen = activeSeason?.status === 'open'
 
   const syncedAt = activeSeason ? formatSyncedAt(activeSeason.results_synced_at || activeSeason.last_synced_at) : ''
@@ -118,7 +129,7 @@ export const TrofeuPage: React.FC = () => {
     // page-read: coluna de 960 px (provas em 2 colunas no computador); as tabelas de classificação usam até 1200 px
     <div
       className="page-read px-5 pb-28 space-y-5"
-      style={{ '--read-max': tab === 'clubes' || tab === 'atletas' ? '1200px' : '960px' } as React.CSSProperties}
+      style={{ '--read-max': tab === 'geral' || tab === 'equipa' ? '1200px' : '960px' } as React.CSSProperties}
     >
       <AppHeader
         className="-mx-5"
@@ -155,8 +166,8 @@ export const TrofeuPage: React.FC = () => {
             value={tab}
             onChange={setTab}
             options={[
-              { value: 'clubes', label: 'Clubes' },
-              { value: 'atletas', label: 'Atletas' },
+              { value: 'geral', label: 'Geral' },
+              { value: 'equipa', label: 'Equipa' },
               { value: 'provas', label: 'Provas' },
               { value: 'regulamento', label: 'Regras' },
             ]}
@@ -165,8 +176,8 @@ export const TrofeuPage: React.FC = () => {
       </AppHeader>
 
       {/* Época */}
-      <section className="space-y-2" aria-label="Época">
-        <p className="t-body text-[var(--text-1)]">Como está a U.R. Charneca nas provas do concelho.</p>
+      <section className="space-y-2" aria-labelledby="trofeu-epoca-h">
+        <h2 id="trofeu-epoca-h" className="t-small t-strong text-[var(--text-2)]">Época</h2>
         <div className="scroll-row gap-2 lg:flex-wrap">
           {visibleSeasons.map((s) => (
             <Chip
@@ -186,9 +197,21 @@ export const TrofeuPage: React.FC = () => {
         </p>
       </section>
 
-      {/* ------------------------------ CLUBES ------------------------------ */}
-      {tab === 'clubes' && (
+      {/* ------------------------------ GERAL ------------------------------ */}
+      {tab === 'geral' && (
         <div className="space-y-6">
+          {hasClubData && (
+            <Segmented<'clubes' | 'individual'>
+              label="Classificação geral"
+              value={geralView}
+              onChange={setGeralView}
+              options={[
+                { value: 'clubes', label: 'Clubes' },
+                { value: 'individual', label: 'Individual' },
+              ]}
+            />
+          )}
+          {hasClubData && geralView === 'clubes' && (
           <section className="st-board scope-dark on-band space-y-5" aria-labelledby="trofeu-clubes-h">
             {urc && (
               <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
@@ -218,21 +241,35 @@ export const TrofeuPage: React.FC = () => {
                 </dl>
               </div>
             )}
-            {activeSeason.club_standings.length > 0 ? (
-              <>
-                <div id="trofeu-clubes-h">
-                  <SectionTitle title="Classificação por clubes" count={activeSeason.club_standings.length} />
-                </div>
-                {syncInfo}
-                <ClubStandingsView key={activeSeason.season} season={activeSeason} isDesktop={isDesktop} />
-              </>
-            ) : (
-              <EmptyState title={`Época ${activeSeason.season}`} text="O detalhe prova a prova desta época está nos documentos oficiais abaixo." />
-            )}
+            <div id="trofeu-clubes-h">
+              <SectionTitle title="Classificação por clubes" count={activeSeason.club_standings.length} />
+            </div>
+            {syncInfo}
+            <ClubStandingsView key={activeSeason.season} season={activeSeason} isDesktop={isDesktop} />
           </section>
+          )}
+          {hasClubData && geralView === 'individual' && (
+            <section className="space-y-3" aria-labelledby="trofeu-geral-h">
+              <div id="trofeu-geral-h">
+                <SectionTitle title="Classificação geral individual" />
+              </div>
+              {syncInfo}
+              <GeneralStandingsPanel
+                key={activeSeason.season}
+                season={activeSeason}
+                isDesktop={isDesktop}
+                officialPdf={activeSeason.awarded_individual_pdf}
+              />
+            </section>
+          )}
+          {!hasClubData && (
+            <p className="t-body text-[var(--text-1)]">
+              A app não tem a classificação desta época prova a prova. A classificação final está nos documentos oficiais do Troféu.
+            </p>
+          )}
           {(activeSeason.awarded_collective_pdf || activeSeason.awarded_individual_pdf) && (
             <section>
-              <SectionTitle title="Documentos oficiais" />
+              <SectionTitle title={hasClubData ? 'Documentos oficiais' : `Classificação final ${activeSeason.season}`} />
               <div className="rule-list">
                 {activeSeason.awarded_collective_pdf && (
                   <a href={activeSeason.awarded_collective_pdf} target="_blank" rel="noreferrer" className="row-link min-h-14 py-2 flex items-center justify-between gap-3">
@@ -258,8 +295,8 @@ export const TrofeuPage: React.FC = () => {
         </div>
       )}
 
-      {/* ------------------------------ ATLETAS ------------------------------ */}
-      {tab === 'atletas' && (
+      {/* ------------------------------ EQUIPA ------------------------------ */}
+      {tab === 'equipa' && (
         <div className="space-y-4">
           {isAdminView && pendingDorsalAthletesCount > 0 && (
             <div className="bg-[var(--tint-amber-bg)] p-4 flex items-start gap-3" role="note">
@@ -277,25 +314,15 @@ export const TrofeuPage: React.FC = () => {
 
           {syncInfo}
 
-          <Segmented<'equipa' | 'todos'>
-            label="Atletas a mostrar"
-            value={athleteScope}
-            onChange={setAthleteScope}
-            options={[
-              { value: 'equipa', label: 'A nossa equipa' },
-              { value: 'todos', label: 'Todos os clubes' },
-            ]}
-          />
-
-          {athleteScope === 'todos' ? (
-            <section className="space-y-3" aria-labelledby="trofeu-geral-h">
-              <div id="trofeu-geral-h">
-                <SectionTitle title="Classificação geral individual" />
-              </div>
-              <GeneralStandingsPanel key={activeSeason.season} season={activeSeason} isDesktop={isDesktop} />
-            </section>
-          ) : standings.length === 0 && !isSyncingTrofeuResults ? (
-            <EmptyState title="Sem atletas nesta época" text="Quando houver classificações da U.R. Charneca, aparecem aqui." />
+          {standings.length === 0 && !isSyncingTrofeuResults ? (
+            <EmptyState
+              title="Sem atletas nesta época"
+              text={
+                isOpen
+                  ? 'Quando houver classificações da U.R. Charneca, aparecem aqui.'
+                  : 'A app não tem os atletas desta época. A classificação final individual está no separador Geral.'
+              }
+            />
           ) : (
             <section className="space-y-3" aria-labelledby="trofeu-atletas-h">
               <div id="trofeu-atletas-h">

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Search, X } from 'lucide-react'
+import { ExternalLink, FileText, Search, X } from 'lucide-react'
 import type {
   TrofeuPublicGeneralAthlete,
   TrofeuPublicStageAthlete,
@@ -307,7 +307,11 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
 // Classificação geral individual da época, todos os clubes
 // ---------------------------------------------------------------------------
 
-export const GeneralStandingsPanel: React.FC<{ season: TrofeuSeasonData; isDesktop: boolean }> = ({ season, isDesktop }) => {
+export const GeneralStandingsPanel: React.FC<{ season: TrofeuSeasonData; isDesktop: boolean; officialPdf?: string }> = ({
+  season,
+  isDesktop,
+  officialPdf,
+}) => {
   const remote = useRemote<TrofeuPublicGeneralAthlete[]>(season.season, () => fetchGeneralStandings(season.season))
   const rows = remote.status === 'ready' ? remote.data ?? [] : []
   const f = useFiltered(rows)
@@ -324,6 +328,25 @@ export const GeneralStandingsPanel: React.FC<{ season: TrofeuSeasonData; isDeskt
       <p className="t-small t-strong text-[var(--danger)]" role="alert">
         Não foi possível ler a classificação geral. Verifica a ligação e tenta outra vez.
       </p>
+    )
+  }
+  if (rows.length === 0 && !loading && season.status !== 'open' && officialPdf) {
+    // Épocas terminadas sem a geral completa na app: a classificação oficial está no PDF do Troféu
+    return (
+      <div className="space-y-3">
+        <p className="t-body text-[var(--text-1)]">
+          A app só tem a classificação completa de todos os clubes das épocas sincronizadas. A desta época está no documento oficial.
+        </p>
+        <a
+          href={officialPdf}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-2 min-h-11 t-body t-strong text-[var(--link)] underline underline-offset-4"
+        >
+          <FileText className="w-4 h-4" aria-hidden="true" /> Classificação individual oficial {season.season} (PDF)
+          <ExternalLink className="w-4 h-4" aria-hidden="true" />
+        </a>
+      </div>
     )
   }
   if (rows.length === 0 && !loading) {
