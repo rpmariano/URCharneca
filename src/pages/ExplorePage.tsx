@@ -359,23 +359,32 @@ export const ExplorePage: React.FC = () => {
   )
 
   /** Faixa escura "A equipa no Troféu" (telemóvel e computador estreito) */
+  // Entrada para a classificação geral do Troféu: título claro, lugar da equipa em destaque e ação explícita
   const trofeuBand = (
     <button
       type="button"
       onClick={() => navigate('/trofeu')}
-      className="block-band on-band w-full flex items-baseline justify-between gap-3 px-4 py-3.5 text-left cursor-pointer hover:bg-[#1b2a44]"
+      className="block-band on-band w-full grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-4 py-4 text-left cursor-pointer hover:bg-[#1b2a44]"
     >
       <span className="min-w-0">
-        <span className="block text-[15px]">A equipa no Troféu</span>
-        <span className="block t-small text-[var(--text-3)] mt-0.5 underline underline-offset-4">Ver classificação geral</span>
+        <span className="block font-display font-extrabold text-[21px] leading-[1.1] text-[#ffffff]">Classificação geral do Troféu</span>
+        <span className="block text-[15px] text-[#dfe6f0] mt-1">
+          {urcOpenStanding ? `U.R. Charneca com ${urcOpenStanding.total} pontos` : 'Clubes e atletas, época a época'}
+        </span>
         {isAdminView && pendingDorsalAthletesCount > 0 && (
-          <span className="block t-small t-strong text-[var(--band-accent)] mt-0.5">
+          <span className="block t-small t-strong text-[var(--band-accent)] mt-1">
             {pendingDorsalAthletesCount} {plural(pendingDorsalAthletesCount, 'atleta aguarda', 'atletas aguardam')} nº de dorsal
           </span>
         )}
       </span>
-      <span className="num-wide font-black text-[26px] text-[var(--band-accent)] whitespace-nowrap">
-        {urcOpenStanding ? `${urcOpenStanding.pos}.º com ${urcOpenStanding.total} pts` : 'Classificações'}
+      {urcOpenStanding && (
+        <span className="num font-black text-[48px] leading-none text-[var(--band-accent)] whitespace-nowrap" aria-label={`${urcOpenStanding.pos}.º lugar`}>
+          {urcOpenStanding.pos}.º
+        </span>
+      )}
+      <span className="col-span-2 mt-3 pt-3 border-t border-[#ffffff]/20 flex items-center justify-between gap-2 text-[15px] t-strong text-[var(--band-accent)]">
+        Ver classificação geral
+        <ChevronRight className="w-5 h-5 shrink-0" aria-hidden="true" />
       </span>
       {urcPastStanding && <span className="sr-only">. Em 2025/26 ficou em {urcPastStanding.pos}.º</span>}
     </button>

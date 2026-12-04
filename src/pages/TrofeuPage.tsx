@@ -53,6 +53,7 @@ export const TrofeuPage: React.FC = () => {
     currentUser,
     youthAthletes,
     showToast,
+    refreshTrofeuSeasons,
   } = useApp()
 
   // Época no endereço (?epoca=2025/2026): o voltar do telemóvel e as ligações partilhadas mantêm a época
@@ -120,6 +121,7 @@ export const TrofeuPage: React.FC = () => {
     setImporting(false)
     if (res.ok) {
       clearTrofeuResultsCache()
+      await refreshTrofeuSeasons()
       setImportNonce((n) => n + 1)
       showToast(res.warnings.length ? `${res.message} ${res.warnings.join(' ')}` : res.message, res.warnings.length ? 'warning' : 'success')
     } else {
@@ -226,6 +228,19 @@ export const TrofeuPage: React.FC = () => {
       {/* ------------------------------ GERAL ------------------------------ */}
       {tab === 'geral' && (
         <div className="space-y-6">
+          {isAdminView && !isOpen && isSupabaseConfigured && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <Button size="sm" variant="secondary" disabled={importing || importCompetitions.length === 0} onClick={() => void importSeason()} aria-busy={importing}>
+                <RefreshCw className={`w-4 h-4 ${importing ? 'animate-spin' : ''}`} aria-hidden="true" />
+                {importing ? 'A importar…' : `Importar ${activeSeason.season} do site oficial`}
+              </Button>
+              <p className="t-small text-[var(--text-2)]">
+                {importCompetitions.length > 0
+                  ? `${importCompetitions.length} ${importCompetitions.length === 1 ? 'prova' : 'provas'}. Monta a geral individual e, se ainda faltarem, a classificação por clubes e os atletas da equipa. Não altera o que já está guardado.`
+                  : 'Sem provas desta época no calendário da app.'}
+              </p>
+            </div>
+          )}
           {(
             <Segmented<'clubes' | 'individual'>
               label="Classificação geral"
@@ -280,19 +295,6 @@ export const TrofeuPage: React.FC = () => {
                 <SectionTitle title="Classificação geral individual" />
               </div>
               {isOpen ? syncInfo : null}
-              {isAdminView && !isOpen && isSupabaseConfigured && (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                  <Button size="sm" variant="secondary" disabled={importing || importCompetitions.length === 0} onClick={() => void importSeason()} aria-busy={importing}>
-                    <RefreshCw className={`w-4 h-4 ${importing ? 'animate-spin' : ''}`} aria-hidden="true" />
-                    {importing ? 'A importar…' : `Importar ${activeSeason.season} do site oficial`}
-                  </Button>
-                  <p className="t-small text-[var(--text-2)]">
-                    {importCompetitions.length > 0
-                      ? `${importCompetitions.length} ${importCompetitions.length === 1 ? 'prova' : 'provas'}. Não altera os atletas da equipa já guardados.`
-                      : 'Sem provas desta época no calendário da app.'}
-                  </p>
-                </div>
-              )}
               <GeneralStandingsPanel
                 key={`${activeSeason.season}|${importNonce}`}
                 season={activeSeason}
