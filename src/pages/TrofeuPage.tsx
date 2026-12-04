@@ -11,7 +11,8 @@ import {
   TROFEU_REGULATION_2026_2027_URL,
   TROFEU_SITE_URL,
 } from '../data/trofeuData'
-import { computeNextBiweeklyCheck } from '../services/trofeuSyncService'
+import { computeNextBiweeklyCheck, invokeTrofeuHistoryImport } from '../services/trofeuSyncService'
+import { clearTrofeuResultsCache } from '../services/trofeuResultsService'
 import { formatShortDate } from '../utils/formatters'
 import { seasonOf, todayISO } from '../utils/dates'
 import { raceTitleParts, tidyText } from '../utils/display'
@@ -51,6 +52,7 @@ export const TrofeuPage: React.FC = () => {
     checkRaceDocumentsNow,
     currentUser,
     youthAthletes,
+    showToast,
   } = useApp()
 
   // Época no endereço (?epoca=2025/2026): o voltar do telemóvel e as ligações partilhadas mantêm a época
@@ -100,6 +102,30 @@ export const TrofeuPage: React.FC = () => {
   const nextAutoCheck = computeNextBiweeklyCheck(lastLog ? new Date(lastLog.timestamp) : new Date())
   const urc = activeSeason?.club_standings.find((c) => c.is_urc)
   const hasClubData = Boolean(activeSeason?.club_standings.length)
+
+  // Importação de uma época passada (admin): provas da época com id de competição do site oficial
+  const importCompetitions = useMemo(
+    () =>
+      seasonRaces
+        .filter((r) => r.trofeu_competition_id && r.trophy_stage_number)
+        .map((r) => ({ stage: r.trophy_stage_number!, competition_id: r.trofeu_competition_id!, race_id: r.id })),
+    [seasonRaces]
+  )
+  const [importing, setImporting] = useState(false)
+  const [importNonce, setImportNonce] = useState(0)
+  const importSeason = async () => {
+    if (!activeSeason || importing) return
+    setImporting(true)
+    const res = await invokeTrofeuHistoryImport(activeSeason.season, importCompetitions)
+    setImporting(false)
+    if (res.ok) {
+      clearTrofeuResultsCache()
+      setImportNonce((n) => n + 1)
+      showToast(res.warnings.length ? `${res.message} ${res.warnings.join(' ')}` : res.message, res.warnings.length ? 'warning' : 'success')
+    } else {
+      showToast(res.message, 'warning')
+    }
+  }
   const isOpen = activeSeason?.status === 'open'
 
   const syncedAt = activeSeason ? formatSyncedAt(activeSeason.results_synced_at || activeSeason.last_synced_at) : ''
@@ -200,7 +226,7 @@ export const TrofeuPage: React.FC = () => {
       {/* ------------------------------ GERAL ------------------------------ */}
       {tab === 'geral' && (
         <div className="space-y-6">
-          {hasClubData && (
+          {(
             <Segmented<'clubes' | 'individual'>
               label="Classificação geral"
               value={geralView}
@@ -248,26 +274,39 @@ export const TrofeuPage: React.FC = () => {
             <ClubStandingsView key={activeSeason.season} season={activeSeason} isDesktop={isDesktop} />
           </section>
           )}
-          {hasClubData && geralView === 'individual' && (
+          {geralView === 'individual' && (
             <section className="space-y-3" aria-labelledby="trofeu-geral-h">
               <div id="trofeu-geral-h">
                 <SectionTitle title="Classificação geral individual" />
               </div>
-              {syncInfo}
+              {isOpen ? syncInfo : null}
+              {isAdminView && !isOpen && isSupabaseConfigured && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <Button size="sm" variant="secondary" disabled={importing || importCompetitions.length === 0} onClick={() => void importSeason()} aria-busy={importing}>
+                    <RefreshCw className={`w-4 h-4 ${importing ? 'animate-spin' : ''}`} aria-hidden="true" />
+                    {importing ? 'A importar…' : `Importar ${activeSeason.season} do site oficial`}
+                  </Button>
+                  <p className="t-small text-[var(--text-2)]">
+                    {importCompetitions.length > 0
+                      ? `${importCompetitions.length} ${importCompetitions.length === 1 ? 'prova' : 'provas'}. Não altera os atletas da equipa já guardados.`
+                      : 'Sem provas desta época no calendário da app.'}
+                  </p>
+                </div>
+              )}
               <GeneralStandingsPanel
-                key={activeSeason.season}
+                key={`${activeSeason.season}|${importNonce}`}
                 season={activeSeason}
                 isDesktop={isDesktop}
                 officialPdf={activeSeason.awarded_individual_pdf}
               />
             </section>
           )}
-          {!hasClubData && (
+          {!hasClubData && geralView === 'clubes' && (
             <p className="t-body text-[var(--text-1)]">
               A app não tem a classificação desta época prova a prova. A classificação final está nos documentos oficiais do Troféu.
             </p>
           )}
-          {(activeSeason.awarded_collective_pdf || activeSeason.awarded_individual_pdf) && (
+          {geralView === 'clubes' && (activeSeason.awarded_collective_pdf || activeSeason.awarded_individual_pdf) && (
             <section>
               <SectionTitle title={hasClubData ? 'Documentos oficiais' : `Classificação final ${activeSeason.season}`} />
               <div className="rule-list">

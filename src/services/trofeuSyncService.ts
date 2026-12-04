@@ -476,6 +476,33 @@ export async function invokeTrofeuDocsSync(raceId?: string): Promise<
   }
 }
 
+/** Importa do site oficial a classificação completa de uma época passada (todos os clubes). Só admin. */
+export async function invokeTrofeuHistoryImport(
+  season: string,
+  competitions: Array<{ stage: number; competition_id: number; race_id?: string }>
+): Promise<{ ok: true; message: string; warnings: string[] } | { ok: false; message: string }> {
+  try {
+    const { data, error } = await supabase.functions.invoke('trofeu-sync', { body: { history_import: true, season, competitions } })
+    const res = data as { ok?: boolean; message?: string; warnings?: string[] } | null
+    if (error) {
+      // A função devolve a explicação no corpo mesmo quando o pedido falha
+      const ctx = (error as { context?: Response }).context
+      let message = 'Não foi possível importar a época. Tenta mais tarde.'
+      try {
+        const body = ctx && typeof ctx.json === 'function' ? await ctx.json() : null
+        if (body?.message) message = body.message
+      } catch {
+        /* sem corpo legível */
+      }
+      return { ok: false, message }
+    }
+    if (!res?.ok) return { ok: false, message: res?.message || 'Não foi possível importar a época.' }
+    return { ok: true, message: res.message || 'Época importada.', warnings: res.warnings ?? [] }
+  } catch {
+    return { ok: false, message: 'Não foi possível importar a época. Verifica a ligação.' }
+  }
+}
+
 export const RESULTS_SYNC_INTERVAL_MS = 12 * 60 * 60 * 1000
 
 /** Há uma prova já realizada e passaram >= 12 h desde a última leitura das classificações. */
