@@ -616,10 +616,25 @@ export const SlidingFill: React.FC<{ color: string }> = ({ color }) => {
       placed = true
     }
     place()
-    const mo = new MutationObserver(place)
-    mo.observe(parent, { subtree: true, attributes: true, attributeFilter: ['aria-selected', 'aria-pressed', 'aria-current'] })
+    // Mede outra vez quando muda o separador ativo, quando aparecem ou desaparecem separadores
+    // (ex.: "Regras" só existe na época em curso) e quando algum muda de tamanho
     const ro = new ResizeObserver(place)
-    ro.observe(parent)
+    const observeSizes = () => {
+      ro.disconnect()
+      ro.observe(parent)
+      for (const child of Array.from(parent.children)) if (child !== fill) ro.observe(child)
+    }
+    observeSizes()
+    const mo = new MutationObserver((records) => {
+      if (records.some((r) => r.type === 'childList')) observeSizes()
+      place()
+    })
+    mo.observe(parent, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-selected', 'aria-pressed', 'aria-current'],
+    })
     return () => {
       mo.disconnect()
       ro.disconnect()
