@@ -129,6 +129,8 @@ export const TrofeuPage: React.FC = () => {
     }
   }
   const isOpen = activeSeason?.status === 'open'
+  // As regras são as da época em curso: nas épocas passadas o separador Regras não aparece
+  const view: TrofeuTab = tab === 'regulamento' && !isOpen ? 'geral' : tab
 
   const syncedAt = activeSeason ? formatSyncedAt(activeSeason.results_synced_at || activeSeason.last_synced_at) : ''
   const syncInfo = (syncedAt || (isAdminView && isOpen && isSupabaseConfigured)) && (
@@ -157,7 +159,7 @@ export const TrofeuPage: React.FC = () => {
     // page-read: coluna de 960 px (provas em 2 colunas no computador); as tabelas de classificação usam até 1200 px
     <div
       className="page-read px-5 pb-28 space-y-5"
-      style={{ '--read-max': tab === 'geral' || tab === 'equipa' ? '1200px' : '960px' } as React.CSSProperties}
+      style={{ '--read-max': view === 'geral' || view === 'equipa' ? '1200px' : '960px' } as React.CSSProperties}
     >
       <AppHeader
         className="-mx-5"
@@ -191,13 +193,13 @@ export const TrofeuPage: React.FC = () => {
         <div className="px-5 pb-4">
           <HeaderSegmented<TrofeuTab>
             label="Secção do Troféu"
-            value={tab}
+            value={view}
             onChange={setTab}
             options={[
               { value: 'geral', label: 'Geral' },
               { value: 'equipa', label: 'Equipa' },
               { value: 'provas', label: 'Provas' },
-              { value: 'regulamento', label: 'Regras' },
+              ...(isOpen ? [{ value: 'regulamento' as const, label: 'Regras' }] : []),
             ]}
           />
         </div>
@@ -226,7 +228,7 @@ export const TrofeuPage: React.FC = () => {
       </section>
 
       {/* ------------------------------ GERAL ------------------------------ */}
-      {tab === 'geral' && (
+      {view === 'geral' && (
         <div className="space-y-6">
           {isAdminView && !isOpen && isSupabaseConfigured && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -337,7 +339,7 @@ export const TrofeuPage: React.FC = () => {
       )}
 
       {/* ------------------------------ EQUIPA ------------------------------ */}
-      {tab === 'equipa' && (
+      {view === 'equipa' && (
         <div className="space-y-4">
           {isAdminView && pendingDorsalAthletesCount > 0 && (
             <div className="bg-[var(--tint-amber-bg)] p-4 flex items-start gap-3" role="note">
@@ -357,11 +359,13 @@ export const TrofeuPage: React.FC = () => {
 
           {standings.length === 0 && !isSyncingTrofeuResults ? (
             <EmptyState
-              title="Sem atletas nesta época"
+              title="Sem atletas da U.R. Charneca nesta época"
               text={
                 isOpen
                   ? 'Quando houver classificações da U.R. Charneca, aparecem aqui.'
-                  : 'A app não tem os atletas desta época. A classificação final individual está no separador Geral.'
+                  : isAdminView && isSupabaseConfigured
+                    ? 'Se a equipa correu nesta época, importa-a no separador Geral ("Importar do site oficial") para montar os atletas.'
+                    : 'A U.R. Charneca não tem atletas nas classificações desta época.'
               }
             />
           ) : (
@@ -386,7 +390,7 @@ export const TrofeuPage: React.FC = () => {
         </div>
       )}
       {/* ------------------------------ PROVAS ------------------------------ */}
-      {tab === 'provas' && (
+      {view === 'provas' && (
         <div className="space-y-4">
           {isAdminView && isOpen && (
             <p className="t-small text-[var(--text-2)]">
@@ -471,7 +475,7 @@ export const TrofeuPage: React.FC = () => {
       )}
 
       {/* ------------------------------ REGRAS ------------------------------ */}
-      {tab === 'regulamento' && (
+      {view === 'regulamento' && (
         <div className="space-y-8">
           <section className="block-blue on-blue p-5 flex flex-col items-start gap-4">
             <h2 className="t-heading text-[var(--hdr-fg)]">Regulamento 2026/2027</h2>
