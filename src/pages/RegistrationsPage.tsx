@@ -10,6 +10,7 @@ import { useDesktopShell } from '../layout/useDesktopShell'
 import { BP, useMediaQuery } from '../layout/useMediaQuery'
 import { AppHeader, HeaderSegmented } from '../components/AppHeader'
 import { EmptyState, KIND_SINGULAR, KindMark, SectionTitle, Tag, kindOfEvent } from '../components/ui'
+import { PersonAvatar } from '../components/PersonAvatar'
 
 interface Entry {
   key: string
@@ -92,6 +93,7 @@ export const RegistrationsPage: React.FC = () => {
     }
     return [...map.entries()].sort((a, b) => (a[0] === 'me' ? -1 : b[0] === 'me' ? 1 : a[1].localeCompare(b[1], 'pt')))
   }, [entries])
+  const manyPeople = people.length > 1
   const q = query.trim().toLowerCase()
   const filtered = entries.filter(
     (e) =>
@@ -127,6 +129,7 @@ export const RegistrationsPage: React.FC = () => {
         {items.map((e) => {
           const countdown = countdownLabel(e.date)
           const who = e.who ? e.who.split(' ')[0] : 'Eu'
+          const isChild = e.person !== 'me'
           return (
             <ActivityRow
               key={e.key}
@@ -134,9 +137,22 @@ export const RegistrationsPage: React.FC = () => {
               past={which === 'past'}
               title={e.title}
               lines={[
+                // Com inscrições de mais de uma pessoa (eu e crianças a cargo), cada linha diz claramente de quem é
+                manyPeople ? (
+                  // Bloco de cor por pessoa: azul para mim, dourado para as crianças a cargo (tintas com >= 4.5:1)
+                  <span
+                    className={`inline-flex items-center gap-2 pr-2.5 my-0.5 ${
+                      isChild ? 'bg-[var(--tint-amber-bg)] text-[var(--tint-amber-fg)]' : 'bg-[var(--tint-blue-bg)] text-[var(--tint-blue-fg)]'
+                    }`}
+                  >
+                    <PersonAvatar id={isChild ? e.person : currentUser.id} name={isChild ? e.who || who : currentUser.name} child={isChild} size={28} />
+                    <span className="t-body t-strong">{isChild ? who : 'Eu'}</span>
+                    {isChild && <span className="t-small">a teu cargo</span>}
+                  </span>
+                ) : null,
                 <>
-                  <span className="t-strong text-[var(--text-1)]">{who}</span>
-                  {` · ${e.time}${countdown ? ` · ${countdown}` : ''}`}
+                  {!manyPeople && <span className="t-strong text-[var(--text-1)]">{who} · </span>}
+                  {`${e.time}${countdown ? ` · ${countdown}` : ''}`}
                 </>,
                 <>
                   <KindMark kind={e.kind} /> {KIND_SINGULAR[e.kind]} · {e.detail}
