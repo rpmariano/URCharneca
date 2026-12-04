@@ -364,7 +364,7 @@ export const ExplorePage: React.FC = () => {
     <button
       type="button"
       onClick={() => navigate('/trofeu')}
-      className="block-band on-band w-full grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-4 py-4 text-left cursor-pointer hover:bg-[#1b2a44]"
+      className="block-band on-band w-full grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-4 py-4 text-left cursor-pointer hover:bg-[var(--band-bg-hover)]"
     >
       <span className="min-w-0">
         <span className="block font-display font-extrabold text-[21px] leading-[1.1] text-[#ffffff]">Classificação geral do Troféu</span>
