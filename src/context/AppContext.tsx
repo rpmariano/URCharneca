@@ -1240,6 +1240,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return { success: false, message }
     }
     const child = res.data
+    if (!child) {
+      showToast('Associação feita. Abre a app outra vez para veres a ficha da criança.', 'info')
+      return { success: true, message: 'Criança associada.' }
+    }
     setYouthAthletes((prev) => (prev.some((c) => c.id === child.id) ? prev.map((c) => (c.id === child.id ? child : c)) : [...prev, child]))
     showToast(`${child.name} está agora a teu cargo.`)
     return { success: true, message: 'Criança associada.' }

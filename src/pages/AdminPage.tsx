@@ -36,6 +36,7 @@ import { CreateMenuSheet } from '../components/CreateMenuSheet'
 import { AthleteForm, ChildForm, emptyAthlete, emptyChild } from '../components/PeopleForms'
 import { Sheet } from '../components/Sheet'
 import { PhotoZoom } from '../components/PhotoZoom'
+import { PushCoverageSection } from '../components/PushCoverageSection'
 import { dorsalsBySeason } from '../utils/trofeuDorsals'
 import {
   Avatar,
@@ -312,6 +313,7 @@ const PanelTab: React.FC<{ onTab: (t: Tab) => void }> = ({ onTab }) => {
         <StatTile value={youthAthletes.length} label="Crianças" onClick={() => onTab('children')} />
         <StatTile value={races.filter((r) => r.date >= today).length} label="Provas futuras" onClick={() => onTab('agenda')} />
       </div>
+      <PushCoverageSection />
     </div>
   )
 }

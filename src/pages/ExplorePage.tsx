@@ -36,6 +36,7 @@ import {
   SlidingFill,
 } from '../components/ui'
 import { AppHeader, HeaderButton } from '../components/AppHeader'
+import { PushBanner } from '../components/PushPrompt'
 
 type DateRange = 'upcoming' | 'week' | 'month' | 'past' | 'custom'
 type Category = 'all' | 'provas' | ActivityKind
@@ -599,6 +600,8 @@ export const ExplorePage: React.FC = () => {
           )}
         </div>
       </AppHeader>
+
+      <PushBanner />
 
       {/* Prova em destaque: bloco azul com a data em bloco dourado (só nos Destaques) */}
       {showHighlights && heroRace && (
