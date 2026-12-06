@@ -196,7 +196,7 @@ export const PushBanner: React.FC = () => {
     <section aria-label="Alertas no telemóvel" className="mx-5 mt-4 border-2 border-[var(--text-1)] p-3 flex items-start gap-3">
       <BellRing className="w-5 h-5 shrink-0 mt-0.5 text-[var(--run)]" aria-hidden="true" />
       <div className="flex-1 min-w-0 space-y-2">
-        <p className="t-small t-strong text-[var(--text-1)]">Os alertas estão desligados neste telemóvel</p>
+        <p className="t-small t-strong text-[var(--text-1)]">Os alertas estão desligados neste dispositivo</p>
         <p className="t-small text-[var(--text-2)]">{text}</p>
         {state === 'default' && (
           <Button size="sm" disabled={busy} onClick={() => void activate()}>
