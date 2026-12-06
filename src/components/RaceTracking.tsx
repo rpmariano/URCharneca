@@ -27,7 +27,7 @@ const TrackingLink: React.FC<{ url: string; label: string }> = ({ url, label }) 
  * criada no dia da prova, por isso não depende do prazo de inscrição.
  */
 export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean }> = ({ reg, isChild }) => {
-  const { setRegistrationTracking, showToast, currentUser, isAdminView } = useApp()
+  const { setRegistrationTracking, showToast, currentUser, isAdminView, youthAthletes } = useApp()
   const [open, setOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -57,8 +57,9 @@ export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean 
     window.setTimeout(() => wrapRef.current?.focus(), 0)
   }
 
-  if (!canEditRegistrationTracking(reg, currentUser.id, isAdminView)) {
-    // Inscrição feita por outra pessoa (ex.: outro responsável): só se vê a ligação, se existir
+  const child = reg.dependent_id ? youthAthletes.find((y) => y.id === reg.dependent_id) : undefined
+  if (!canEditRegistrationTracking(reg, currentUser.id, isAdminView, child?.associated_adult_ids)) {
+    // Inscrição de outra pessoa: só se vê a ligação, se existir
     return reg.tracking_url ? (
       <div className="pl-[60px]">
         <TrackingLink url={reg.tracking_url} label={`Abrir a ligação em direto de ${who} (abre noutro separador)`} />
