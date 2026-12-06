@@ -18,7 +18,7 @@ export default defineConfig({
       // 'prompt': a versão nova espera e é aplicada ao mudar de página (src/lib/appUpdate.ts), sem recarregar a meio do trabalho
       registerType: 'prompt',
       injectRegister: null,
-      includeAssets: ['favicon.svg'],
+      includeAssets: ['icons/*.png'],
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,webmanifest}'],
         cleanupOutdatedCaches: true,
@@ -53,13 +53,12 @@ export default defineConfig({
         orientation: 'portrait',
         start_url: base,
         scope: base,
+        // Emblema da U.R. Charneca. Os "maskable" têm margem: o Android corta o ícone em círculo ou quadrado.
         icons: [
-          {
-            src: 'favicon.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
-            purpose: 'any maskable'
-          }
+          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'icons/maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+          { src: 'icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
         ]
       }
     })
