@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseTrackingUrl, trackingServiceName } from '../../src/utils/tracking'
+import { canEditRegistrationTracking, parseTrackingUrl, trackingServiceName } from '../../src/utils/tracking'
 
 describe('ligação de acompanhamento em direto', () => {
   it('aceita uma ligação https e tira-a de uma frase partilhada', () => {
@@ -36,5 +36,31 @@ describe('ligação de acompanhamento em direto', () => {
     expect(trackingServiceName('https://www.strava.com/beacon/abc')).toBe('Strava')
     expect(trackingServiceName('https://maps.app.goo.gl/AbC')).toBe('Google Maps')
     expect(trackingServiceName('https://outro.exemplo.pt/x')).toBe('outro.exemplo.pt')
+  })
+
+  it('normaliza o esquema e recusa credenciais (o que passa cumpre a regra da base de dados)', () => {
+    expect(parseTrackingUrl('HTTPS://Exemplo.PT/a')).toEqual({ ok: true, url: 'https://exemplo.pt/a' })
+    expect(parseTrackingUrl('https://user:pass@exemplo.pt/a').ok).toBe(false)
+    expect(parseTrackingUrl('https://exemplo.pt@evil.pt/a').ok).toBe(false)
+    const odd = parseTrackingUrl('https://exemplo.pt/a\u0085b é')
+    expect(odd.ok && /^https:\/\/[^\s\u0085]+$/.test(odd.url)).toBe(true)
+  })
+
+  it('mantém parênteses que fazem parte da ligação e tira os da frase', () => {
+    expect(parseTrackingUrl('https://exemplo.pt/a(b)')).toEqual({ ok: true, url: 'https://exemplo.pt/a(b)' })
+    expect(parseTrackingUrl('(ver https://exemplo.pt/a).')).toEqual({ ok: true, url: 'https://exemplo.pt/a' })
+  })
+
+  it('não dá o nome Google Maps a domínios parecidos', () => {
+    expect(trackingServiceName('https://google.evil.com/x')).toBe('google.evil.com')
+    expect(trackingServiceName('https://google.com.evil.pt/x')).toBe('google.com.evil.pt')
+    expect(trackingServiceName('https://www.google.pt/maps/x')).toBe('Google Maps')
+    expect(trackingServiceName('https://maps.app.goo.gl/AbC')).toBe('Google Maps')
+  })
+
+  it('só o administrador e quem fez a inscrição podem alterar a ligação', () => {
+    expect(canEditRegistrationTracking({ athlete_id: 'a1' }, 'a1', false)).toBe(true)
+    expect(canEditRegistrationTracking({ athlete_id: 'a1' }, 'a2', false)).toBe(false)
+    expect(canEditRegistrationTracking({ athlete_id: 'a1' }, 'a2', true)).toBe(true)
   })
 })

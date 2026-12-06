@@ -1,8 +1,8 @@
-import React, { useId, useState } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import { ExternalLink, MapPin } from 'lucide-react'
 import type { RaceRegistration } from '../types'
 import { useApp } from '../context/AppContext'
-import { trackingServiceName } from '../utils/tracking'
+import { canEditRegistrationTracking, trackingServiceName } from '../utils/tracking'
 import { Button, SectionTitle, inputClass } from './ui'
 import { PersonAvatar } from './PersonAvatar'
 
@@ -27,8 +27,17 @@ const TrackingLink: React.FC<{ url: string; label: string }> = ({ url, label }) 
  * criada no dia da prova, por isso não depende do prazo de inscrição.
  */
 export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean }> = ({ reg, isChild }) => {
-  const { setRegistrationTracking, showToast } = useApp()
+  const { setRegistrationTracking, showToast, currentUser, isAdminView } = useApp()
   const [open, setOpen] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  // Ao abrir, o foco vai para o campo; ao fechar, volta para o bloco (o botão usado deixa de existir)
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    if (open) inputRef.current?.focus()
+    else if (wasOpen.current) wrapRef.current?.focus()
+    wasOpen.current = open
+  }, [open])
   const [value, setValue] = useState('')
   const [error, setError] = useState('')
   const id = useId()
@@ -46,6 +55,15 @@ export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean 
     showToast(res.message, 'success')
   }
 
+  if (!canEditRegistrationTracking(reg, currentUser.id, isAdminView)) {
+    // Inscrição feita por outra pessoa (ex.: outro responsável): só se vê a ligação, se existir
+    return reg.tracking_url ? (
+      <div className="pl-[60px]">
+        <TrackingLink url={reg.tracking_url} label={`Abrir a ligação em direto de ${who} (abre noutro separador)`} />
+      </div>
+    ) : null
+  }
+
   if (open) {
     return (
       <div className="pl-[60px] space-y-2">
@@ -54,6 +72,7 @@ export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean 
         </label>
         <input
           id={`${id}in`}
+          ref={inputRef}
           type="url"
           inputMode="url"
           autoComplete="off"
@@ -97,7 +116,7 @@ export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean 
 
   if (reg.tracking_url) {
     return (
-      <div className="pl-[60px] space-y-2">
+      <div ref={wrapRef} tabIndex={-1} className="pl-[60px] space-y-2">
         <p className="t-small text-[var(--text-1)]">
           <span className="t-strong">Em direto:</span> ligação de {trackingServiceName(reg.tracking_url)} partilhada com a equipa.
         </p>
@@ -106,6 +125,7 @@ export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean 
           <Button
             size="sm"
             variant="secondary"
+            aria-label={`Trocar a ligação em direto de ${who}`}
             onClick={() => {
               setValue(reg.tracking_url ?? '')
               setOpen(true)
@@ -113,7 +133,7 @@ export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean 
           >
             Trocar
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => save('')}>
+          <Button size="sm" variant="ghost" aria-label={`Remover a ligação em direto de ${who}`} onClick={() => save('')}>
             Remover
           </Button>
         </div>
@@ -122,8 +142,8 @@ export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean 
   }
 
   return (
-    <div className="pl-[60px]">
-      <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
+    <div ref={wrapRef} tabIndex={-1} className="pl-[60px]">
+      <Button size="sm" variant="secondary" aria-label={isChild ? `Partilhar ligação em direto de ${who}` : undefined} onClick={() => setOpen(true)}>
         <MapPin className="w-4 h-4" aria-hidden="true" /> Partilhar ligação em direto
       </Button>
     </div>
@@ -150,7 +170,7 @@ export const LiveTrackingList: React.FC<{ regs: RaceRegistration[] }> = ({ regs 
               <span className="block t-body t-strong text-[var(--text-1)] truncate">{r.athlete_name}</span>
               <span className="block t-small text-[var(--text-2)] truncate">{trackingServiceName(r.tracking_url!)}</span>
             </span>
-            <TrackingLink url={r.tracking_url!} label={`Acompanhar ${r.athlete_name} em direto (abre noutro separador)`} />
+            <TrackingLink url={r.tracking_url!} label={`Abrir a ligação em direto de ${r.athlete_name} (abre noutro separador)`} />
           </li>
         ))}
       </ul>
