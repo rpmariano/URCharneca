@@ -175,7 +175,9 @@ create table if not exists public.notifications (
   created_by_name text not null,
   created_at text not null,
   pinned boolean not null default false,
-  read_by jsonb not null default '[]'::jsonb
+  read_by jsonb not null default '[]'::jsonb,
+  -- false = comunicado automático, sem alerta no telemóvel (ver supabase/functions/send-push/rules.ts)
+  push boolean not null default true
 );
 
 -- 7. ÉPOCAS E CLASSIFICAÇÕES DO TROFÉU DE CASCAIS
