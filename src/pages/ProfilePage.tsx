@@ -7,6 +7,7 @@ import { calculateAge } from '../utils/formatters'
 import { AthleteForm, ChildForm, emptyChild } from '../components/PeopleForms'
 import { Sheet } from '../components/Sheet'
 import { PhotoAvatarButton } from '../components/PhotoAvatarButton'
+import { PushSettingRow } from '../components/PushPrompt'
 import { GLOSSARY, resetOnboarding } from '../utils/onboarding'
 import {
   Avatar,
@@ -282,6 +283,7 @@ export const ProfilePage: React.FC = () => {
             }
             onClick={() => setSheet('data')}
           />
+          <PushSettingRow />
           <ListRow
             icon={LogOut}
             title="Terminar sessão"

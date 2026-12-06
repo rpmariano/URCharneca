@@ -1,0 +1,6 @@
+# Só as opções que o deploy das Edge Functions precisa (o resto fica nos valores por omissão).
+# send-push é chamada pela base de dados (pg_net) com um segredo próprio, não com um JWT de utilizador.
+project_id = "URCharneca"
+
+[functions.send-push]
+verify_jwt = false
