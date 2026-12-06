@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react'
 import { confirmAction } from '../components/ConfirmHost'
 import { useNavigate } from 'react-router-dom'
-import { BookOpen, Check, CircleHelp, IdCard, Link2, LogOut, Moon, Pencil, Plus, RotateCcw, ShieldCheck, Sun, Trophy, UsersRound } from 'lucide-react'
+import { BookOpen, Check, CircleHelp, IdCard, Link2, LogOut, Moon, Pencil, Plus, RotateCcw, ShieldCheck, Sun, Trophy, Unlink, UsersRound } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { calculateAge } from '../utils/formatters'
+import { canCreateChild, canDeleteChild, leaveGuardianshipDetails } from '../utils/childGuardianship'
 import { AthleteForm, ChildForm, emptyChild } from '../components/PeopleForms'
 import { Sheet } from '../components/Sheet'
 import { PhotoAvatarButton } from '../components/PhotoAvatarButton'
@@ -48,6 +49,7 @@ export const ProfilePage: React.FC = () => {
     removeYouthAthlete,
     associateChildToAdult,
     disassociateChildFromAdult,
+    isAdminView,
   } = useApp()
   const [sheet, setSheet] = useState<'none' | 'data' | 'users' | 'child-new' | 'child-link' | 'glossary'>('none')
   const [editingChild, setEditingChild] = useState<string | null>(null)
@@ -219,6 +221,7 @@ export const ProfilePage: React.FC = () => {
           <SectionTitle title="Crianças a meu cargo" count={myChildren.length} />
           <p className="t-small text-[var(--text-3)]">
             Podes inscrevê-las nas provas abertas a crianças e na carrinha. Cada criança pode ter até 2 adultos responsáveis.
+            {!canCreateChild(isAdminView) && ' Para criar o perfil de uma criança nova, fala com o administrador.'}
           </p>
 
           {myChildren.length === 0 ? (
@@ -256,10 +259,12 @@ export const ProfilePage: React.FC = () => {
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <Button variant="secondary" size="sm" onClick={() => setSheet('child-new')}>
-              <Plus className="w-4 h-4" aria-hidden="true" /> Adicionar criança
-            </Button>
+          <div className={`grid gap-2 pt-1 ${canCreateChild(isAdminView) ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'}`}>
+            {canCreateChild(isAdminView) && (
+              <Button variant="secondary" size="sm" onClick={() => setSheet('child-new')}>
+                <Plus className="w-4 h-4" aria-hidden="true" /> Adicionar criança
+              </Button>
+            )}
             <Button variant="secondary" size="sm" disabled={linkable.length === 0} onClick={() => setSheet('child-link')}>
               <Link2 className="w-4 h-4" aria-hidden="true" /> Associar existente
             </Button>
@@ -470,7 +475,7 @@ export const ProfilePage: React.FC = () => {
         </Sheet>
       )}
 
-      {sheet === 'child-new' && (
+      {sheet === 'child-new' && canCreateChild(isAdminView) && (
         <Sheet persistent onClose={close} ariaLabel="Novo perfil infantil">
           <SheetHeader title="Novo perfil infantil" onClose={close} />
           <div className="flex-1 overflow-y-auto px-5 py-4">
@@ -530,7 +535,24 @@ export const ProfilePage: React.FC = () => {
                 setEditingChild(null)
               }}
             />
-            {editing.associated_adult_ids.length === 1 ? (
+            <Button
+              variant="secondary"
+              block
+              onClick={async () => {
+                const ok = await confirmAction({
+                  title: `Deixar de ser responsável por ${editing.name}?`,
+                  details: leaveGuardianshipDetails(editing, currentUser.id, personName),
+                  confirmLabel: 'Deixar de ser responsável',
+                })
+                if (ok) {
+                  disassociateChildFromAdult(editing.id, currentUser.id)
+                  setEditingChild(null)
+                }
+              }}
+            >
+              <Unlink className="w-4 h-4" aria-hidden="true" /> Deixar de ser responsável
+            </Button>
+            {canDeleteChild(isAdminView) && (
               <Button
                 variant="danger"
                 block
@@ -547,17 +569,6 @@ export const ProfilePage: React.FC = () => {
                 }}
               >
                 Apagar perfil
-              </Button>
-            ) : (
-              <Button
-                variant="secondary"
-                block
-                onClick={() => {
-                  disassociateChildFromAdult(editing.id, currentUser.id)
-                  setEditingChild(null)
-                }}
-              >
-                Deixar de ser responsável
               </Button>
             )}
           </div>

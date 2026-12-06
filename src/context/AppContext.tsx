@@ -36,6 +36,7 @@ import {
   deleteRegistrationsOfAthlete,
   deleteRegistrationsOfDependent,
   deleteYouthById,
+  leaveYouthGuardianship,
   classifyError,
   describeFailure,
   fetchAllFromSupabase,
@@ -61,6 +62,7 @@ import { isSupabaseConfigured, supabase } from '../lib/supabaseClient'
 import { TRANSPORT_LABELS } from '../types'
 import { computeVanAllocation, formatShortDate } from '../utils/formatters'
 import { todayISO } from '../utils/dates'
+import { canDeleteChild, canRemoveGuardian } from '../utils/childGuardianship'
 
 /** v7: gestão de múltiplos veículos, lugares vagos e condutores por prova */
 const STORAGE_KEYS = {
@@ -1169,7 +1171,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const removeYouthAthlete = (childId: string) => {
     const child = youthAthletes.find((c) => c.id === childId)
-    if (!child || !canManageChild(child)) return
+    if (!child) return
+    if (!canDeleteChild(isAdminView)) {
+      showToast('Só o administrador pode apagar o perfil de uma criança.', 'warning')
+      return
+    }
     setYouthAthletes((prev) => prev.filter((c) => c.id !== childId))
     const removedRegs = registrations.filter((r) => r.dependent_id === childId)
     setRegistrations((prev) => prev.filter((r) => r.dependent_id !== childId))
@@ -1209,6 +1215,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const disassociateChildFromAdult = (childId: string, adultId: string) => {
     const child = youthAthletes.find((c) => c.id === childId)
     if (!child) return
+    if (!canRemoveGuardian(child, adultId, currentUser.id, isAdminView)) {
+      showToast('Só podes deixar de ser responsável por uma criança a teu cargo.', 'warning')
+      return
+    }
     const updatedChild = { ...child, associated_adult_ids: child.associated_adult_ids.filter((id) => id !== adultId) }
     setYouthAthletes((prev) =>
       prev.map((c) =>
@@ -1216,10 +1226,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       )
     )
     persist(
-      () => saveYouth(updatedChild, { create: false, asAdmin: currentUser.role === 'admin' }),
+      // Um não-admin não pode gravar associated_adult_ids: usa a função do servidor que só tira o próprio
+      () => (isAdminView ? saveYouth(updatedChild, { create: false, asAdmin: true }) : leaveYouthGuardianship(childId)),
       () => restoreItem(setYouthAthletes, childId, child)
     )
-    showToast(`${child?.name || 'Criança'} desassociada.`, 'info')
+    showToast(
+      adultId === currentUser.id
+        ? `Deixaste de ser responsável por ${child.name}.`
+        : `${personName(adultId) || 'O adulto'} deixou de ser responsável por ${child.name}.`,
+      'info'
+    )
   }
 
   // ---------------------------------------------------------------------------

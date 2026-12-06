@@ -618,6 +618,11 @@ const del = (table: string, column: string, value: string, allowEmpty = false) =
 
 export const deleteProfileById = (id: string) => del('profiles', 'id', id)
 export const deleteYouthById = (id: string) => del('youth_athletes', 'id', id)
+
+/** O adulto autenticado deixa de ser responsável pela criança (só tira o próprio id; ver 20261209). */
+export async function leaveYouthGuardianship(childId: string) {
+  return dropOk(await exec(supabase.rpc('leave_youth_guardianship', { p_child_id: childId }), { allowEmpty: true }))
+}
 export const deleteRaceById = (id: string) => del('races', 'id', id)
 export const deleteRegistrationById = (id: string) => del('race_registrations', 'id', id)
 export const deleteEventById = (id: string) => del('team_events', 'id', id)
