@@ -61,10 +61,21 @@ export function trackingServiceName(url: string): string {
 }
 
 /**
- * Quem pode alterar a ligação de uma inscrição: o administrador e quem fez a inscrição (`athlete_id`).
- * É a mesma regra da base de dados (política regs_update): um segundo responsável ou um menor inscrito
- * por um adulto não conseguem gravar, por isso também não veem o botão.
+ * Quem pode alterar a ligação de uma inscrição. É a mesma regra da base de dados (política regs_update):
+ * - o administrador;
+ * - quem fez a inscrição (`athlete_id`);
+ * - na inscrição de um menor: o próprio menor com conta e qualquer um dos seus responsáveis,
+ *   mesmo que tenha sido o outro responsável a inscrevê-lo, ou o próprio jovem
+ *   (aí athlete_id é o jovem e dependent_id fica nulo).
+ * `childGuardianIds` são os `associated_adult_ids` do jovem `dependent_id ?? athlete_id`
+ * (vazio se a inscrição não for de um menor).
  */
-export function canEditRegistrationTracking(reg: { athlete_id: string }, userId: string, isAdmin: boolean): boolean {
-  return isAdmin || reg.athlete_id === userId
+export function canEditRegistrationTracking(
+  reg: { athlete_id: string; dependent_id?: string | null },
+  userId: string,
+  isAdmin: boolean,
+  childGuardianIds: readonly string[] = [],
+): boolean {
+  if (isAdmin || reg.athlete_id === userId) return true
+  return reg.dependent_id === userId || childGuardianIds.includes(userId)
 }

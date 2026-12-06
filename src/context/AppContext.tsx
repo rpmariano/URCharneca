@@ -1485,8 +1485,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const setRegistrationTracking = (regId: string, url: string): ActionResult => {
     const reg = registrations.find((r) => r.id === regId)
     if (!reg) return { success: false, message: 'Inscrição não encontrada.' }
-    if (!canEditRegistrationTracking(reg, currentUser.id, isAdminView)) {
-      return { success: false, message: 'Só quem fez a inscrição (ou o administrador) pode alterar a ligação.' }
+    const trackingChild = youthAthletes.find((c) => c.id === (reg.dependent_id ?? reg.athlete_id))
+    if (!canEditRegistrationTracking(reg, currentUser.id, isAdminView, trackingChild?.associated_adult_ids)) {
+      return { success: false, message: 'Só o atleta, os responsáveis do menor ou o administrador podem alterar a ligação.' }
     }
     // Não depende do prazo de inscrição: a ligação costuma ser criada no próprio dia da prova
     const race = races.find((r) => r.id === reg.race_id)

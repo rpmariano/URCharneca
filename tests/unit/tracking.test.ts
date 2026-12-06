@@ -62,5 +62,14 @@ describe('ligação de acompanhamento em direto', () => {
     expect(canEditRegistrationTracking({ athlete_id: 'a1' }, 'a1', false)).toBe(true)
     expect(canEditRegistrationTracking({ athlete_id: 'a1' }, 'a2', false)).toBe(false)
     expect(canEditRegistrationTracking({ athlete_id: 'a1' }, 'a2', true)).toBe(true)
+    // inscrição de um menor feita pelo responsável a1: o segundo responsável (a2) e o menor (k1) também alteram
+    const kidReg = { athlete_id: 'a1', dependent_id: 'k1' }
+    expect(canEditRegistrationTracking(kidReg, 'a2', false, ['a1', 'a2'])).toBe(true)
+    expect(canEditRegistrationTracking(kidReg, 'k1', false, ['a1', 'a2'])).toBe(true)
+    expect(canEditRegistrationTracking(kidReg, 'b1', false, ['a1', 'a2'])).toBe(false)
+    // inscrição feita pelo próprio jovem com conta (athlete_id = jovem, sem dependent_id): o responsável altera
+    expect(canEditRegistrationTracking({ athlete_id: 'k1', dependent_id: null }, 'a2', false, ['a2'])).toBe(true)
+    // inscrição de um adulto: não há jovem, logo a lista de responsáveis vem vazia e a2 não altera
+    expect(canEditRegistrationTracking({ athlete_id: 'a1', dependent_id: null }, 'a2', false, [])).toBe(false)
   })
 })
