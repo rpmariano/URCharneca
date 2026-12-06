@@ -2,7 +2,8 @@ import type { YouthAthlete } from '../types'
 
 /**
  * Regras das crianças a cargo (espelham a RLS de youth_athletes, migração 20261209):
- * só o administrador cria e apaga perfis de crianças; cada responsável pode deixar de o ser.
+ * só o administrador cria e apaga perfis de crianças; cada adulto associa-se a uma criança
+ * existente (até 2 responsáveis) e pode deixar de ser responsável.
  */
 export const canCreateChild = (isAdminView: boolean) => isAdminView
 export const canDeleteChild = (isAdminView: boolean) => isAdminView
@@ -14,6 +15,28 @@ export const canRemoveGuardian = (
   actorId: string,
   isAdminView: boolean
 ) => child.associated_adult_ids.includes(adultId) && (isAdminView || adultId === actorId)
+
+/** O que um adulto vê de uma criança antes de se associar: só nome e escalão. */
+export interface LinkableChild {
+  id: string
+  name: string
+  escalao: string
+  guardians: number
+}
+
+/**
+ * Crianças a que o adulto se pode associar (mesma regra que list_linkable_youth no servidor):
+ * ainda não está a cargo dele e tem menos de 2 responsáveis. Usado no modo de demonstração e pelo admin.
+ */
+export function linkableChildren(
+  children: Pick<YouthAthlete, 'id' | 'name' | 'escalao' | 'associated_adult_ids'>[],
+  adultId: string
+): LinkableChild[] {
+  return children
+    .filter((c) => !c.associated_adult_ids.includes(adultId) && c.associated_adult_ids.length < 2)
+    .map((c) => ({ id: c.id, name: c.name, escalao: c.escalao, guardians: c.associated_adult_ids.length }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt'))
+}
 
 /** Texto da confirmação de "Deixar de ser responsável". */
 export function leaveGuardianshipDetails(
