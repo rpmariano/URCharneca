@@ -15,7 +15,6 @@ self.addEventListener('push', function (event) {
     self.registration.showNotification(data.title, {
       body: data.body,
       icon: 'icons/icon-192.png',
-      badge: 'icons/favicon-48.png',
       data: { url: data.url || '/' }
     })
   )
