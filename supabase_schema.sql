@@ -142,6 +142,7 @@ create table if not exists public.race_registrations (
   trophy_points integer,
   notes text,
   van_requested_at text,
+  tracking_url text check (tracking_url is null or (tracking_url ~ '^https://[^[:space:]]+$' and char_length(tracking_url) <= 500)),
   created_at text not null
 );
 

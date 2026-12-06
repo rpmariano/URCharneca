@@ -261,6 +261,7 @@ const toRegistrationRow = (r: RaceRegistration) => ({
   trophy_points: r.trophy_points ?? null,
   notes: r.notes ?? null,
   van_requested_at: r.van_requested_at ?? null,
+  tracking_url: r.tracking_url ?? null,
   created_at: r.created_at,
 })
 
@@ -287,6 +288,7 @@ const fromRegistrationRow = (row: Record<string, unknown>): RaceRegistration => 
   trophy_points: typeof row.trophy_points === 'number' ? row.trophy_points : undefined,
   notes: row.notes ? String(row.notes) : undefined,
   van_requested_at: row.van_requested_at ? String(row.van_requested_at) : undefined,
+  tracking_url: row.tracking_url ? String(row.tracking_url) : undefined,
   created_at: String(row.created_at ?? new Date().toISOString()),
 })
 

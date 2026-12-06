@@ -225,6 +225,8 @@ export interface RaceRegistration {
   created_at: string
   /** Quando pediu lugar na carrinha (define a ordem da lista de espera); sem valor usa `created_at`. */
   van_requested_at?: string
+  /** Ligação https para acompanhar o atleta em direto na prova (WhatsApp, Strava Beacon, Garmin LiveTrack...). */
+  tracking_url?: string
 }
 
 export type TeamEventType = 'training' | 'social' | 'meeting'
