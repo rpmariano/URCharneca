@@ -14,8 +14,8 @@ self.addEventListener('push', function (event) {
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
-      icon: 'favicon.svg',
-      badge: 'favicon.svg',
+      icon: 'icons/icon-192.png',
+      badge: 'icons/favicon-48.png',
       data: { url: data.url || '/' }
     })
   )
