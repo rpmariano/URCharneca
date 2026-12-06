@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { ExternalLink, FileText, Search, X } from 'lucide-react'
+import { Globe, FileText, Search, X } from 'lucide-react'
 import type {
   TrofeuPublicGeneralAthlete,
   TrofeuPublicStageAthlete,
@@ -344,7 +344,7 @@ export const GeneralStandingsPanel: React.FC<{ season: TrofeuSeasonData; isDeskt
           className="inline-flex items-center gap-2 min-h-11 t-body t-strong text-[var(--link)] underline underline-offset-4"
         >
           <FileText className="w-4 h-4" aria-hidden="true" /> Classificação individual oficial {season.season} (PDF)
-          <ExternalLink className="w-4 h-4" aria-hidden="true" />
+          <Globe className="w-4 h-4" aria-hidden="true" />
         </a>
       </div>
     )

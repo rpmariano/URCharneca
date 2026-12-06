@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { confirmAction } from './ConfirmHost'
-import { Bus, CheckCheck, ChevronDown, ChevronUp, Copy, Download, ExternalLink, FileDown, FileText, Megaphone, Pencil, RefreshCw, Trash2, Trophy, UserPlus } from 'lucide-react'
+import { Bus, CheckCheck, ChevronDown, ChevronUp, Copy, Download, Globe, FileDown, FileText, Megaphone, Pencil, RefreshCw, Trash2, Trophy, UserPlus } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { LiveTrackingList, TrackingEditor } from './RaceTracking'
 import { useApp } from '../context/AppContext'
@@ -582,7 +582,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
                   rel="noreferrer"
                   className="inline-flex items-center gap-1.5 min-h-11 t-body t-strong text-[var(--link)] underline underline-offset-4"
                 >
-                  Site oficial da prova <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                  Site oficial da prova <Globe className="w-4 h-4" aria-hidden="true" />
                 </a>
               )}
             </div>
@@ -626,7 +626,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
                     </span>
                     <span className="flex items-center gap-2 shrink-0">
                       {doc.is_new && <Tag tone="danger">Novo</Tag>}
-                      <ExternalLink className="w-4 h-4 text-[var(--text-1)]" aria-hidden="true" />
+                      <Globe className="w-4 h-4 text-[var(--text-1)]" aria-hidden="true" />
                     </span>
                   </a>
                 ))}

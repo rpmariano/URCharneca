@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useUrlTab } from '../layout/useUrlTab'
 import { useRaceOpener } from '../layout/useRaceOpener'
-import { AlertTriangle, ChevronLeft, ExternalLink, FileText, RefreshCw, Trophy } from 'lucide-react'
+import { AlertTriangle, ChevronLeft, Globe, FileText, RefreshCw, Trophy } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import {
   TROFEU_COLLECTIVE_PRIZES_2026_2027,
@@ -180,7 +180,7 @@ export const TrofeuPage: React.FC = () => {
               title="Site oficial"
               className="w-11 h-11 flex items-center justify-center shrink-0 bg-[#ffffff] text-[#004c94] hover:bg-[#dfe8f3]"
             >
-              <ExternalLink className="w-5 h-5" aria-hidden="true" />
+              <Globe className="w-5 h-5" aria-hidden="true" />
             </a>
             {isAdminView && (
               <HeaderButton label={isSyncingTrofeu ? 'A atualizar' : 'Atualizar dados do site'} disabled={isSyncingTrofeu} onClick={() => void syncTrofeuCascais('manual_admin')}>
@@ -320,7 +320,7 @@ export const TrofeuPage: React.FC = () => {
                       <FileText className="w-5 h-5 text-[var(--link)] shrink-0" aria-hidden="true" />
                       <span className="t-body t-strong text-[var(--text-1)]">Premiados por clubes</span>
                     </span>
-                    <ExternalLink className="w-4 h-4 text-[var(--text-1)] shrink-0" aria-hidden="true" />
+                    <Globe className="w-4 h-4 text-[var(--text-1)] shrink-0" aria-hidden="true" />
                   </a>
                 )}
                 {activeSeason.awarded_individual_pdf && (
@@ -329,7 +329,7 @@ export const TrofeuPage: React.FC = () => {
                       <FileText className="w-5 h-5 text-[var(--link)] shrink-0" aria-hidden="true" />
                       <span className="t-body t-strong text-[var(--text-1)]">Premiados individuais</span>
                     </span>
-                    <ExternalLink className="w-4 h-4 text-[var(--text-1)] shrink-0" aria-hidden="true" />
+                    <Globe className="w-4 h-4 text-[var(--text-1)] shrink-0" aria-hidden="true" />
                   </a>
                 )}
               </div>
@@ -443,7 +443,7 @@ export const TrofeuPage: React.FC = () => {
                                   <span className="min-w-0 break-words">{tidyText(doc.title)}</span>
                                   {doc.is_new && <Tag tone="danger">Novo</Tag>}
                                 </span>
-                                <ExternalLink className="w-3.5 h-3.5 text-[var(--text-1)] shrink-0" aria-hidden="true" />
+                                <Globe className="w-3.5 h-3.5 text-[var(--text-1)] shrink-0" aria-hidden="true" />
                               </a>
                             ))}
                           </div>

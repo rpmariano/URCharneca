@@ -38,6 +38,8 @@ import { Sheet } from '../components/Sheet'
 import { PhotoZoom } from '../components/PhotoZoom'
 import { PushCoverageSection } from '../components/PushCoverageSection'
 import { dorsalsBySeason } from '../utils/trofeuDorsals'
+import { useAccessOverview } from '../hooks/useAccessOverview'
+import { accessLabel, accessStatus, formatLastAccess } from '../utils/accessStatus'
 import {
   Avatar,
   Button,
@@ -337,6 +339,8 @@ const AthletesTab: React.FC = () => {
   const [openId, setOpenId] = useOpenFicha()
   const [editId, setEditId] = useState<string | null>(null)
   const [draftEmails, setDraftEmails] = useState<Record<string, string>>({})
+  const accessData = useAccessOverview()
+  const st = (p: AthleteProfile) => accessStatus(p, accessData.lastAccess, accessData.alerts)
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase()
@@ -353,19 +357,21 @@ const AthletesTab: React.FC = () => {
   }, [profiles, q])
   const editing = editId ? profiles.find((p) => p.id === editId) || null : null
   const desktop = useDesktopShell()
-  const [access, setAccess] = useState<'all' | 'login' | 'authorized' | 'blocked' | 'admin' | 'nodorsal'>('all')
+  const [access, setAccess] = useState<'all' | 'login' | 'authorized' | 'blocked' | 'noalerts' | 'admin' | 'nodorsal'>('all')
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const tableRows = useMemo(
     () =>
       list.filter((p) => {
-        if (access === 'login') return Boolean(p.login_email)
-        if (access === 'authorized') return !p.login_email && Boolean(p.login_authorized || p.role === 'admin')
-        if (access === 'blocked') return !p.login_email && !p.login_authorized && p.role !== 'admin'
+        const a = accessStatus(p, accessData.lastAccess, accessData.alerts)
+        if (access === 'login') return a.kind === 'entered'
+        if (access === 'authorized') return a.kind === 'authorized'
+        if (access === 'blocked') return a.kind === 'blocked'
+        if (access === 'noalerts') return a.kind === 'entered' && !a.alerts
         if (access === 'admin') return p.role === 'admin'
         if (access === 'nodorsal') return !formatTrofeuDorsalTag(p)
         return true
       }),
-    [list, access]
+    [list, access, accessData]
   )
   const openAthlete = openId ? profiles.find((p) => p.id === openId) || null : null
   const kidCount = (p: AthleteProfile) => youthAthletes.filter((c) => c.associated_adult_ids.includes(p.id)).length
@@ -396,10 +402,26 @@ const AthletesTab: React.FC = () => {
     },
     {
       id: 'access',
-      header: 'Acesso',
-      sortValue: (p) => (p.login_email ? '1' : p.login_authorized || p.role === 'admin' ? '2' : '3'),
-      render: (p) =>
-        p.login_email ? <Tag tone="ok">Login ativo</Tag> : p.login_authorized || p.role === 'admin' ? <Tag tone="info">Autorizado</Tag> : <Tag>Sem login</Tag>,
+      header: 'Último acesso',
+      sortValue: (p) => {
+        const a = st(p)
+        return a.kind === 'entered' ? Date.parse(a.lastAccess ?? '') || 1 : a.kind === 'authorized' ? 0 : -1
+      },
+      render: (p) => {
+        const a = st(p)
+        if (a.kind === 'entered') return <span className="t-num">{a.lastAccess ? formatLastAccess(a.lastAccess) : 'Já entrou'}</span>
+        return a.kind === 'authorized' ? <Tag tone="info">Nunca entrou</Tag> : <Tag>Sem login</Tag>
+      },
+    },
+    {
+      id: 'alerts',
+      header: 'Alertas',
+      sortValue: (p) => (st(p).alerts ? 1 : 0),
+      render: (p) => {
+        const a = st(p)
+        if (a.kind !== 'entered' || accessData.loading || accessData.failed) return <span className="text-[var(--text-3)]">–</span>
+        return a.alerts ? <Tag tone="ok">Ligados</Tag> : <span className="text-[var(--text-2)]">Desligados</span>
+      },
     },
     { id: 'role', header: 'Perfil', className: 'col-opt', sortValue: (p) => p.role, render: (p) => (p.role === 'admin' ? <Tag tone="info">Admin</Tag> : 'Atleta') },
     { id: 'kids', header: 'Crianças', className: 'col-opt', sortValue: kidCount, render: (p) => <span className="t-num">{kidCount(p)}</span> },
@@ -408,7 +430,8 @@ const AthletesTab: React.FC = () => {
   const [csvOpen, setCsvOpen] = useState(false)
   const kidsNames = (p: AthleteProfile) =>
     youthAthletes.filter((c) => c.associated_adult_ids.includes(p.id)).map((c) => c.name).join(' & ')
-  const accessText = (p: AthleteProfile) => (p.login_email ? 'Login ativo' : p.login_authorized || p.role === 'admin' ? 'Autorizado' : 'Sem login')
+  const accessText = (p: AthleteProfile) => accessLabel(st(p))
+  const alertsText = (p: AthleteProfile) => (st(p).kind !== 'entered' || accessData.failed ? '' : st(p).alerts ? 'Ligados' : 'Desligados')
   const dorsaisText = (r?: Record<string, string>) =>
     Object.entries(r || {}).map(([season, d]) => `${season}: ${d}`).join(' | ')
   const yn = (v?: boolean) => (v ? 'Sim' : 'Não')
@@ -418,6 +441,7 @@ const AthletesTab: React.FC = () => {
     { id: 'age', label: 'Idade', get: (p) => String(calculateAge(p.birth_date)) },
     { id: 'dorsal', label: 'Dorsal Troféu', get: (p) => formatTrofeuDorsalTag(p)?.label ?? '' },
     { id: 'access', label: 'Acesso', get: accessText },
+    { id: 'alerts', label: 'Alertas', get: alertsText },
     { id: 'role', label: 'Perfil', get: (p) => (p.role === 'admin' ? 'Admin' : 'Atleta') },
     { id: 'kids', label: 'Crianças', get: (p) => String(kidCount(p)) },
   ]
@@ -508,6 +532,12 @@ const AthletesTab: React.FC = () => {
                           : 'Bloqueado'}
                       </Tag>
                     </div>
+                    {st(p).kind === 'entered' && (
+                      <p className="t-small text-[var(--text-2)]">
+                        {st(p).lastAccess ? `Último acesso ${formatLastAccess(st(p).lastAccess)}` : 'Já entrou na app'}
+                        {!accessData.loading && !accessData.failed && (st(p).alerts ? ' · alertas ligados' : ' · alertas desligados')}
+                      </p>
+                    )}
                     <Field
                       label="Email de entrada"
                       hint="A pessoa só entra com este email (Google ou email e palavra-passe)."
@@ -617,9 +647,10 @@ const AthletesTab: React.FC = () => {
             </div>
             <select className="desk-field" aria-label="Filtrar por acesso" value={access} onChange={(e) => setAccess(e.target.value as typeof access)}>
               <option value="all">Todos os acessos</option>
-              <option value="login">Login ativo</option>
-              <option value="authorized">Autorizado</option>
+              <option value="login">Já entraram</option>
+              <option value="authorized">Nunca entraram</option>
               <option value="blocked">Sem login</option>
+              <option value="noalerts">Sem alertas</option>
               <option value="admin">Administradores</option>
               <option value="nodorsal">Sem dorsal Troféu</option>
             </select>
@@ -695,6 +726,7 @@ const AthletesTab: React.FC = () => {
       </Button>
 
       <SectionTitle title="Atletas" count={list.length} />
+      {accessData.failed && <p className="t-small text-[var(--text-2)]">Não foi possível carregar os acessos e os alertas. Tenta mais tarde.</p>}
       {list.length === 0 && <p className="t-body text-[var(--text-3)]">Nenhum atleta corresponde à pesquisa.</p>}
       <div className="rule-list">
         {list.map((p) => {
@@ -702,6 +734,7 @@ const AthletesTab: React.FC = () => {
           const open = openId === p.id
           const dorsalTag = formatTrofeuDorsalTag(p)
           const dorsalsSummary = formatTrofeuDorsalsSummary(p.dorsais_trofeu)
+          const acc = st(p)
           return (
             <div key={p.id} className="py-2">
               <div className="flex items-start gap-4">
@@ -718,16 +751,19 @@ const AthletesTab: React.FC = () => {
                   {p.escalao}
                   {kids.length > 0 && ` · ${kids.length} ${kids.length === 1 ? 'criança' : 'crianças'}`}
                 </span>
+                {acc.kind === 'entered' && (
+                  <span className="block w-full t-small text-[var(--text-2)] truncate">{accessLabel(acc)}</span>
+                )}
                 <span className="flex items-center gap-1 flex-wrap">
                   {dorsalTag ? (
                     <Tag tone={dorsalTag.current ? 'info' : 'neutral'}>{dorsalTag.label}</Tag>
                   ) : p.needs_admin_review ? (
                     <Tag tone="warn">Sem dorsal</Tag>
                   ) : null}
-                  {p.login_email ? (
-                    <Tag tone="ok">Login ativo</Tag>
-                  ) : p.login_authorized || p.role === 'admin' ? (
-                    <Tag tone="info">Autorizado</Tag>
+                  {acc.kind === 'entered' ? (
+                    accessData.loading || accessData.failed ? null : acc.alerts ? <Tag tone="ok">Alertas ligados</Tag> : <Tag tone="neutral">Sem alertas</Tag>
+                  ) : acc.kind === 'authorized' ? (
+                    <Tag tone="info">Nunca entrou</Tag>
                   ) : (
                     <Tag tone="neutral">Sem login</Tag>
                   )}
