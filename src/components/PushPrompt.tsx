@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react'
-import { BellOff, BellRing, Megaphone, Share, Tag as TagIcon, Trophy } from 'lucide-react'
+import { BellOff, BellRing, Megaphone, Share, Tag as TagIcon, Trophy, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { useOnboardingItem } from '../utils/onboarding'
-import { disablePush, enablePush, isPromptSnoozed, isSubscribed, pushState, snoozePrompt, subscribeThisDevice, type PushState } from '../lib/push'
+import { canRemind, disablePush, enablePush, isSubscribed, promptCount, pushState, snoozePrompt, subscribeThisDevice, type PushState } from '../lib/push'
 import { Sheet } from './Sheet'
 import { Button, ListRow, SheetHeader } from './ui'
 
@@ -14,7 +14,7 @@ const ALERTS = [
 
 /**
  * Pede para ativar os alertas no telemóvel: a quem entra pela primeira vez e a quem já tinha sessão.
- * Aparece depois da introdução. "Agora não" volta a perguntar daqui a 3 dias.
+ * Aparece depois da introdução, só no 1.º lembrete; o 2.º e o 3.º são o aviso no Explorar (PushBanner).
  * Se a autorização já foi dada, renova a subscrição em silêncio (ex.: telemóvel novo ou chaves renovadas).
  */
 export const PushPrompt: React.FC = () => {
@@ -33,7 +33,7 @@ export const PushPrompt: React.FC = () => {
   useEffect(() => {
     if (!isAuthenticated || !currentUser.id || introPending) return
     if (state !== 'default' && state !== 'needs-install') return
-    if (isPromptSnoozed(currentUser.id)) return
+    if (promptCount(currentUser.id) > 0 || !canRemind(currentUser.id)) return
     // Um momento depois de a app abrir, para não aparecer por cima do carregamento
     const t = window.setTimeout(() => setOpen(true), 1200)
     return () => window.clearTimeout(t)
@@ -153,5 +153,65 @@ export const PushSettingRow: React.FC = () => {
       description={description}
       onClick={actionable && !busy ? () => void toggle() : undefined}
     />
+  )
+}
+
+/**
+ * Aviso no topo do Explorar para quem ainda não tem alertas neste telemóvel: 2.º e 3.º lembrete
+ * (o 1.º é o ecrã do PushPrompt). Conta para o mesmo limite de 3 e some de vez depois do último "Agora não".
+ */
+export const PushBanner: React.FC = () => {
+  const { currentUser, isAuthenticated, showToast } = useApp()
+  const [state, setState] = useState<PushState>(() => pushState())
+  const [hidden, setHidden] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  const id = currentUser.id
+  if (hidden || !isAuthenticated || !id) return null
+  if (state !== 'default' && state !== 'needs-install' && state !== 'denied') return null
+  if (promptCount(id) === 0 || !canRemind(id)) return null
+
+  const later = () => {
+    snoozePrompt(id)
+    setHidden(true)
+  }
+  const activate = async () => {
+    setBusy(true)
+    const res = await enablePush(id)
+    setBusy(false)
+    setState(pushState())
+    if (!res.success) snoozePrompt(id)
+    setHidden(true)
+    showToast(res.message, res.success ? 'success' : 'warning')
+  }
+
+  const text =
+    state === 'needs-install'
+      ? 'No iPhone, adiciona a app ao ecrã principal (Partilhar → Adicionar ao ecrã principal) e ativa os alertas no Perfil.'
+      : state === 'denied'
+        ? 'Os alertas estão bloqueados neste browser. Permite as notificações nas definições do site.'
+        : 'Recebe no telemóvel os comunicados, as provas novas e o aviso do dorsal.'
+
+  return (
+    <section aria-label="Alertas no telemóvel" className="mx-5 mt-4 border-2 border-[var(--text-1)] p-3 flex items-start gap-3">
+      <BellRing className="w-5 h-5 shrink-0 mt-0.5 text-[var(--run)]" aria-hidden="true" />
+      <div className="flex-1 min-w-0 space-y-2">
+        <p className="t-small t-strong text-[var(--text-1)]">Os alertas estão desligados neste telemóvel</p>
+        <p className="t-small text-[var(--text-2)]">{text}</p>
+        {state === 'default' && (
+          <Button size="sm" disabled={busy} onClick={() => void activate()}>
+            {busy ? 'A ativar…' : 'Ativar alertas'}
+          </Button>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={later}
+        className="shrink-0 w-11 h-11 -m-2 flex items-center justify-center cursor-pointer text-[var(--text-2)]"
+        aria-label="Agora não"
+      >
+        <X className="w-5 h-5" aria-hidden="true" />
+      </button>
+    </section>
   )
 }

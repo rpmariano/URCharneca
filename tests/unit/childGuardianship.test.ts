@@ -4,6 +4,7 @@ import {
   canDeleteChild,
   canRemoveGuardian,
   leaveGuardianshipDetails,
+  linkableChildren,
 } from '../../src/utils/childGuardianship'
 
 // Dados inventados: o repositório é público
@@ -43,5 +44,21 @@ describe('deixar de ser responsável', () => {
   it('a confirmação avisa quando a criança fica sem responsável', () => {
     const only = { name: 'Beatriz', associated_adult_ids: ['a1'] }
     expect(leaveGuardianshipDetails(only, 'a1', personName)[0]).toMatch(/fica sem adulto responsável/)
+  })
+})
+
+describe('associar criança existente', () => {
+  const kids = [
+    { id: 'k1', name: 'Tomás', escalao: 'Benjamins', associated_adult_ids: ['a1'] },
+    { id: 'k2', name: 'Beatriz', escalao: 'Infantis', associated_adult_ids: ['a1', 'a2'] },
+    { id: 'k3', name: 'Alice', escalao: 'Iniciados', associated_adult_ids: [] as string[] },
+    { id: 'k4', name: 'Duarte', escalao: 'Benjamins', associated_adult_ids: ['a3'] },
+  ]
+
+  it('mostra só crianças com menos de 2 responsáveis que ainda não são minhas, por ordem alfabética', () => {
+    expect(linkableChildren(kids, 'a3').map((c) => c.id)).toEqual(['k3', 'k1'])
+  })
+  it('a lista não leva os adultos responsáveis, só nome, escalão e quantos são', () => {
+    expect(linkableChildren(kids, 'a2')[0]).toEqual({ id: 'k3', name: 'Alice', escalao: 'Iniciados', guardians: 0 })
   })
 })
