@@ -419,7 +419,7 @@ const AthletesTab: React.FC = () => {
       sortValue: (p) => (st(p).alerts ? 1 : 0),
       render: (p) => {
         const a = st(p)
-        if (a.kind !== 'entered') return <span className="text-[var(--text-3)]">–</span>
+        if (a.kind !== 'entered' || accessData.loading || accessData.failed) return <span className="text-[var(--text-3)]">–</span>
         return a.alerts ? <Tag tone="ok">Ligados</Tag> : <span className="text-[var(--text-2)]">Desligados</span>
       },
     },
@@ -431,7 +431,7 @@ const AthletesTab: React.FC = () => {
   const kidsNames = (p: AthleteProfile) =>
     youthAthletes.filter((c) => c.associated_adult_ids.includes(p.id)).map((c) => c.name).join(' & ')
   const accessText = (p: AthleteProfile) => accessLabel(st(p))
-  const alertsText = (p: AthleteProfile) => (st(p).kind !== 'entered' ? '' : st(p).alerts ? 'Ligados' : 'Desligados')
+  const alertsText = (p: AthleteProfile) => (st(p).kind !== 'entered' || accessData.failed ? '' : st(p).alerts ? 'Ligados' : 'Desligados')
   const dorsaisText = (r?: Record<string, string>) =>
     Object.entries(r || {}).map(([season, d]) => `${season}: ${d}`).join(' | ')
   const yn = (v?: boolean) => (v ? 'Sim' : 'Não')
@@ -535,8 +535,7 @@ const AthletesTab: React.FC = () => {
                     {st(p).kind === 'entered' && (
                       <p className="t-small text-[var(--text-2)]">
                         {st(p).lastAccess ? `Último acesso ${formatLastAccess(st(p).lastAccess)}` : 'Já entrou na app'}
-                        {' · '}
-                        {st(p).alerts ? 'alertas ligados' : 'alertas desligados'}
+                        {!accessData.loading && !accessData.failed && (st(p).alerts ? ' · alertas ligados' : ' · alertas desligados')}
                       </p>
                     )}
                     <Field
@@ -727,6 +726,7 @@ const AthletesTab: React.FC = () => {
       </Button>
 
       <SectionTitle title="Atletas" count={list.length} />
+      {accessData.failed && <p className="t-small text-[var(--text-2)]">Não foi possível carregar os acessos e os alertas. Tenta mais tarde.</p>}
       {list.length === 0 && <p className="t-body text-[var(--text-3)]">Nenhum atleta corresponde à pesquisa.</p>}
       <div className="rule-list">
         {list.map((p) => {
@@ -761,7 +761,7 @@ const AthletesTab: React.FC = () => {
                     <Tag tone="warn">Sem dorsal</Tag>
                   ) : null}
                   {acc.kind === 'entered' ? (
-                    acc.alerts ? <Tag tone="ok">Alertas ligados</Tag> : <Tag tone="neutral">Sem alertas</Tag>
+                    accessData.loading || accessData.failed ? null : acc.alerts ? <Tag tone="ok">Alertas ligados</Tag> : <Tag tone="neutral">Sem alertas</Tag>
                   ) : acc.kind === 'authorized' ? (
                     <Tag tone="info">Nunca entrou</Tag>
                   ) : (

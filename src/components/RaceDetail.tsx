@@ -142,7 +142,7 @@ export const DetailHero: React.FC<{
 
 
 
-/** Partilha um link (Web Share2 quando existe; senão copia para a área de transferência). */
+/** Partilha um link (Web Share quando existe; senão copia para a área de transferência). */
 export const shareLink = async (title: string, path: string, notify: (msg: string, type?: 'success' | 'info' | 'warning') => void) => {
   const url = `${window.location.origin}${import.meta.env.BASE_URL}${path}`
   try {
