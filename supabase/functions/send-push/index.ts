@@ -18,7 +18,6 @@ import {
   Urgency,
   type ExportedVapidKeys,
 } from 'jsr:@negrel/webpush@0.5.0'
-import { commsPushed } from './rules.ts'
 
 // deno-lint-ignore no-explicit-any
 type Db = any
@@ -84,10 +83,18 @@ async function loadServer(db: Db): Promise<ApplicationServer> {
 
 async function planFor(db: Db, type: string, id: string): Promise<Plan | null> {
   if (type === 'comunicado') {
-    const { data: n } = await db.from('notifications').select('id, title, message, type, related_race_id').eq('id', id).maybeSingle()
-    if (!n || !commsPushed(n.type, n.related_race_id)) return null
+    // Todos os comunicados geram alerta: os escritos pelo administrador e os automáticos
+    // (prova nova, dorsais no clube, inscrições confirmadas, avisos do Troféu)
+    const { data: n } = await db.from('notifications').select('id, title, message, related_race_id').eq('id', id).maybeSingle()
+    if (!n) return null
     return {
-      payload: { title: `Comunicado: ${clip(n.title, 60)}`, body: clip(n.message || ''), url: 'comunicados', tag: `comunicado-${n.id}` },
+      payload: {
+        title: clip(n.title, 80),
+        body: clip(n.message || ''),
+        // Comunicado sobre uma prova abre a prova; os outros abrem a lista de comunicados
+        url: n.related_race_id ? `prova/${n.related_race_id}` : 'comunicados',
+        tag: `comunicado-${n.id}`,
+      },
       profileIds: null,
     }
   }
@@ -100,12 +107,13 @@ async function planFor(db: Db, type: string, id: string): Promise<Plan | null> {
       .maybeSingle()
     // Provas passadas (ex.: importação do histórico do Troféu) não geram alertas
     if (!r || !r.date || r.date < todayLisbon()) return null
+    // Só provas sugeridas por atletas: as do administrador geram o comunicado "Inscrições abertas",
+    // que já tem alerta (assim ninguém recebe dois alertas da mesma prova)
+    if (r.category !== 'individual') return null
+    const { data: creator } = await db.from('profiles').select('role').eq('id', r.created_by).maybeSingle()
+    if (creator?.role === 'admin') return null
     const when = [shortDate(r.date), r.location].filter(Boolean).join(', ')
-    const deadline = r.registration_deadline ? ` Inscrições até ${shortDate(r.registration_deadline)}.` : ''
-    const payload: Payload =
-      r.category === 'individual'
-        ? { title: 'Nova prova sugerida', body: clip(`${r.title}, ${when}.`), url: `prova/${r.id}`, tag: `prova-${r.id}` }
-        : { title: 'Inscrições abertas', body: clip(`${r.title}, ${when}.${deadline}`), url: `prova/${r.id}`, tag: `prova-${r.id}` }
+    const payload: Payload = { title: 'Nova prova sugerida', body: clip(`${r.title}, ${when}.`), url: `prova/${r.id}`, tag: `prova-${r.id}` }
     return { payload, profileIds: null, exclude: r.created_by ? [r.created_by] : [] }
   }
 

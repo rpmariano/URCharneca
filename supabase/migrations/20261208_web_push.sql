@@ -119,9 +119,10 @@ create trigger push_notification_insert after insert on public.notifications
   for each row execute function public.push_on_notification();
 
 drop trigger if exists push_race_insert on public.races;
--- Só provas futuras: a importação do histórico do Troféu não chama a função
+-- Só provas futuras sugeridas por atletas: as do administrador geram o comunicado
+-- "Inscrições abertas", que já tem alerta; a importação do Troféu não chama a função
 create trigger push_race_insert after insert on public.races
-  for each row when (new.date >= to_char((now() at time zone 'Europe/Lisbon')::date, 'YYYY-MM-DD'))
+  for each row when (new.category = 'individual' and new.date >= to_char((now() at time zone 'Europe/Lisbon')::date, 'YYYY-MM-DD'))
   execute function public.push_on_race();
 
 drop trigger if exists push_bib_update on public.race_registrations;
