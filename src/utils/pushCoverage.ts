@@ -8,7 +8,7 @@ export interface CoveragePerson {
 export interface PushCoverage {
   total: number
   withAlerts: number
-  missing: string[]
+  missing: Array<{ id: string; name: string }>
 }
 
 export function pushCoverage(people: CoveragePerson[], subscribedIds: Iterable<string>): PushCoverage {
@@ -17,7 +17,7 @@ export function pushCoverage(people: CoveragePerson[], subscribedIds: Iterable<s
   const withAccount = people.filter((p) => Boolean(p.auth_user_id))
   const missing = withAccount
     .filter((p) => !subscribed.has(p.id))
-    .map((p) => p.name)
-    .sort((a, b) => a.localeCompare(b, 'pt'))
+    .map((p) => ({ id: p.id, name: p.name }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt'))
   return { total: withAccount.length, withAlerts: withAccount.length - missing.length, missing }
 }

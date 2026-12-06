@@ -50,8 +50,8 @@ export const PushCoverageSection: React.FC = () => {
                   A app lembra cada pessoa no máximo 3 vezes. Depois disso, só um pedido teu as faz ligar.
                 </p>
                 <ul className="space-y-1 text-[var(--text-2)]">
-                  {cov.missing.map((n) => (
-                    <li key={n}>{n}</li>
+                  {cov.missing.map((p) => (
+                    <li key={p.id}>{p.name}</li>
                   ))}
                 </ul>
               </details>
