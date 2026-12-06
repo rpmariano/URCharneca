@@ -1,0 +1,3 @@
+# Hooks de git correm em sh: finais de linha LF sempre, mesmo no Windows
+.githooks/* text eol=lf
+*.sh text eol=lf

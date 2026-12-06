@@ -13,3 +13,7 @@ design-system/dist/
 .design-sync/.cache/
 .design-sync/learnings/
 .design-sync/node_modules
+
+# Claude Code: definições locais e pastas temporárias de agentes
+.claude/settings.local.json
+.claude/worktrees/
