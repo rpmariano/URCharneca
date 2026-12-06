@@ -137,22 +137,54 @@ export async function detachThisDevice(): Promise<void> {
   await Promise.race([work, new Promise((resolve) => window.setTimeout(resolve, 2000))])
 }
 
-// "Agora não": volta a perguntar daqui a uns dias (por pessoa e dispositivo)
+// Lembretes para ligar os alertas, com limite: no máximo 3 por pessoa e dispositivo,
+// com pelo menos 3 dias entre eles. O 1.º é o ecrã inteiro; o 2.º e o 3.º, o aviso no Explorar.
+// Depois do 3.º "Agora não", a app deixa de perguntar (fica só a linha do Perfil).
+export const PROMPT_LIMIT = 3
 const SNOOZE_DAYS = 3
 const snoozeKey = (profileId: string) => `urc_push_prompt_until:${profileId}`
 
-export function isPromptSnoozed(profileId: string): boolean {
+interface PromptRecord {
+  count: number
+  until: number
+}
+
+function readRecord(profileId: string): PromptRecord {
   try {
-    const until = Number(localStorage.getItem(snoozeKey(profileId)) || 0)
-    return until > Date.now()
+    const raw = localStorage.getItem(snoozeKey(profileId))
+    if (!raw) return { count: 0, until: 0 }
+    // Formato antigo: só a data até quando estava adiado (conta como 1 lembrete)
+    if (/^\d+$/.test(raw)) return { count: 1, until: Number(raw) }
+    const r = JSON.parse(raw) as Partial<PromptRecord>
+    return { count: Number(r.count) || 0, until: Number(r.until) || 0 }
   } catch {
-    return false
+    return { count: 0, until: 0 }
   }
 }
 
+/** Quantas vezes esta pessoa já disse "Agora não" neste dispositivo. */
+export function promptCount(profileId: string): number {
+  return readRecord(profileId).count
+}
+
+/** Ainda se pode lembrar agora? (abaixo do limite e passados 3 dias desde o último) */
+export function canRemind(profileId: string): boolean {
+  const r = readRecord(profileId)
+  return r.count < PROMPT_LIMIT && r.until <= Date.now()
+}
+
+export function isPromptSnoozed(profileId: string): boolean {
+  return !canRemind(profileId)
+}
+
+/** "Agora não": conta um lembrete e adia o próximo 3 dias. */
 export function snoozePrompt(profileId: string): void {
+  const r = readRecord(profileId)
   try {
-    localStorage.setItem(snoozeKey(profileId), String(Date.now() + SNOOZE_DAYS * 24 * 60 * 60 * 1000))
+    localStorage.setItem(
+      snoozeKey(profileId),
+      JSON.stringify({ count: r.count + 1, until: Date.now() + SNOOZE_DAYS * 24 * 60 * 60 * 1000 })
+    )
   } catch {
     // sem armazenamento: volta a perguntar na próxima abertura
   }

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // O supabaseClient lê import.meta.env; aqui não é preciso (modo node, sem rede)
 vi.mock('../../src/lib/supabaseClient', () => ({ isSupabaseConfigured: false, supabase: {} }))
 
-import { isPromptSnoozed, pushState, snoozePrompt } from '../../src/lib/push'
+import { canRemind, isPromptSnoozed, promptCount, pushState, snoozePrompt } from '../../src/lib/push'
 
 function stubBrowser(opts: { ua: string; push: boolean; permission?: NotificationPermission; standalone?: boolean }) {
   const store = new Map<string, string>()
@@ -65,5 +65,27 @@ describe('alertas no telemóvel', () => {
     expect(isPromptSnoozed('ath-2')).toBe(false)
     vi.setSystemTime(new Date('2026-12-09T20:00:01Z'))
     expect(isPromptSnoozed('ath-1')).toBe(false)
+  })
+
+  it('no máximo 3 lembretes por pessoa, de 3 em 3 dias, e depois nunca mais', () => {
+    stubBrowser({ ua: ANDROID, push: true })
+    for (let i = 1; i <= 3; i++) {
+      expect(canRemind('ath-1')).toBe(true)
+      snoozePrompt('ath-1')
+      expect(promptCount('ath-1')).toBe(i)
+      expect(canRemind('ath-1')).toBe(false)
+      vi.setSystemTime(new Date(Date.now() + 3 * 24 * 60 * 60 * 1000 + 1000))
+    }
+    // 3 "Agora não": mesmo passados muitos dias, não volta a lembrar
+    vi.setSystemTime(new Date('2027-06-01T00:00:00Z'))
+    expect(canRemind('ath-1')).toBe(false)
+    expect(canRemind('ath-2')).toBe(true)
+  })
+
+  it('o adiamento guardado pela versão anterior conta como 1 lembrete', () => {
+    stubBrowser({ ua: ANDROID, push: true })
+    localStorage.setItem('urc_push_prompt_until:ath-1', String(Date.now() - 1000))
+    expect(promptCount('ath-1')).toBe(1)
+    expect(canRemind('ath-1')).toBe(true)
   })
 })
