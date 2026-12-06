@@ -77,6 +77,7 @@ const ScrollToTop: React.FC = () => {
 }
 
 import { Intro } from './components/Intro'
+import { PushPrompt } from './components/PushPrompt'
 
 const TOAST_ICON = { success: CircleCheck, info: Info, warning: CircleAlert }
 
@@ -148,6 +149,7 @@ const AppShell: React.FC = () => {
           {desktop && helpOpen && <ShortcutsHelp onClose={() => setHelpOpen(false)} />}
           <EditorHost />
           <Intro />
+          <PushPrompt />
         </>
       )}
 

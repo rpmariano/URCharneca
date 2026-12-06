@@ -2,7 +2,7 @@ self.addEventListener('push', function (event) {
   let data = {
     title: 'U.R. Charneca Atletismo',
     body: 'Tens um novo aviso da Armada Azul.',
-    url: '/'
+    url: ''
   }
   if (event.data) {
     try {
@@ -15,14 +15,16 @@ self.addEventListener('push', function (event) {
     self.registration.showNotification(data.title, {
       body: data.body,
       icon: 'icons/icon-192.png',
-      data: { url: data.url || '/' }
+      tag: data.tag || undefined,
+      // O servidor manda caminhos relativos à app (ex.: 'prova/123'); resolve-se no âmbito do SW (/URCharneca/)
+      data: { url: new URL(String(data.url || '').replace(/^\/+/, ''), self.registration.scope).href }
     })
   )
 })
 
 self.addEventListener('notificationclick', function (event) {
   event.notification.close()
-  const targetUrl = (event.notification.data && event.notification.data.url) || '/'
+  const targetUrl = (event.notification.data && event.notification.data.url) || self.registration.scope
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clientList) {
       for (const client of clientList) {
