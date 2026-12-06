@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
-import { ExternalLink, MapPin } from 'lucide-react'
+import { Globe, MapPin } from 'lucide-react'
 import type { RaceRegistration } from '../types'
 import { useApp } from '../context/AppContext'
 import { canEditRegistrationTracking, trackingServiceName } from '../utils/tracking'
@@ -17,7 +17,7 @@ const TrackingLink: React.FC<{ url: string; label: string }> = ({ url, label }) 
     aria-label={label}
     className="inline-flex items-center gap-1.5 min-h-11 px-3 t-small t-strong border-2 border-[var(--text-1)] text-[var(--text-1)] hover:bg-[var(--surface-raised)] whitespace-nowrap"
   >
-    Abrir <ExternalLink className="w-4 h-4" aria-hidden="true" />
+    Abrir <Globe className="w-4 h-4" aria-hidden="true" />
   </a>
 )
 

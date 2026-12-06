@@ -1,6 +1,6 @@
 import React from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ChevronLeft, ExternalLink } from 'lucide-react'
+import { ChevronLeft, Globe } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { AppHeader, HeaderButton } from '../components/AppHeader'
 import { StageResultsPanel } from '../components/TrofeuFullResults'
@@ -55,7 +55,7 @@ export const TrofeuStagePage: React.FC = () => {
             </p>
             {race && (
               <button type="button" className="inline-flex items-center gap-1.5 min-h-11 t-small t-strong text-[var(--link)] underline underline-offset-4 cursor-pointer" onClick={() => navigate(`/prova/${race.id}`)}>
-                Ver a prova <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                Ver a prova <Globe className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             )}
           </section>

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, Share } from 'lucide-react'
+import { ChevronLeft, Share2 } from 'lucide-react'
 import { useRetract } from '../layout/useScrollRetract'
 import { SlidingFill } from './ui'
 
@@ -187,7 +187,7 @@ export const DetailBar: React.FC<{
           {title}
         </p>
         <HeaderButton label="Partilhar" onClick={onShare}>
-          <Share className="w-5 h-5" aria-hidden="true" />
+          <Share2 className="w-5 h-5" aria-hidden="true" />
         </HeaderButton>
         <HeaderEmblem />
       </div>

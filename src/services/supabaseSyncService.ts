@@ -633,6 +633,16 @@ export async function fetchPushCoverage(): Promise<DbResult<string[]>> {
   return { ok: true, data: res.data.map((r) => String(r.profile_id)) }
 }
 
+/** Último acesso de cada pessoa com conta (só admin): id da ficha → ISO. Em demonstração, vazio. */
+export async function fetchAccessOverview(): Promise<DbResult<Record<string, string | null>>> {
+  if (!isSupabaseConfigured) return { ok: true, data: {} }
+  const res = await exec(supabase.rpc('admin_access_overview'), { allowEmpty: true })
+  if (!res.ok) return res
+  const out: Record<string, string | null> = {}
+  for (const r of res.data) out[String(r.person_id)] = r.last_access ? String(r.last_access) : null
+  return { ok: true, data: out }
+}
+
 /** Crianças com menos de 2 responsáveis a que o adulto se pode associar (só nome e escalão). */
 export async function listLinkableYouth(): Promise<DbResult<LinkableChild[]>> {
   const res = await exec(supabase.rpc('list_linkable_youth'), { allowEmpty: true })
