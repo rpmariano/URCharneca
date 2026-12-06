@@ -1,4 +1,4 @@
--- Ligação para acompanhar o atleta em direto durante a prova (WhatsApp, Strava Beacon, Garmin LiveTrack...).
+-- Ligação para acompanhar o atleta em direto durante a prova (Strava Beacon, Garmin LiveTrack, Google Maps...).
 -- Opcional, escrita pelo próprio atleta (ou pelo responsável do menor) na sua inscrição.
 -- A guarda guard_registration NÃO bloqueia esta coluna; a leitura herda as políticas RLS de race_registrations
 -- (só membros da equipa com sessão). Só aceita https:// para nunca guardar esquemas perigosos (javascript:, data:).
