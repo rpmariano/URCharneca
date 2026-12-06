@@ -22,7 +22,7 @@ select cron.schedule(
 --    O guard_registration continua a impedir mudar athlete_id, dependent_id, race_id,
 --    dorsais e resultados; regs_insert e regs_delete não mudam.
 drop policy if exists regs_update on public.race_registrations;
-create policy regs_update on public.race_registrations for update
+create policy regs_update on public.race_registrations for update to authenticated
   using (
     public.is_admin()
     or athlete_id in (select public.my_ids())
