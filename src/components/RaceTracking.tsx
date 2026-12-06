@@ -57,7 +57,7 @@ export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean 
     window.setTimeout(() => wrapRef.current?.focus(), 0)
   }
 
-  const child = reg.dependent_id ? youthAthletes.find((y) => y.id === reg.dependent_id) : undefined
+  const child = youthAthletes.find((y) => y.id === (reg.dependent_id ?? reg.athlete_id))
   if (!canEditRegistrationTracking(reg, currentUser.id, isAdminView, child?.associated_adult_ids)) {
     // Inscrição de outra pessoa: só se vê a ligação, se existir
     return reg.tracking_url ? (
