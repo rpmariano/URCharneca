@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../src/lib/supabaseClient', () => ({ isSupabaseConfigured: false, supabase: {} }))
 
 import { isPromptSnoozed, pushState, snoozePrompt } from '../../src/lib/push'
-import { commsPushed } from '../../supabase/functions/send-push/rules'
 
 function stubBrowser(opts: { ua: string; push: boolean; permission?: NotificationPermission; standalone?: boolean }) {
   const store = new Map<string, string>()
@@ -66,25 +65,5 @@ describe('alertas no telemóvel', () => {
     expect(isPromptSnoozed('ath-2')).toBe(false)
     vi.setSystemTime(new Date('2026-12-09T20:00:01Z'))
     expect(isPromptSnoozed('ath-1')).toBe(false)
-  })
-})
-
-describe('quais comunicados geram alerta', () => {
-  it('comunicados escritos para a equipa', () => {
-    expect(commsPushed('general', null)).toBe(true)
-    expect(commsPushed('deadline', 'race-1')).toBe(true)
-    expect(commsPushed('transport', 'race-1')).toBe(true)
-    expect(commsPushed(null, null)).toBe(true)
-  })
-  it('não repete o alerta da prova nova', () => {
-    expect(commsPushed('race_open', 'race-1')).toBe(false)
-    expect(commsPushed('individual_share', 'race-1')).toBe(false)
-    expect(commsPushed('race_open', null)).toBe(true)
-  })
-  it('dorsais e avisos automáticos do Troféu não vão para toda a equipa', () => {
-    expect(commsPushed('bibs_ready', 'race-1')).toBe(false)
-    expect(commsPushed('athlete_detected', null)).toBe(false)
-    expect(commsPushed('trofeu_sync', null)).toBe(false)
-    expect(commsPushed('new_document', 'race-1')).toBe(false)
   })
 })

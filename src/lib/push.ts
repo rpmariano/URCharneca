@@ -126,12 +126,15 @@ export async function disablePush(): Promise<PushResult> {
  */
 export async function detachThisDevice(): Promise<void> {
   if (!isSupabaseConfigured || pushState() !== 'granted') return
-  try {
-    const sub = await currentSubscription()
+  const work = (async () => {
+    // getRegistration não fica à espera de um service worker que ainda não está pronto
+    const reg = await navigator.serviceWorker.getRegistration()
+    const sub = reg ? await reg.pushManager.getSubscription() : null
     if (sub) await supabase.rpc('delete_push_subscription', { p_endpoint: sub.endpoint })
-  } catch {
-    // sem rede: a subscrição muda de dono quando alguém voltar a entrar neste telemóvel
-  }
+  })().catch(() => undefined)
+  // Terminar sessão nunca espera mais de 2 s por isto; sem rede, a subscrição muda de dono
+  // quando alguém voltar a entrar neste telemóvel
+  await Promise.race([work, new Promise((resolve) => window.setTimeout(resolve, 2000))])
 }
 
 // "Agora não": volta a perguntar daqui a uns dias (por pessoa e dispositivo)
