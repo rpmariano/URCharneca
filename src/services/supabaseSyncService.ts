@@ -261,6 +261,7 @@ const toRegistrationRow = (r: RaceRegistration) => ({
   trophy_points: r.trophy_points ?? null,
   notes: r.notes ?? null,
   van_requested_at: r.van_requested_at ?? null,
+  // tracking_url fica de fora de propósito: só saveRegistrationTracking a escreve (ver abaixo)
   created_at: r.created_at,
 })
 
@@ -287,6 +288,7 @@ const fromRegistrationRow = (row: Record<string, unknown>): RaceRegistration => 
   trophy_points: typeof row.trophy_points === 'number' ? row.trophy_points : undefined,
   notes: row.notes ? String(row.notes) : undefined,
   van_requested_at: row.van_requested_at ? String(row.van_requested_at) : undefined,
+  tracking_url: row.tracking_url ? String(row.tracking_url) : undefined,
   created_at: String(row.created_at ?? new Date().toISOString()),
 })
 
@@ -515,6 +517,16 @@ export async function saveYouth(y: YouthAthlete, o: { create: boolean; asAdmin: 
 
 export async function saveRace(r: Race, o: { create: boolean }) {
   return dropOk(await write('races', toRaceRow(r), o.create, [], true))
+}
+
+/**
+ * Grava só a ligação de acompanhamento em direto (null apaga).
+ * Tem escrita própria, fora de toRegistrationRow, por duas razões: uma escrita da linha inteira com
+ * estado antigo (ex.: o admin a confirmar inscrições na manhã da prova) apagaria a ligação que o atleta
+ * acabou de colar; e assim as outras escritas não dependem de a coluna já existir na base de dados.
+ */
+export async function saveRegistrationTracking(id: string, url: string | null) {
+  return dropOk(await exec(supabase.from('race_registrations').update({ tracking_url: url }).eq('id', id).select('id')))
 }
 
 /** Devolve a linha tal como ficou no servidor (ex.: `van_requested_at` definido pelo servidor). */

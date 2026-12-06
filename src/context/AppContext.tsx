@@ -24,6 +24,7 @@ import {
 } from '../data/seedData'
 import { INITIAL_TROFEU_SEASONS } from '../data/trofeuData'
 import { TROFEU_HISTORY_RACES } from '../data/trofeuHistory'
+import { canEditRegistrationTracking, parseTrackingUrl } from '../utils/tracking'
 import { computeNextBiweeklyCheck, invokeTrofeuDocsSync, invokeTrofeuResultsSync, isBiweeklyCheckDue, isResultsSyncDue, runTrofeuSync } from '../services/trofeuSyncService'
 import {
   deleteEventById,
@@ -46,6 +47,7 @@ import {
   saveProfile,
   saveRace,
   saveRegistration,
+  saveRegistrationTracking,
   saveRegistrationsAdmin,
   saveTrofeuSeasons,
   saveTrofeuSync,
@@ -174,6 +176,8 @@ interface AppContextValue {
   deleteRace: (raceId: string) => void
   registerForRace: (input: RegisterForRaceInput, opts?: { race?: Race }) => ActionResult
   cancelRegistration: (regId: string) => void
+  /** Guarda (ou apaga, com '') a ligação para acompanhar em direto. Só o próprio, o responsável ou o admin; até ao dia da prova. */
+  setRegistrationTracking: (regId: string, url: string) => ActionResult
   updateRegistrationByAdmin: (
     regId: string,
     patch: Partial<
@@ -1478,6 +1482,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(`Inscrição de ${reg.athlete_name} cancelada.${promoted ? ` ${promoted} sobe da lista de espera.` : ''}`, 'info')
   }
 
+  const setRegistrationTracking = (regId: string, url: string): ActionResult => {
+    const reg = registrations.find((r) => r.id === regId)
+    if (!reg) return { success: false, message: 'Inscrição não encontrada.' }
+    if (!canEditRegistrationTracking(reg, currentUser.id, isAdminView)) {
+      return { success: false, message: 'Só quem fez a inscrição (ou o administrador) pode alterar a ligação.' }
+    }
+    // Não depende do prazo de inscrição: a ligação costuma ser criada no próprio dia da prova
+    const race = races.find((r) => r.id === reg.race_id)
+    if (race && race.date < todayISO()) return { success: false, message: 'Esta prova já se realizou.' }
+    const parsed = parseTrackingUrl(url)
+    if (!parsed.ok) return { success: false, message: parsed.message }
+    const updated: RaceRegistration = { ...reg, tracking_url: parsed.url || undefined }
+    setRegistrations((prev) => prev.map((r) => (r.id === regId ? updated : r)))
+    // Escrita só deste campo: não reenvia o resto da inscrição (que pode estar desatualizado neste aparelho)
+    persist(
+      () => saveRegistrationTracking(regId, parsed.url || null),
+      () => restoreItem(setRegistrations, regId, reg)
+    )
+    return { success: true, message: parsed.url ? 'Ligação guardada. A equipa já a pode abrir.' : 'Ligação removida.' }
+  }
+
   const updateRegistrationByAdmin: AppContextValue['updateRegistrationByAdmin'] = (regId, patch) => {
     if (!requireAdmin('gerir inscrições')) return
     const target = registrations.find((r) => r.id === regId)
@@ -2094,6 +2119,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteRace,
         registerForRace,
         cancelRegistration,
+        setRegistrationTracking,
         updateRegistrationByAdmin,
         confirmAllPendingForRace,
         applyToRegistrations,

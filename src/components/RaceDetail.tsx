@@ -2,6 +2,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { confirmAction } from './ConfirmHost'
 import { Bus, CheckCheck, ChevronDown, ChevronUp, Copy, Download, ExternalLink, FileDown, FileText, Megaphone, Pencil, RefreshCw, Trash2, Trophy, UserPlus } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { LiveTrackingList, TrackingEditor } from './RaceTracking'
 import { useApp } from '../context/AppContext'
 import type { RegistrationBulkAction } from '../context/AppContext'
 import type { Race, RaceRegistration, RaceVehicle, TransportMode, YouthAthlete } from '../types'
@@ -734,6 +735,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
                         ))}
                       </ul>
                     )}
+                    {!isPast && <TrackingEditor reg={r} isChild={r.is_dependent} />}
                   </div>
                 )
               })}
@@ -853,6 +855,9 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
             </dl>
           </section>
         )}
+
+        {/* Ligações para acompanhar em direto (até ao dia da prova) */}
+        {!isPast && <LiveTrackingList regs={raceRegs} />}
 
         {/* Inscritos */}
         <section className="py-6 space-y-4">
