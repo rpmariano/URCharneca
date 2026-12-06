@@ -28,7 +28,8 @@ self.addEventListener('notificationclick', function (event) {
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clientList) {
       for (const client of clientList) {
-        if ('focus' in client) {
+        // Só separadores da app (o âmbito do SW); outros separadores do mesmo domínio não são controlados
+        if ('focus' in client && client.url.startsWith(self.registration.scope)) {
           client.navigate(targetUrl)
           return client.focus()
         }

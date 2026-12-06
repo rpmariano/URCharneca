@@ -25,6 +25,7 @@ import {
 import { INITIAL_TROFEU_SEASONS } from '../data/trofeuData'
 import { TROFEU_HISTORY_RACES } from '../data/trofeuHistory'
 import { canEditRegistrationTracking, parseTrackingUrl } from '../utils/tracking'
+import { detachThisDevice } from '../lib/push'
 import { computeNextBiweeklyCheck, invokeTrofeuDocsSync, invokeTrofeuResultsSync, isBiweeklyCheckDue, isResultsSyncDue, runTrofeuSync } from '../services/trofeuSyncService'
 import {
   deleteEventById,
@@ -918,6 +919,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const logout = async () => {
     if (isSupabaseConfigured) {
       sessionEndingRef.current = true
+      await detachThisDevice()
       clearSessionData()
       await supabase.auth.signOut()
       sessionEndingRef.current = false

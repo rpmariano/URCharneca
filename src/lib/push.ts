@@ -120,6 +120,20 @@ export async function disablePush(): Promise<PushResult> {
   }
 }
 
+/**
+ * Ao terminar sessão: este telemóvel deixa de receber os alertas desta pessoa (ex.: dispositivo partilhado).
+ * Não se cancela a autorização: quem entrar a seguir renova a subscrição sem voltar a ser perguntado.
+ */
+export async function detachThisDevice(): Promise<void> {
+  if (!isSupabaseConfigured || pushState() !== 'granted') return
+  try {
+    const sub = await currentSubscription()
+    if (sub) await supabase.rpc('delete_push_subscription', { p_endpoint: sub.endpoint })
+  } catch {
+    // sem rede: a subscrição muda de dono quando alguém voltar a entrar neste telemóvel
+  }
+}
+
 // "Agora não": volta a perguntar daqui a uns dias (por pessoa e dispositivo)
 const SNOOZE_DAYS = 3
 const snoozeKey = (profileId: string) => `urc_push_prompt_until:${profileId}`
