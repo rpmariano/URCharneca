@@ -41,7 +41,12 @@ export const CreateRaceModal: React.FC<Props> = ({ race, onClose }) => {
   const [vehicles, setVehicles] = useState<RaceVehicle[]>(() => (race ? getRaceVehicles(race) : []))
   const [vanDeparture, setVanDeparture] = useState(race?.van_departure_time || '07:30')
   const [vanLocation, setVanLocation] = useState(race?.van_departure_location || 'Sociedade U.R. Charneca')
-  const [openToChildren, setOpenToChildren] = useState(race?.open_to_children || false)
+  // Provas do Clube e do Troféu abrem a crianças por omissão; provas da comunidade não.
+  // Enquanto o admin não mexer no interruptor, acompanha a categoria escolhida.
+  const [openToChildren, setOpenToChildren] = useState(
+    race ? Boolean(race.open_to_children) : isAdminView
+  )
+  const [childrenTouched, setChildrenTouched] = useState(Boolean(race))
   const [childDistances, setChildDistances] = useState(race?.children_distances?.join(', ') || '')
   const [bibInfo, setBibInfo] = useState(race?.bib_pickup_info || '')
   const [stage, setStage] = useState(race?.trophy_stage_number ? String(race.trophy_stage_number) : '')
@@ -122,6 +127,7 @@ export const CreateRaceModal: React.FC<Props> = ({ race, onClose }) => {
               onChange={(c) => {
                 setCategory(c)
                 if (c === 'individual') setVanAvailable(false)
+                if (!childrenTouched) setOpenToChildren(c !== 'individual')
               }}
               options={[
                 { value: 'trofeu_cascais', label: 'Troféu' },
@@ -188,7 +194,10 @@ export const CreateRaceModal: React.FC<Props> = ({ race, onClose }) => {
         <div className=" border border-[var(--border-card)] p-3.5 space-y-3">
           <Toggle
             checked={openToChildren}
-            onChange={setOpenToChildren}
+            onChange={(v) => {
+              setOpenToChildren(v)
+              setChildrenTouched(true)
+            }}
             label="Aberta a crianças"
             hint="Permite inscrever perfis infantis nesta prova (e na carrinha, se existir)."
           />
