@@ -119,9 +119,27 @@ create trigger push_notification_insert after insert on public.notifications
   for each row execute function public.push_on_notification();
 
 drop trigger if exists push_race_insert on public.races;
+-- Só provas futuras: a importação do histórico do Troféu não chama a função
 create trigger push_race_insert after insert on public.races
-  for each row execute function public.push_on_race();
+  for each row when (new.date >= to_char((now() at time zone 'Europe/Lisbon')::date, 'YYYY-MM-DD'))
+  execute function public.push_on_race();
 
 drop trigger if exists push_bib_update on public.race_registrations;
 create trigger push_bib_update after update of bib_status on public.race_registrations
   for each row execute function public.push_on_bib();
+
+-- Sem a FK (o jovem com conta não está em profiles), apagar a pessoa apaga as subscrições dela
+create or replace function public.push_drop_subscriptions() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.push_subscriptions where profile_id = old.id;
+  return null;
+end $$;
+revoke all on function public.push_drop_subscriptions() from public, anon, authenticated;
+
+drop trigger if exists push_profile_delete on public.profiles;
+create trigger push_profile_delete after delete on public.profiles
+  for each row execute function public.push_drop_subscriptions();
+drop trigger if exists push_youth_delete on public.youth_athletes;
+create trigger push_youth_delete after delete on public.youth_athletes
+  for each row execute function public.push_drop_subscriptions();

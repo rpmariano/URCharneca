@@ -18,6 +18,7 @@ import {
   Urgency,
   type ExportedVapidKeys,
 } from 'jsr:@negrel/webpush@0.5.0'
+import { commsPushed } from './rules.ts'
 
 // deno-lint-ignore no-explicit-any
 type Db = any
@@ -46,7 +47,7 @@ function json(status: number, body: unknown): Response {
 function shortDate(iso: string | null | undefined): string {
   if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return ''
   const [y, m, d] = iso.split('-').map(Number)
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('pt-PT', { day: 'numeric', month: 'long', timeZone: 'UTC' })
 }
 
 function todayLisbon(): string {
@@ -83,8 +84,8 @@ async function loadServer(db: Db): Promise<ApplicationServer> {
 
 async function planFor(db: Db, type: string, id: string): Promise<Plan | null> {
   if (type === 'comunicado') {
-    const { data: n } = await db.from('notifications').select('id, title, message').eq('id', id).maybeSingle()
-    if (!n) return null
+    const { data: n } = await db.from('notifications').select('id, title, message, type, related_race_id').eq('id', id).maybeSingle()
+    if (!n || !commsPushed(n.type, n.related_race_id)) return null
     return {
       payload: { title: `Comunicado: ${clip(n.title, 60)}`, body: clip(n.message || ''), url: 'comunicados', tag: `comunicado-${n.id}` },
       profileIds: null,
@@ -157,7 +158,8 @@ async function send(db: Db, server: ApplicationServer, plan: Plan): Promise<{ re
     )
     results.forEach((r, k) => {
       if (r.status === 'fulfilled') sent++
-      else if (r.reason instanceof PushMessageError && r.reason.isGone()) gone.push(batch[k].endpoint)
+      // 410 (e 404 no FCM): a subscrição já não existe
+      else if (r.reason instanceof PushMessageError && (r.reason.isGone() || r.reason.response?.status === 404)) gone.push(batch[k].endpoint)
       else console.warn('push falhou:', String(r.reason).slice(0, 200))
     })
   }
@@ -196,7 +198,11 @@ Deno.serve(async (req: Request) => {
 
     // Cada evento só uma vez
     const eventKey = `${type}:${id}`
-    const { data: claimed } = await db.from('push_log').upsert({ event_key: eventKey }, { onConflict: 'event_key', ignoreDuplicates: true }).select('event_key')
+    const { data: claimed, error: logError } = await db
+      .from('push_log')
+      .upsert({ event_key: eventKey }, { onConflict: 'event_key', ignoreDuplicates: true })
+      .select('event_key')
+    if (logError) throw new Error(`push_log: ${logError.message}`)
     if (!claimed?.length) return json(200, { ok: true, skipped: 'repetido' })
 
     const plan = await planFor(db, type, id)
