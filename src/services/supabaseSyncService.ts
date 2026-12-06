@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient'
+import type { LinkableChild } from '../utils/childGuardianship'
 import type {
   AthleteProfile,
   YouthAthlete,
@@ -618,6 +619,30 @@ const del = (table: string, column: string, value: string, allowEmpty = false) =
 
 export const deleteProfileById = (id: string) => del('profiles', 'id', id)
 export const deleteYouthById = (id: string) => del('youth_athletes', 'id', id)
+
+/** O adulto autenticado deixa de ser responsável pela criança (só tira o próprio id; ver 20261209). */
+export async function leaveYouthGuardianship(childId: string) {
+  return dropOk(await exec(supabase.rpc('leave_youth_guardianship', { p_child_id: childId }), { allowEmpty: true }))
+}
+
+/** Crianças com menos de 2 responsáveis a que o adulto se pode associar (só nome e escalão). */
+export async function listLinkableYouth(): Promise<DbResult<LinkableChild[]>> {
+  const res = await exec(supabase.rpc('list_linkable_youth'), { allowEmpty: true })
+  if (!res.ok) return res
+  return {
+    ok: true,
+    data: res.data.map((r) => ({ id: String(r.id), name: String(r.name ?? ''), escalao: String(r.escalao ?? ''), guardians: Number(r.guardians ?? 0) })),
+  }
+}
+
+/** O adulto autenticado passa a ser responsável pela criança; devolve a ficha, que só agora consegue ler. */
+export async function joinYouthGuardianship(childId: string): Promise<DbResult<YouthAthlete>> {
+  const joined = await exec(supabase.rpc('join_youth_guardianship', { p_child_id: childId }), { allowEmpty: true })
+  if (!joined.ok) return joined
+  const row = await exec(supabase.from('youth_athletes').select('*').eq('id', childId))
+  if (!row.ok) return row
+  return { ok: true, data: fromYouthRow(row.data[0]) }
+}
 export const deleteRaceById = (id: string) => del('races', 'id', id)
 export const deleteRegistrationById = (id: string) => del('race_registrations', 'id', id)
 export const deleteEventById = (id: string) => del('team_events', 'id', id)

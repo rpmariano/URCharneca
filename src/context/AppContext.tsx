@@ -36,6 +36,9 @@ import {
   deleteRegistrationsOfAthlete,
   deleteRegistrationsOfDependent,
   deleteYouthById,
+  leaveYouthGuardianship,
+  listLinkableYouth,
+  joinYouthGuardianship,
   classifyError,
   describeFailure,
   fetchAllFromSupabase,
@@ -61,6 +64,7 @@ import { isSupabaseConfigured, supabase } from '../lib/supabaseClient'
 import { TRANSPORT_LABELS } from '../types'
 import { computeVanAllocation, formatShortDate } from '../utils/formatters'
 import { todayISO } from '../utils/dates'
+import { canDeleteChild, canRemoveGuardian, linkableChildren, type LinkableChild } from '../utils/childGuardianship'
 
 /** v7: gestão de múltiplos veículos, lugares vagos e condutores por prova */
 const STORAGE_KEYS = {
@@ -168,6 +172,10 @@ interface AppContextValue {
   updateYouthAthlete: (child: YouthAthlete) => void
   removeYouthAthlete: (childId: string) => void
   associateChildToAdult: (childId: string, adultId: string) => ActionResult
+  /** Crianças a que o utilizador atual se pode associar (só nome e escalão) */
+  loadLinkableChildren: () => Promise<LinkableChild[] | null>
+  /** O utilizador atual passa a ser responsável por uma criança existente */
+  joinChild: (childId: string) => Promise<ActionResult>
   disassociateChildFromAdult: (childId: string, adultId: string) => void
   /** Opção exclusiva do administrador: ativa/desativa o login e gestão autónoma da conta pelo menor (requer email associado). */
   setYouthManagementMode: (childId: string, canSelfManage: boolean, emailOverride?: string) => ActionResult
@@ -1169,7 +1177,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const removeYouthAthlete = (childId: string) => {
     const child = youthAthletes.find((c) => c.id === childId)
-    if (!child || !canManageChild(child)) return
+    if (!child) return
+    if (!canDeleteChild(isAdminView)) {
+      showToast('Só o administrador pode apagar o perfil de uma criança.', 'warning')
+      return
+    }
     setYouthAthletes((prev) => prev.filter((c) => c.id !== childId))
     const removedRegs = registrations.filter((r) => r.dependent_id === childId)
     setRegistrations((prev) => prev.filter((r) => r.dependent_id !== childId))
@@ -1206,9 +1218,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { success: true, message: 'Criança associada.' }
   }
 
+  // Um adulto só vê as crianças a seu cargo: a lista vem do servidor (só nome e escalão).
+  // No modo de demonstração e para o admin, todas as fichas já estão carregadas.
+  const loadLinkableChildren = async (): Promise<LinkableChild[] | null> => {
+    if (!configured || isAdminView) return linkableChildren(youthAthletes, currentUser.id)
+    const res = await listLinkableYouth()
+    if (!res.ok) {
+      reportFailure(res)
+      return null
+    }
+    return res.data
+  }
+
+  const joinChild = async (childId: string): Promise<ActionResult> => {
+    if (!configured || isAdminView) return associateChildToAdult(childId, currentUser.id)
+    const res = await joinYouthGuardianship(childId)
+    if (!res.ok) {
+      // As mensagens do servidor (join_youth_guardianship) já estão em português e dizem o motivo
+      const message = /responsáve/.test(res.message) ? res.message : describeFailure(res)
+      showToast(message, 'warning')
+      return { success: false, message }
+    }
+    const child = res.data
+    setYouthAthletes((prev) => (prev.some((c) => c.id === child.id) ? prev.map((c) => (c.id === child.id ? child : c)) : [...prev, child]))
+    showToast(`${child.name} está agora a teu cargo.`)
+    return { success: true, message: 'Criança associada.' }
+  }
+
   const disassociateChildFromAdult = (childId: string, adultId: string) => {
     const child = youthAthletes.find((c) => c.id === childId)
     if (!child) return
+    if (!canRemoveGuardian(child, adultId, currentUser.id, isAdminView)) {
+      showToast('Só podes deixar de ser responsável por uma criança a teu cargo.', 'warning')
+      return
+    }
     const updatedChild = { ...child, associated_adult_ids: child.associated_adult_ids.filter((id) => id !== adultId) }
     setYouthAthletes((prev) =>
       prev.map((c) =>
@@ -1216,10 +1259,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       )
     )
     persist(
-      () => saveYouth(updatedChild, { create: false, asAdmin: currentUser.role === 'admin' }),
+      // Um não-admin não pode gravar associated_adult_ids: usa a função do servidor que só tira o próprio
+      () => (isAdminView ? saveYouth(updatedChild, { create: false, asAdmin: true }) : leaveYouthGuardianship(childId)),
       () => restoreItem(setYouthAthletes, childId, child)
     )
-    showToast(`${child?.name || 'Criança'} desassociada.`, 'info')
+    showToast(
+      adultId === currentUser.id
+        ? `Deixaste de ser responsável por ${child.name}.`
+        : `${personName(adultId) || 'O adulto'} deixou de ser responsável por ${child.name}.`,
+      'info'
+    )
   }
 
   // ---------------------------------------------------------------------------
@@ -2115,6 +2164,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateYouthAthlete,
         removeYouthAthlete,
         associateChildToAdult,
+        loadLinkableChildren,
+        joinChild,
         disassociateChildFromAdult,
         setYouthManagementMode,
         createRace,

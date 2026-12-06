@@ -35,6 +35,8 @@ import { useDesktopShell } from '../layout/useDesktopShell'
 import { CreateMenuSheet } from '../components/CreateMenuSheet'
 import { AthleteForm, ChildForm, emptyAthlete, emptyChild } from '../components/PeopleForms'
 import { Sheet } from '../components/Sheet'
+import { PhotoZoom } from '../components/PhotoZoom'
+import { dorsalsBySeason } from '../utils/trofeuDorsals'
 import {
   Avatar,
   Button,
@@ -442,24 +444,52 @@ const AthletesTab: React.FC = () => {
     { id: 'kidNames', label: 'Nomes das crianças', get: kidsNames },
   ]
 
-  const athleteDetail = (p: AthleteProfile, kids: YouthAthlete[], dorsalsSummary: string | null) => (
+  const athleteDetail = (p: AthleteProfile, kids: YouthAthlete[], _dorsalsSummary: string | null) => (
                 <div className="pb-4 pt-1 space-y-4">
-                  <div className="t-small text-[var(--text-2)] space-y-0.5">
-                    <div>
-                      {p.phone || 'Sem telemóvel'} · {p.email || 'Sem email'}
-                    </div>
-                    <div>
-                      NIF {p.nif || '–'} · {calculateAge(p.birth_date)} anos · T-shirt {p.shirt_size}
-                    </div>
-                    {dorsalsSummary && (
-                      <div>Dorsais Troféu (exclusivos por época): {dorsalsSummary}</div>
+                  <dl className="grid grid-cols-[minmax(6.5rem,auto)_1fr] gap-x-4 gap-y-2 t-small">
+                    <dt className="text-[var(--text-3)]">Telemóvel</dt>
+                    <dd className="text-[var(--text-1)] min-w-0">
+                      {p.phone ? <a className="underline underline-offset-2" href={`tel:${p.phone}`}>{p.phone}</a> : '–'}
+                    </dd>
+                    <dt className="text-[var(--text-3)]">Email</dt>
+                    <dd className="text-[var(--text-1)] min-w-0 break-all">{p.email || '–'}</dd>
+                    <dt className="text-[var(--text-3)]">Idade</dt>
+                    <dd className="text-[var(--text-1)]">{p.birth_date ? `${calculateAge(p.birth_date)} anos` : '–'}</dd>
+                    <dt className="text-[var(--text-3)]">NIF</dt>
+                    <dd className="text-[var(--text-1)] t-num">{p.nif || '–'}</dd>
+                    <dt className="text-[var(--text-3)]">T-shirt</dt>
+                    <dd className="text-[var(--text-1)]">{p.shirt_size || '–'}</dd>
+                    {dorsalsBySeason(p.dorsais_trofeu).length > 0 && (
+                      <>
+                        <dt className="text-[var(--text-3)]">Dorsal Troféu</dt>
+                        <dd className="text-[var(--text-1)]">
+                          <ul className="space-y-0.5">
+                            {dorsalsBySeason(p.dorsais_trofeu).map((d) => (
+                              <li key={d.season} className="t-num">
+                                {d.season} <span className="t-strong">{d.dorsal}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </dd>
+                      </>
                     )}
-                    {kids.length > 0 && <div>Crianças: {kids.map((k) => k.name).join(', ')}</div>}
-                  </div>
+                    {kids.length > 0 && (
+                      <>
+                        <dt className="text-[var(--text-3)]">{kids.length === 1 ? 'Criança' : 'Crianças'}</dt>
+                        <dd className="text-[var(--text-1)]">
+                          <ul className="space-y-0.5">
+                            {kids.map((k) => (
+                              <li key={k.id}>{k.name}</li>
+                            ))}
+                          </ul>
+                        </dd>
+                      </>
+                    )}
+                  </dl>
                   {/* Autorização expressa de login pelo Admin + Email obrigatório na ficha do atleta */}
                   <div className=" bg-[var(--surface-raised)] p-3 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="t-small t-strong text-[var(--text-1)]">Acesso e Login na Aplicação (Admin)</span>
+                      <span className="t-small t-strong text-[var(--text-1)]">Acesso à app</span>
                       <Tag
                         tone={
                           p.auth_user_id
@@ -477,8 +507,8 @@ const AthletesTab: React.FC = () => {
                       </Tag>
                     </div>
                     <Field
-                      label="Email associado ao atleta (obrigatório para login)"
-                      hint="O utilizador entra exclusivamente com este email (Google ou email/password)."
+                      label="Email de entrada"
+                      hint="A pessoa só entra com este email (Google ou email e palavra-passe)."
                     >
                       <div className="flex gap-2">
                         <input
@@ -624,6 +654,11 @@ const AthletesTab: React.FC = () => {
             >
               <SheetHeader title={openAthlete.name} subtitle={openAthlete.escalao} onClose={() => setOpenId(null)} />
               <div className="flex-1 overflow-y-auto px-5 py-4">
+                {openAthlete.photo_url && (
+                  <div className="pb-3">
+                    <PhotoZoom name={openAthlete.name} photo={openAthlete.photo_url} gender={openAthlete.gender} size={96} />
+                  </div>
+                )}
                 {athleteDetail(
                   openAthlete,
                   youthAthletes.filter((c) => c.associated_adult_ids.includes(openAthlete.id)),
@@ -666,23 +701,22 @@ const AthletesTab: React.FC = () => {
           const dorsalTag = formatTrofeuDorsalTag(p)
           const dorsalsSummary = formatTrofeuDorsalsSummary(p.dorsais_trofeu)
           return (
-            <div key={p.id} className="py-1">
+            <div key={p.id} className="py-2">
+              <div className="flex items-start gap-4">
+              <PhotoZoom name={p.name} photo={p.photo_url} gender={p.gender} size={48} />
+              <div className="min-w-0 flex-1">
               <button
                 type="button"
-                className="w-full min-h-14 flex items-center gap-4 text-left cursor-pointer"
+                className="w-full min-h-12 flex flex-col items-start gap-1 text-left cursor-pointer"
                 onClick={() => setOpenId(open ? null : p.id)}
                 aria-expanded={open}
               >
-                <Avatar name={p.name} photo={p.photo_url} gender={p.gender} />
-                <span className="min-w-0 flex-1">
-                  <span className="block t-body text-[var(--text-1)] truncate">{p.name}</span>
-                  <span className="block t-small text-[var(--text-3)] truncate">
-                    {p.escalao}
-                    {kids.length > 0 && ` · ${kids.length} ${kids.length === 1 ? 'criança' : 'crianças'}`}
-                    {p.trofeu_seasons && p.trofeu_seasons.length > 0 && ` · Troféu: ${p.trofeu_seasons.join(', ')}`}
-                  </span>
+                <span className="block w-full t-body t-strong text-[var(--text-1)] truncate">{p.name}</span>
+                <span className="block w-full t-small text-[var(--text-3)] truncate">
+                  {p.escalao}
+                  {kids.length > 0 && ` · ${kids.length} ${kids.length === 1 ? 'criança' : 'crianças'}`}
                 </span>
-                <span className="flex items-center gap-1 shrink-0 flex-wrap justify-end">
+                <span className="flex items-center gap-1 flex-wrap">
                   {dorsalTag ? (
                     <Tag tone={dorsalTag.current ? 'info' : 'neutral'}>{dorsalTag.label}</Tag>
                   ) : p.needs_admin_review ? (
@@ -698,7 +732,9 @@ const AthletesTab: React.FC = () => {
                   {p.role === 'admin' && <Tag tone="info">Admin</Tag>}
                 </span>
               </button>
-              {open && athleteDetail(p, kids, dorsalsSummary)}
+              </div>
+              </div>
+              {open && <div className="pt-3">{athleteDetail(p, kids, dorsalsSummary)}</div>}
             </div>
           )
         })}
@@ -1097,6 +1133,11 @@ const ChildrenTab: React.FC = () => {
             >
               <SheetHeader title={openChild.name} subtitle={openChild.escalao} onClose={() => setOpenId(null)} />
               <div className="flex-1 overflow-y-auto px-5 py-4">
+                {openChild.photo_url && (
+                  <div className="pb-3">
+                    <PhotoZoom name={openChild.name} child photo={openChild.photo_url} gender={openChild.gender} size={96} />
+                  </div>
+                )}
                 {childDetail(openChild, guardiansOf(openChild), formatTrofeuDorsalsSummary(openChild.dorsais_trofeu))}
               </div>
             </Sheet>
@@ -1118,22 +1159,21 @@ const ChildrenTab: React.FC = () => {
           const dorsalTag = formatTrofeuDorsalTag(c)
           const dorsalsSummary = formatTrofeuDorsalsSummary(c.dorsais_trofeu)
           return (
-            <div key={c.id} className="py-1">
+            <div key={c.id} className="py-2">
+              <div className="flex items-start gap-4">
+              <PhotoZoom name={c.name} child photo={c.photo_url} gender={c.gender} size={48} />
+              <div className="min-w-0 flex-1">
               <button
                 type="button"
-                className="w-full min-h-14 flex items-center gap-4 text-left cursor-pointer"
+                className="w-full min-h-12 flex flex-col items-start gap-1 text-left cursor-pointer"
                 onClick={() => setOpenId(open ? null : c.id)}
                 aria-expanded={open}
               >
-                <Avatar name={c.name} child photo={c.photo_url} gender={c.gender} />
-                <span className="min-w-0 flex-1">
-                  <span className="block t-body text-[var(--text-1)] truncate">{c.name}</span>
-                  <span className="block t-small text-[var(--text-3)] truncate">
-                    {c.escalao} · {calculateAge(c.birth_date)} anos
-                    {c.trofeu_seasons && c.trofeu_seasons.length > 0 && ` · Troféu: ${c.trofeu_seasons.join(', ')}`}
-                  </span>
+                <span className="block w-full t-body t-strong text-[var(--text-1)] truncate">{c.name}</span>
+                <span className="block w-full t-small text-[var(--text-3)] truncate">
+                  {c.escalao} · {calculateAge(c.birth_date)} anos
                 </span>
-                <span className="flex items-center gap-1 shrink-0 flex-wrap justify-end">
+                <span className="flex items-center gap-1 flex-wrap">
                   {dorsalTag ? (
                     <Tag tone={dorsalTag.current ? 'info' : 'neutral'}>{dorsalTag.label}</Tag>
                   ) : c.needs_admin_review ? (
@@ -1148,7 +1188,9 @@ const ChildrenTab: React.FC = () => {
                   )}
                 </span>
               </button>
-              {open && childDetail(c, guardians, dorsalsSummary)}
+              </div>
+              </div>
+              {open && <div className="pt-3">{childDetail(c, guardians, dorsalsSummary)}</div>}
             </div>
           )
         })}

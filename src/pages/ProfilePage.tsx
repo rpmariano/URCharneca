@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react'
 import { confirmAction } from '../components/ConfirmHost'
 import { useNavigate } from 'react-router-dom'
-import { BookOpen, Check, CircleHelp, IdCard, Link2, LogOut, Moon, Pencil, Plus, RotateCcw, ShieldCheck, Sun, Trophy, UsersRound } from 'lucide-react'
+import { BookOpen, Check, CircleHelp, IdCard, Link2, LogOut, Moon, Pencil, Plus, RotateCcw, ShieldCheck, Sun, Trophy, Unlink, UsersRound } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { calculateAge } from '../utils/formatters'
+import { canCreateChild, canDeleteChild, leaveGuardianshipDetails, type LinkableChild } from '../utils/childGuardianship'
 import { AthleteForm, ChildForm, emptyChild } from '../components/PeopleForms'
 import { Sheet } from '../components/Sheet'
 import { PhotoAvatarButton } from '../components/PhotoAvatarButton'
@@ -46,12 +47,17 @@ export const ProfilePage: React.FC = () => {
     addYouthAthlete,
     updateYouthAthlete,
     removeYouthAthlete,
-    associateChildToAdult,
+    loadLinkableChildren,
+    joinChild,
     disassociateChildFromAdult,
+    isAdminView,
   } = useApp()
   const [sheet, setSheet] = useState<'none' | 'data' | 'users' | 'child-new' | 'child-link' | 'glossary'>('none')
   const [editingChild, setEditingChild] = useState<string | null>(null)
   const [linkId, setLinkId] = useState('')
+  // null = a carregar; a lista vem do servidor (só nome e escalão das crianças com menos de 2 responsáveis)
+  const [linkOptions, setLinkOptions] = useState<LinkableChild[] | null>(null)
+  const [linking, setLinking] = useState(false)
 
   const myChildren = useMemo(
     () => youthAthletes.filter((c) => c.associated_adult_ids.includes(currentUser.id)),
@@ -77,7 +83,12 @@ export const ProfilePage: React.FC = () => {
     return me.associated_adult_ids.map((id) => personName(id)).filter((n): n is string => Boolean(n))
   }, [currentUser, youthAthletes, personName])
 
-  const linkable = youthAthletes.filter((c) => !c.associated_adult_ids.includes(currentUser.id) && c.associated_adult_ids.length < 2)
+  const openLink = async () => {
+    setLinkId('')
+    setLinkOptions(null)
+    setSheet('child-link')
+    setLinkOptions((await loadLinkableChildren()) ?? [])
+  }
   const editing = editingChild ? myChildren.find((c) => c.id === editingChild) || null : null
   const close = () => setSheet('none')
 
@@ -219,6 +230,7 @@ export const ProfilePage: React.FC = () => {
           <SectionTitle title="Crianças a meu cargo" count={myChildren.length} />
           <p className="t-small text-[var(--text-3)]">
             Podes inscrevê-las nas provas abertas a crianças e na carrinha. Cada criança pode ter até 2 adultos responsáveis.
+            {!canCreateChild(isAdminView) && ' Para criar o perfil de uma criança nova, fala com o administrador.'}
           </p>
 
           {myChildren.length === 0 ? (
@@ -256,11 +268,13 @@ export const ProfilePage: React.FC = () => {
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <Button variant="secondary" size="sm" onClick={() => setSheet('child-new')}>
-              <Plus className="w-4 h-4" aria-hidden="true" /> Adicionar criança
-            </Button>
-            <Button variant="secondary" size="sm" disabled={linkable.length === 0} onClick={() => setSheet('child-link')}>
+          <div className={`grid gap-2 pt-1 ${canCreateChild(isAdminView) ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'}`}>
+            {canCreateChild(isAdminView) && (
+              <Button variant="secondary" size="sm" onClick={() => setSheet('child-new')}>
+                <Plus className="w-4 h-4" aria-hidden="true" /> Adicionar criança
+              </Button>
+            )}
+            <Button variant="secondary" size="sm" onClick={() => void openLink()}>
               <Link2 className="w-4 h-4" aria-hidden="true" /> Associar existente
             </Button>
           </div>
@@ -470,7 +484,7 @@ export const ProfilePage: React.FC = () => {
         </Sheet>
       )}
 
-      {sheet === 'child-new' && (
+      {sheet === 'child-new' && canCreateChild(isAdminView) && (
         <Sheet persistent onClose={close} ariaLabel="Novo perfil infantil">
           <SheetHeader title="Novo perfil infantil" onClose={close} />
           <div className="flex-1 overflow-y-auto px-5 py-4">
@@ -489,30 +503,46 @@ export const ProfilePage: React.FC = () => {
 
       {sheet === 'child-link' && (
         <Sheet persistent onClose={close} ariaLabel="Associar criança">
-          <SheetHeader title="Associar criança" subtitle="Para o 2.º responsável, quando a criança já existe na equipa." onClose={close} />
+          <SheetHeader title="Associar criança" subtitle="Escolhe a criança de que és responsável. Cada criança pode ter até 2 adultos." onClose={close} />
           <div className="px-5 py-4 space-y-4">
-            <Field label="Criança">
-              <select className={inputClass} value={linkId} onChange={(e) => setLinkId(e.target.value)}>
-                <option value="">Escolher…</option>
-                {linkable.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.escalao})
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Button
-              block
-              disabled={!linkId}
-              onClick={() => {
-                if (associateChildToAdult(linkId, currentUser.id).success) {
-                  setLinkId('')
-                  close()
-                }
-              }}
-            >
-              Associar
-            </Button>
+            {linkOptions === null ? (
+              <p className="t-small text-[var(--text-3)]" role="status">A carregar as crianças da equipa…</p>
+            ) : linkOptions.length === 0 ? (
+              <p className="t-small text-[var(--text-2)]">
+                Não há crianças por associar. Se a criança ainda não está na app, fala com o administrador.
+              </p>
+            ) : (
+              <>
+                <Field label="Criança">
+                  <select className={inputClass} value={linkId} onChange={(e) => setLinkId(e.target.value)}>
+                    <option value="">Escolher…</option>
+                    {linkOptions.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.escalao ? `${c.name} (${c.escalao})` : c.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <p className="t-small text-[var(--text-3)]">
+                  Passas a ver a ficha da criança e a poder inscrevê-la. Associa-te só às crianças de que és responsável.
+                </p>
+                <Button
+                  block
+                  disabled={!linkId || linking}
+                  onClick={async () => {
+                    setLinking(true)
+                    const res = await joinChild(linkId)
+                    setLinking(false)
+                    if (res.success) {
+                      setLinkId('')
+                      close()
+                    }
+                  }}
+                >
+                  {linking ? 'A associar…' : 'Associar'}
+                </Button>
+              </>
+            )}
           </div>
         </Sheet>
       )}
@@ -530,7 +560,24 @@ export const ProfilePage: React.FC = () => {
                 setEditingChild(null)
               }}
             />
-            {editing.associated_adult_ids.length === 1 ? (
+            <Button
+              variant="secondary"
+              block
+              onClick={async () => {
+                const ok = await confirmAction({
+                  title: `Deixar de ser responsável por ${editing.name}?`,
+                  details: leaveGuardianshipDetails(editing, currentUser.id, personName),
+                  confirmLabel: 'Deixar de ser responsável',
+                })
+                if (ok) {
+                  disassociateChildFromAdult(editing.id, currentUser.id)
+                  setEditingChild(null)
+                }
+              }}
+            >
+              <Unlink className="w-4 h-4" aria-hidden="true" /> Deixar de ser responsável
+            </Button>
+            {canDeleteChild(isAdminView) && (
               <Button
                 variant="danger"
                 block
@@ -547,17 +594,6 @@ export const ProfilePage: React.FC = () => {
                 }}
               >
                 Apagar perfil
-              </Button>
-            ) : (
-              <Button
-                variant="secondary"
-                block
-                onClick={() => {
-                  disassociateChildFromAdult(editing.id, currentUser.id)
-                  setEditingChild(null)
-                }}
-              >
-                Deixar de ser responsável
               </Button>
             )}
           </div>
