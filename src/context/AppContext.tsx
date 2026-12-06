@@ -1485,7 +1485,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const setRegistrationTracking = (regId: string, url: string): ActionResult => {
     const reg = registrations.find((r) => r.id === regId)
     if (!reg) return { success: false, message: 'Inscrição não encontrada.' }
-    const trackingChild = reg.dependent_id ? youthAthletes.find((c) => c.id === reg.dependent_id) : undefined
+    const trackingChild = youthAthletes.find((c) => c.id === (reg.dependent_id ?? reg.athlete_id))
     if (!canEditRegistrationTracking(reg, currentUser.id, isAdminView, trackingChild?.associated_adult_ids)) {
       return { success: false, message: 'Só o atleta, os responsáveis do menor ou o administrador podem alterar a ligação.' }
     }
