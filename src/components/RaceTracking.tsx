@@ -53,6 +53,8 @@ export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean 
     setOpen(false)
     setValue('')
     showToast(res.message, 'success')
+    // "Remover" não passa pelo editor aberto: o botão desaparece, por isso o foco vai para o bloco
+    window.setTimeout(() => wrapRef.current?.focus(), 0)
   }
 
   if (!canEditRegistrationTracking(reg, currentUser.id, isAdminView)) {
@@ -116,7 +118,7 @@ export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean 
 
   if (reg.tracking_url) {
     return (
-      <div ref={wrapRef} tabIndex={-1} className="pl-[60px] space-y-2">
+      <div ref={wrapRef} tabIndex={-1} role="group" aria-label={`Ligação em direto de ${who}`} className="pl-[60px] space-y-2">
         <p className="t-small text-[var(--text-1)]">
           <span className="t-strong">Em direto:</span> ligação de {trackingServiceName(reg.tracking_url)} partilhada com a equipa.
         </p>
@@ -142,7 +144,7 @@ export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean 
   }
 
   return (
-    <div ref={wrapRef} tabIndex={-1} className="pl-[60px]">
+    <div ref={wrapRef} tabIndex={-1} role="group" aria-label={`Ligação em direto de ${who}`} className="pl-[60px]">
       <Button size="sm" variant="secondary" aria-label={isChild ? `Partilhar ligação em direto de ${who}` : undefined} onClick={() => setOpen(true)}>
         <MapPin className="w-4 h-4" aria-hidden="true" /> Partilhar ligação em direto
       </Button>
