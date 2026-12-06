@@ -444,7 +444,7 @@ const AthletesTab: React.FC = () => {
     { id: 'kidNames', label: 'Nomes das crianças', get: kidsNames },
   ]
 
-  const athleteDetail = (p: AthleteProfile, kids: YouthAthlete[], dorsalsSummary: string | null) => (
+  const athleteDetail = (p: AthleteProfile, kids: YouthAthlete[], _dorsalsSummary: string | null) => (
                 <div className="pb-4 pt-1 space-y-4">
                   <dl className="grid grid-cols-[minmax(6.5rem,auto)_1fr] gap-x-4 gap-y-2 t-small">
                     <dt className="text-[var(--text-3)]">Telemóvel</dt>
@@ -459,7 +459,7 @@ const AthletesTab: React.FC = () => {
                     <dd className="text-[var(--text-1)] t-num">{p.nif || '–'}</dd>
                     <dt className="text-[var(--text-3)]">T-shirt</dt>
                     <dd className="text-[var(--text-1)]">{p.shirt_size || '–'}</dd>
-                    {dorsalsSummary && (
+                    {dorsalsBySeason(p.dorsais_trofeu).length > 0 && (
                       <>
                         <dt className="text-[var(--text-3)]">Dorsal Troféu</dt>
                         <dd className="text-[var(--text-1)]">
