@@ -84,8 +84,8 @@ async function loadServer(db: Db): Promise<ApplicationServer> {
 
 async function planFor(db: Db, type: string, id: string): Promise<Plan | null> {
   if (type === 'comunicado') {
-    const { data: n } = await db.from('notifications').select('id, title, message, type, push').eq('id', id).maybeSingle()
-    if (!n || !commsPushed(n.push, n.type)) return null
+    const { data: n } = await db.from('notifications').select('id, title, message, type, related_race_id').eq('id', id).maybeSingle()
+    if (!n || !commsPushed(n.type, n.related_race_id)) return null
     return {
       payload: { title: `Comunicado: ${clip(n.title, 60)}`, body: clip(n.message || ''), url: 'comunicados', tag: `comunicado-${n.id}` },
       profileIds: null,

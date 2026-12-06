@@ -19,10 +19,6 @@ create table if not exists public.push_config (
 alter table public.push_config enable row level security;
 insert into public.push_config (id) values (true) on conflict (id) do nothing;
 
--- Comunicados automáticos (prova nova, dorsais, inscrições confirmadas, Troféu) gravam push = false.
--- Os escritos pelo administrador ficam com o valor por omissão e geram alerta.
-alter table public.notifications add column if not exists push boolean not null default true;
-
 -- Um evento só gera alertas uma vez (o trigger pode repetir-se, a função também).
 create table if not exists public.push_log (
   event_key text primary key,
