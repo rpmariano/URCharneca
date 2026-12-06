@@ -37,3 +37,7 @@ select pg_temp.chk('A nao escreve trofeu_seasons', pg_temp.t_exec('00000000-0000
 select pg_temp.chk('A nao le trofeu_sync_logs', pg_temp.t_scalar('00000000-0000-4000-8000-0000000000b1', 'select count(*) from public.trofeu_sync_logs'), '0');
 select pg_temp.chk('A regista push propria', pg_temp.t_exec('00000000-0000-4000-8000-0000000000b1', $q$insert into public.push_subscriptions (profile_id,endpoint,p256dh,auth) values ('test-ath-a','https://test.invalid/1','k','a')$q$), 'OK 1');
 select pg_temp.chk('A nao regista push de B', pg_temp.t_exec('00000000-0000-4000-8000-0000000000b1', $q$insert into public.push_subscriptions (profile_id,endpoint,p256dh,auth) values ('test-ath-b','https://test.invalid/2','k','a')$q$), 'ERR%');
+-- quem tem alertas (20261210): so o admin ve, sem endpoint nem chaves
+select pg_temp.chk('A nao ve quem tem alertas', pg_temp.t_scalar('00000000-0000-4000-8000-0000000000b1', 'select count(*) from public.admin_push_coverage()'), 'ERR%');
+select pg_temp.chk('anon nao ve quem tem alertas', pg_temp.t_scalar(null, 'select count(*) from public.admin_push_coverage()'), 'ERR%');
+select pg_temp.chk('admin ve o dispositivo de A', pg_temp.t_scalar('00000000-0000-4000-8000-0000000000a1', $q$select devices::text from public.admin_push_coverage() where profile_id='test-ath-a'$q$), '1');
