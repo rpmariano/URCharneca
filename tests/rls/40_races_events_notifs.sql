@@ -41,3 +41,11 @@ select pg_temp.chk('A nao regista push de B', pg_temp.t_exec('00000000-0000-4000
 select pg_temp.chk('A nao ve quem tem alertas', pg_temp.t_scalar('00000000-0000-4000-8000-0000000000b1', 'select count(*) from public.admin_push_coverage()'), 'ERR%');
 select pg_temp.chk('anon nao ve quem tem alertas', pg_temp.t_scalar(null, 'select count(*) from public.admin_push_coverage()'), 'ERR%');
 select pg_temp.chk('admin ve o dispositivo de A', pg_temp.t_scalar('00000000-0000-4000-8000-0000000000a1', $q$select devices::text from public.admin_push_coverage() where profile_id='test-ath-a'$q$), '1');
+-- ultimo acesso (20261211): so o admin ve, a partir de auth.users e auth.sessions
+insert into auth.users (id, email, last_sign_in_at) values ('00000000-0000-4000-8000-0000000000b1', 'a@test.invalid', '2030-01-01 10:00+00') on conflict (id) do update set last_sign_in_at = excluded.last_sign_in_at;
+insert into auth.sessions (id, user_id, created_at, updated_at) values ('00000000-0000-4000-8000-00000000e5e1', '00000000-0000-4000-8000-0000000000b1', '2030-01-01 10:00+00', '2030-01-05 08:00+00');
+select pg_temp.chk('A nao ve os acessos', pg_temp.t_scalar('00000000-0000-4000-8000-0000000000b1', 'select count(*) from public.admin_access_overview()'), 'ERR%');
+select pg_temp.chk('anon nao ve os acessos', pg_temp.t_scalar(null, 'select count(*) from public.admin_access_overview()'), 'ERR%');
+select pg_temp.chk('admin ve o ultimo login de A', pg_temp.t_scalar('00000000-0000-4000-8000-0000000000a1', $q$select to_char(last_sign_in at time zone 'UTC','YYYY-MM-DD') from public.admin_access_overview() where person_id='test-ath-a'$q$), '2030-01-01');
+select pg_temp.chk('ultimo acesso conta a sessao renovada', pg_temp.t_scalar('00000000-0000-4000-8000-0000000000a1', $q$select to_char(last_access at time zone 'UTC','YYYY-MM-DD') from public.admin_access_overview() where person_id='test-ath-a'$q$), '2030-01-05');
+select pg_temp.chk('sem conta nao aparece nos acessos', pg_temp.t_scalar('00000000-0000-4000-8000-0000000000a1', $q$select count(*)::text from public.admin_access_overview() where person_id='test-claim-ok'$q$), '0');
