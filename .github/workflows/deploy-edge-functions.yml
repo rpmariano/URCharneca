@@ -1,0 +1,79 @@
+# Testa e publica as Edge Functions no Supabase quando um push a main as toca.
+#
+# Antes deste workflow a trofeu-sync era publicada à mão pelo MCP: o código no
+# repositório e o que corria no Supabase podiam ficar diferentes. Agora sai de
+# main, como o site, e só depois de os testes do parser e o deno check passarem.
+#
+# Só main: dev não publica nada (não há base de dados nem funções de desenvolvimento).
+# Migrations NÃO são publicadas aqui: aplicam-se à mão antes do push (ver CLAUDE.md).
+#
+# Requer o secret SUPABASE_ACCESS_TOKEN (Settings → Secrets and variables → Actions),
+# gerado em https://supabase.com/dashboard/account/tokens pelo dono do projeto.
+
+name: Deploy Supabase Edge Functions
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/functions/**'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-edge-functions-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # O parser da função (parse.ts) é puro e testado em Vitest
+      - name: Testes do parser (Vitest)
+        run: npx vitest run tests/unit/trofeu
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.x
+      - name: Tipos da Edge Function (deno check)
+        run: |
+          for fn in supabase/functions/*/index.ts; do
+            deno check --node-modules-dir=none "$fn"
+          done
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
+        with:
+          version: 2.113.0
+      # Até 3 tentativas: o empacotamento com Docker pode falhar por limites do registo
+      # da AWS; nesse caso tenta com --use-api (empacota nos servidores do Supabase).
+      - name: Deploy
+        run: |
+          for attempt in 1 2 3; do
+            if supabase functions deploy --project-ref iflwqojmcrazprehzzpb; then
+              exit 0
+            fi
+            echo "::warning::Deploy com Docker falhou (tentativa $attempt de 3) — a tentar com --use-api"
+            if supabase functions deploy --project-ref iflwqojmcrazprehzzpb --use-api; then
+              echo "::notice::Publicado com --use-api"
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep 60
+            fi
+          done
+          echo "::error::Deploy falhou nas 3 tentativas"
+          exit 1
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}

@@ -1,0 +1,198 @@
+#!/bin/sh
+# =============================================================================
+# URCharneca — Pre-Push Quality Gate (adaptado do playbook do IronHealth)
+# =============================================================================
+# Corre antes de cada `git push`. Bloqueia o push se falhar:
+#   1. Testes (Vitest, suite inteira: é pequena)
+#   2. Build (tsc -b + Vite)
+#   3. Tipos da Edge Function (deno check), só se o diff tocar supabase/functions/
+#      e o Deno estiver instalado
+# Avisa (não bloqueia):
+#   4. Alterações ao backend/dados (não há base de dados de desenvolvimento)
+#   5. Revisão por IA do diff (claude -p). Só bloqueia com um veredito 🔴
+#      recebido; falha de infraestrutura (sem claude, sem rede, timeout) nunca bloqueia.
+#
+# Emergência (só o utilizador decide): git push --no-verify
+# =============================================================================
+
+set -e
+
+# printf '%b' em vez de echo: o sh do Git for Windows não interpreta as cores () no echo
+say() { printf '%b
+' "$*"; }
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+BOLD='\033[1m'
+NC='\033[0m'
+
+say ""
+say "${CYAN}══ URCharneca — Pre-Push Gate ══${NC}"
+say ""
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+# Cada pasta de papel tem o seu node_modules: sem ele, testes e build falhavam com erros confusos
+if [ ! -d node_modules ]; then
+    say "${RED}${BOLD}  🔴 BLOQUEADO — esta pasta não tem node_modules. Corre: npm ci${NC}"
+    exit 1
+fi
+
+# Refs a enviar: base = o que o remoto já tem; ramo novo compara com origin/dev ou origin/main
+CHANGED_FILES=""
+BASE_SHA=""
+LOCAL_SHA=""
+LOCAL_REF=""
+REMOTE_REF=""
+while read local_ref local_sha remote_ref remote_sha; do
+    LOCAL_REF="$local_ref"
+    LOCAL_SHA="$local_sha"
+    REMOTE_REF="$remote_ref"
+    if [ "$local_sha" = "0000000000000000000000000000000000000000" ]; then
+        continue # apagar um ramo remoto: nada a verificar
+    fi
+    if [ "$remote_sha" = "0000000000000000000000000000000000000000" ]; then
+        BASE_SHA=$(git merge-base "$local_sha" origin/dev 2>/dev/null || git merge-base "$local_sha" origin/main 2>/dev/null || echo "$local_sha~1")
+    else
+        BASE_SHA="$remote_sha"
+    fi
+    CHANGED_FILES=$(git diff --name-only "$BASE_SHA" "$local_sha" 2>/dev/null || echo "")
+done
+
+if [ -z "$LOCAL_SHA" ] || [ "$LOCAL_SHA" = "0000000000000000000000000000000000000000" ]; then
+    say "${GREEN}Nada a verificar (sem commits novos).${NC}"
+    exit 0
+fi
+
+VERDICT="APROVADO"
+WARNINGS=""
+ERRORS=""
+
+if [ "$REMOTE_REF" = "refs/heads/main" ]; then
+    say "${YELLOW}${BOLD}   ⚠️  Push para main = PRODUÇÃO (site; e a Edge Function se o diff a tocar).${NC}"
+    say ""
+fi
+
+# ─── 1. Testes ───────────────────────────────────────────────
+say "${BLUE}🧪 [1/5] Testes (Vitest)...${NC}"
+# --maxWorkers=2: no Windows o paralelismo por omissão dá timeouts aleatórios sob carga
+if npx vitest run --maxWorkers=2 2>&1; then
+    say "${GREEN}   ✅ Testes passaram${NC}"
+else
+    say "${RED}   ❌ Testes falharam${NC}"
+    ERRORS="${ERRORS}\n  - Testes Vitest falharam"
+    VERDICT="BLOQUEADO"
+fi
+say ""
+
+# ─── 2. Build ────────────────────────────────────────────────
+say "${BLUE}📦 [2/5] Build (tsc -b + Vite)...${NC}"
+if npm run build 2>&1; then
+    say "${GREEN}   ✅ Build bem-sucedido${NC}"
+    rm -rf dist/
+else
+    say "${RED}   ❌ Build falhou${NC}"
+    ERRORS="${ERRORS}\n  - Build falhou"
+    VERDICT="BLOQUEADO"
+fi
+say ""
+
+# ─── 3. Tipos da Edge Function ───────────────────────────────
+say "${BLUE}🦕 [3/5] Edge Function (deno check)...${NC}"
+FUNCTION_CHANGES=$(echo "$CHANGED_FILES" | grep -E '^supabase/functions/' || true)
+if [ -z "$FUNCTION_CHANGES" ]; then
+    say "${GREEN}   ⏭️  Sem alterações em supabase/functions/ — saltado${NC}"
+elif ! command -v deno >/dev/null 2>&1; then
+    say "${YELLOW}   ⚠️  Deno não instalado — saltado (o CI verifica antes do deploy)${NC}"
+    WARNINGS="${WARNINGS}\n  - Tipos da Edge Function não verificados localmente (sem Deno)"
+    [ "$VERDICT" = "APROVADO" ] && VERDICT="APROVADO COM AVISOS"
+else
+    FN_OK=1
+    for fn in supabase/functions/*/index.ts; do
+        if ! deno check --node-modules-dir=none "$fn" 2>&1; then FN_OK=0; fi
+    done
+    if [ "$FN_OK" = "1" ]; then
+        say "${GREEN}   ✅ Tipos da função corretos${NC}"
+    else
+        say "${RED}   ❌ deno check falhou${NC}"
+        ERRORS="${ERRORS}\n  - Tipos da Edge Function (deno check) falharam"
+        VERDICT="BLOQUEADO"
+    fi
+fi
+say ""
+
+# ─── 4. Backend / dados ──────────────────────────────────────
+say "${BLUE}🔐 [4/5] Backend e dados...${NC}"
+BACKEND_CHANGES=$(echo "$CHANGED_FILES" | grep -E '(^supabase/|\.sql$|^tests/rls/|^src/services/|^src/lib/supabaseClient)' || true)
+if [ -n "$BACKEND_CHANGES" ]; then
+    say "${YELLOW}   ⚠️  Alterações ao backend/dados:${NC}"
+    echo "$BACKEND_CHANGES" | while read -r file; do say "${YELLOW}      → $file${NC}"; done
+    say "${YELLOW}   Não há base de dados de desenvolvimento: isto fala com PRODUÇÃO.${NC}"
+    say "${YELLOW}   Migrations aplicam-se à mão (MCP apply_migration) antes do push a main.${NC}"
+    WARNINGS="${WARNINGS}\n  - Alterações ao backend (rever RLS, migrations e contratos)"
+    [ "$VERDICT" = "APROVADO" ] && VERDICT="APROVADO COM AVISOS"
+else
+    say "${GREEN}   ⏭️  Sem alterações ao backend — saltado${NC}"
+fi
+say ""
+
+# ─── 5. Revisão por IA ───────────────────────────────────────
+say "${BLUE}🤖 [5/5] Revisão por IA do diff...${NC}"
+if [ "$VERDICT" = "BLOQUEADO" ]; then
+    say "${YELLOW}   ⏭️  Saltado — testes, build ou tipos já falharam${NC}"
+elif ! command -v claude >/dev/null 2>&1; then
+    say "${YELLOW}   ⏭️  Saltado — comando 'claude' não encontrado${NC}"
+else
+    DIFF_TEXT=$(git diff "$BASE_SHA" "$LOCAL_SHA" 2>/dev/null | head -c 40000)
+    if [ -z "$DIFF_TEXT" ]; then
+        say "${GREEN}   ⏭️  Sem diferenças a rever${NC}"
+    else
+        AI_PROMPT="Revê este diff da app URCharneca (React + Vite + TypeScript, Supabase em produção sem base de dados de desenvolvimento, Edge Function Deno trofeu-sync). Regras do repositório em CLAUDE.md e .claude/roles/ (podes lê-los). Aponta só problemas reais: bugs, regressões, risco de dados ou segurança, textos que não estejam em português de Portugal. Termina sempre com uma linha exatamente neste formato: VEREDITO: <emoji> <motivo curto numa frase>
+onde <emoji> é 🟢 (sem problemas), 🟡 (avisos não bloqueantes) ou 🔴 (bug real ou risco grave).
+
+DIFF:
+${DIFF_TEXT}"
+        # O prompt vai por stdin: um diff grande excede o limite da linha de comandos no Windows
+        AI_OUTPUT=$(printf '%s' "$AI_PROMPT" | timeout 90 claude -p --dangerously-skip-permissions 2>&1) && AI_EXIT=0 || AI_EXIT=$?
+        if [ "$AI_EXIT" -ne 0 ]; then
+            say "${YELLOW}   ⚠️  Revisão por IA não correu (infraestrutura) — não bloqueia${NC}"
+            say "${YELLOW}   $(echo "$AI_OUTPUT" | head -3)${NC}"
+            WARNINGS="${WARNINGS}\n  - Revisão por IA não conseguiu correr"
+            [ "$VERDICT" = "APROVADO" ] && VERDICT="APROVADO COM AVISOS"
+        else
+            echo "$AI_OUTPUT" | grep -v "^VEREDITO:" || true
+            AI_LINE=$(echo "$AI_OUTPUT" | grep "^VEREDITO:" | tail -1)
+            say ""
+            say "${BOLD}   $AI_LINE${NC}"
+            if echo "$AI_LINE" | grep -q "🔴"; then
+                ERRORS="${ERRORS}\n  - Revisão por IA: ${AI_LINE}"
+                VERDICT="BLOQUEADO"
+            elif echo "$AI_LINE" | grep -q "🟡"; then
+                WARNINGS="${WARNINGS}\n  - Revisão por IA: ${AI_LINE}"
+                [ "$VERDICT" = "APROVADO" ] && VERDICT="APROVADO COM AVISOS"
+            fi
+        fi
+    fi
+fi
+say ""
+
+# ─── Resultado ───────────────────────────────────────────────
+say "${CYAN}══════════════════════════════════${NC}"
+if [ "$VERDICT" = "BLOQUEADO" ]; then
+    say "${RED}${BOLD}  🔴 BLOQUEADO — push cancelado${NC}"
+    printf "${RED}%b${NC}\n" "$ERRORS"
+    [ -n "$WARNINGS" ] && printf "${YELLOW}  Avisos:%b${NC}\n" "$WARNINGS"
+    say "${RED}  Corrige e tenta outra vez. Emergência (decisão do utilizador): git push --no-verify${NC}"
+    exit 1
+elif [ "$VERDICT" = "APROVADO COM AVISOS" ]; then
+    say "${YELLOW}${BOLD}  🟡 APROVADO COM AVISOS — push permitido${NC}"
+    printf "${YELLOW}%b${NC}\n" "$WARNINGS"
+    exit 0
+else
+    say "${GREEN}${BOLD}  🟢 APROVADO — push permitido${NC}"
+    exit 0
+fi
