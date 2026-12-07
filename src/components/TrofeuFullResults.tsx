@@ -18,6 +18,8 @@ import { EmptyState, Segmented, inputClass } from './ui'
 import { RankBadge, StandingsTable } from './StandingsTable'
 import type { StandingsColumn, StandingsGroup } from './StandingsTable'
 import { escalaoRank } from './TrofeuStandings'
+import { useApp } from '../context/AppContext'
+import { courseDistances, courseInfo, formatKm, type CourseInfo } from '../utils/trofeuCourse'
 
 const stageNumber = (code: string) => Number(code.replace(/\D/g, '')) || 0
 
@@ -130,12 +132,26 @@ function useFiltered<T extends { escalao: string; name: string; club: string }>(
   return { escalao, setEscalao: (v: string) => setPicked(v), query, setQuery, escaloes, filtered }
 }
 
-const NameCell: React.FC<{ name: string; club: string; urc: boolean; showClub?: boolean }> = ({ name, club, urc, showClub = true }) => (
+const NameCell: React.FC<{ name: string; club: string; urc: boolean; showClub?: boolean; extra?: React.ReactNode }> = ({
+  name,
+  club,
+  urc,
+  showClub = true,
+  extra,
+}) => (
   <div className="min-w-0 py-1">
     <div className={`line-clamp-2 break-words ${urc ? 't-strong' : ''}`}>{name}</div>
     {showClub && club && <div className="t-small text-[var(--text-2)] truncate">{clubName(club, urc)}</div>}
+    {extra}
   </div>
 )
+
+/** Linha curta no telemóvel (onde não cabem mais colunas): "Geral 45.º de 380 · 4:06/km". */
+const courseLine = (info: CourseInfo | undefined) => {
+  if (!info || (!info.overall && !info.pace)) return null
+  const parts = [info.overall ? `Geral ${info.overall}.º de ${info.overallOf}` : null, info.pace ? `${info.pace}/km` : null].filter(Boolean)
+  return <div className="t-small text-[var(--text-2)] t-num">{parts.join(' · ')}</div>
+}
 
 const Count: React.FC<{ shown: number; total: number }> = ({ shown, total }) => (
   <p className="t-small text-[var(--text-2)]" role="status">
@@ -179,16 +195,62 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
       }))
   }, [full, season.athlete_standings, stage])
 
-  const all = full?.athletes ?? []
+  const all = useMemo(() => full?.athletes ?? [], [full])
   const general = useFiltered(all)
+  const { races } = useApp()
+  const race = full?.race_id ? races.find((r) => r.id === full.race_id) : undefined
+  const distances = useMemo(() => courseDistances(race?.distances, race?.children_distances), [race])
+  const info = useMemo(() => courseInfo(all, distances), [all, distances])
+  const knownKm = [distances.long, distances.short].filter((v): v is number => Boolean(v))
   const urcClub = clubs.find((c) => c.urc)
 
   const athleteColumns = (showClub: boolean): StandingsColumn<TrofeuPublicStageAthlete>[] => [
-    { id: 'pos', header: 'Lugar', render: (a) => (a.pos ? <RankBadge pos={a.pos} highlight={a.urc && showClub} /> : '–'), className: 'st-col-pos' },
-    { id: 'name', header: 'Atleta', rowHeader: true, render: (a) => <NameCell name={a.name} club={a.club} urc={a.urc && showClub} showClub={showClub} /> },
-    { id: 'time', header: 'Marca', align: 'right', render: (a) => <span className="t-num">{raceTime(a.time) || '–'}</span> },
+    { id: 'pos', header: 'Lugar', title: 'Lugar no escalão', render: (a) => (a.pos ? <RankBadge pos={a.pos} highlight={a.urc && showClub} /> : '–'), className: 'st-col-pos' },
+    {
+      id: 'name',
+      header: 'Atleta',
+      rowHeader: true,
+      render: (a) => (
+        <NameCell name={a.name} club={a.club} urc={a.urc && showClub} showClub={showClub} extra={isDesktop ? null : courseLine(info.get(a))} />
+      ),
+    },
+    ...(isDesktop
+      ? [
+          {
+            id: 'overall',
+            header: 'Geral',
+            title: 'Lugar entre todos os que fizeram o mesmo percurso',
+            align: 'right' as const,
+            render: (a: TrofeuPublicStageAthlete) => {
+              const i = info.get(a)
+              return i?.overall ? (
+                <span className="t-num">
+                  {i.overall}.º <span className="text-[var(--text-2)]">de {i.overallOf}</span>
+                </span>
+              ) : (
+                <span className="st-dash">–</span>
+              )
+            },
+          },
+        ]
+      : []),
+    { id: 'time', header: 'Tempo', align: 'right', render: (a) => <span className="t-num">{raceTime(a.time) || '–'}</span> },
+    ...(isDesktop
+      ? [
+          {
+            id: 'pace',
+            header: 'Média/km',
+            align: 'right' as const,
+            render: (a: TrofeuPublicStageAthlete) => <span className="t-num">{info.get(a)?.pace ?? '–'}</span>,
+          },
+        ]
+      : []),
     { id: 'pts', header: 'Pontos', align: 'right', render: (a) => <span className="st-pts">{a.points}</span> },
   ]
+  const courseNote =
+    knownKm.length === 2
+      ? `Lugar: no escalão. Geral: entre todos os clubes que fizeram o mesmo percurso (${knownKm.map(formatKm).join(' ou ')}, ou o dos jovens).`
+      : 'Lugar: no escalão. Geral: entre todos os clubes que fizeram o mesmo percurso. Sem as distâncias da prova não há média por km.'
 
   const clubColumns: StandingsColumn<TrofeuPublicStageClub>[] = [
     { id: 'pos', header: 'Lugar', render: (c) => <RankBadge pos={c.pos} highlight={c.urc} />, className: 'st-col-pos' },
@@ -284,6 +346,7 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
               query={general.query}
               onQuery={general.setQuery}
             />
+            <p className="t-small text-[var(--text-2)]">{courseNote}</p>
             <Count shown={general.filtered.length} total={all.length} />
             <StandingsTable
               caption={`Classificação geral da prova ${stageNumber(stage)}, todos os clubes, por escalão`}
