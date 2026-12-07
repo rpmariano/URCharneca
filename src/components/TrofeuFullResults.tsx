@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Globe, FileText, Search, X } from 'lucide-react'
 import type {
   TrofeuPublicGeneralAthlete,
@@ -170,6 +170,7 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
   const [view, setView] = useState<StageView>('equipa')
   // Pesquisa na vista Equipa: por defeito vê-se a nossa equipa; ao escrever, atletas e clubes de todas as equipas
   const [teamQuery, setTeamQuery] = useState('')
+  const searchRef = useRef<HTMLInputElement>(null)
   const remote = useRemote<TrofeuStageResults>(`${season.season}|${stage}`, () => fetchStageResults(season.season, stage))
   const full = remote.status === 'ready' ? remote.data : null
 
@@ -207,6 +208,13 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
   const knownKm = [distances.long, distances.short].filter((v): v is number => Boolean(v))
   const searchingOthers = teamQuery.trim().length >= 2
   const others = useMemo(() => searchStage(all, full?.clubs ?? [], teamQuery, 2000), [all, full, teamQuery])
+  const othersSummary = !searchingOthers
+    ? ''
+    : remote.status === 'loading' && isSupabaseConfigured
+    ? 'A procurar…'
+    : all.length === 0
+    ? ''
+    : `${count(others.athletesTotal, 'atleta', 'atletas')}, ${count(others.clubs.length, 'clube', 'clubes')}`
   const urcClub = clubs.find((c) => c.urc)
 
   const athleteColumns = (showClub: boolean): StandingsColumn<TrofeuPublicStageAthlete>[] => [
@@ -299,6 +307,7 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
           <span className="sr-only">Procurar atleta ou clube de qualquer equipa</span>
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-2)]" aria-hidden="true" />
           <input
+            ref={searchRef}
             type="text"
             inputMode="search"
             enterKeyHint="search"
@@ -312,9 +321,9 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
               type="button"
               aria-label="Limpar pesquisa"
               className="absolute right-0 top-0 w-11 h-full flex items-center justify-center cursor-pointer"
-              onClick={(e) => {
+              onClick={() => {
                 setTeamQuery('')
-                ;(e.currentTarget.previousElementSibling as HTMLInputElement | null)?.focus()
+                searchRef.current?.focus()
               }}
             >
               <X className="w-4 h-4" aria-hidden="true" />
@@ -323,10 +332,18 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
         </label>
       )}
 
-      {view === 'equipa' && searchingOthers && (
+      {view === 'equipa' && (
+        <p role="status" aria-live="polite" className="sr-only">
+          {othersSummary}
+        </p>
+      )}
+
+      {view === 'equipa' && searchingOthers && remote.status !== 'error' && (
         <div className="space-y-2">
-          {all.length === 0 && !loading ? (
-            <p className="t-small text-[var(--text-2)]" role="status">
+          {loading ? (
+            <p className="t-small text-[var(--text-3)]">A procurar…</p>
+          ) : all.length === 0 ? (
+            <p className="t-small text-[var(--text-2)]">
               {isSupabaseConfigured
                 ? 'Os outros clubes aparecem depois de o administrador atualizar as classificações a partir do site oficial.'
                 : 'Indisponível em modo de demonstração.'}
@@ -339,10 +356,12 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
                   {c.athletes > 0 ? `, ${count(c.athletes, 'atleta', 'atletas')}` : ''}.
                 </p>
               ))}
-              <p className="t-small text-[var(--text-2)]" role="status">
-                {others.athletesTotal === 0
-                  ? 'Nenhum atleta ou clube com esse nome nesta prova.'
-                  : `${count(others.athletesTotal, 'atleta encontrado', 'atletas encontrados')}, de todas as equipas.`}
+              <p className="t-small text-[var(--text-2)]">
+                {others.athletesTotal > 0
+                  ? `${count(others.athletesTotal, 'atleta encontrado', 'atletas encontrados')}, de todas as equipas.`
+                  : others.clubs.length > 0
+                  ? 'Nenhum atleta encontrado.'
+                  : 'Nenhum atleta ou clube com esse nome nesta prova.'}
               </p>
               {others.athletesTotal > 0 && (
                 <StandingsTable

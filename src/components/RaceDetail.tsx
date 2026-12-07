@@ -666,9 +666,14 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
         )}
 
         {/* Troféu: resultados da equipa nesta etapa (os outros clubes estão na classificação completa) */}
-        {isPast && stageCode && (teamResults.length > 0 || teamStagePlace) && (
+        {isPast && stageCode && (
           <section className="py-6 space-y-3">
             <SectionTitle title="Resultados da equipa" count={teamResults.length} />
+            {teamResults.length === 0 && !teamStagePlace && (
+              <p className="t-small text-[var(--text-2)]">
+                Não há resultados da U.R. Charneca nesta prova. Os outros clubes estão na classificação completa.
+              </p>
+            )}
             {teamStagePlace && (
               <p className="t-body text-[var(--text-1)]">
                 A U.R. Charneca ficou em <span className="t-strong">{teamStagePlace.pos}.º lugar</span> entre {teamStagePlace.of} clubes, com {teamStagePlace.points} pontos.
