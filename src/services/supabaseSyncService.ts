@@ -333,6 +333,7 @@ const toNotificationRow = (n: AppNotification) => ({
   created_at: n.created_at,
   pinned: Boolean(n.pinned),
   read_by: n.read_by ?? [],
+  push: n.push !== false,
 })
 
 const fromNotificationRow = (row: Record<string, unknown>): AppNotification => ({
@@ -345,6 +346,7 @@ const fromNotificationRow = (row: Record<string, unknown>): AppNotification => (
   created_at: String(row.created_at ?? ''),
   pinned: Boolean(row.pinned),
   read_by: Array.isArray(row.read_by) ? (row.read_by as string[]) : [],
+  push: row.push !== false,
 })
 
 const toTrofeuSeasonRow = (s: TrofeuSeasonData) => ({
