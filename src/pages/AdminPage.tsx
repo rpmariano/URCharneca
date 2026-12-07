@@ -895,6 +895,11 @@ const ChildrenTab: React.FC = () => {
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [csvOpen, setCsvOpen] = useState(false)
   const guardiansOf = (c: YouthAthlete) => c.associated_adult_ids.map((id) => profiles.find((p) => p.id === id)).filter((p): p is AthleteProfile => Boolean(p))
+  const accessData = useAccessOverview()
+  // Só os jovens com login próprio podem entrar na app; os outros são geridos pelos adultos.
+  const stc = (c: YouthAthlete) =>
+    accessStatus({ id: c.id, auth_user_id: c.auth_user_id, login_authorized: Boolean(c.can_self_manage) }, accessData.lastAccess, accessData.alerts)
+  const alertsKnown = !accessData.loading && !accessData.failed
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase()
     return youthAthletes.filter((c) => {
@@ -949,6 +954,31 @@ const ChildrenTab: React.FC = () => {
       render: (c) =>
         c.can_self_manage ? <Tag tone="ok">Login próprio</Tag> : guardiansOf(c).length > 0 ? <Tag tone="info">{guardiansOf(c).length}/2 adultos</Tag> : <Tag tone="danger">Sem responsável</Tag>,
     },
+    {
+      id: 'access',
+      header: 'Último acesso',
+      sortValue: (c) => {
+        const a = stc(c)
+        if (!c.can_self_manage) return -1
+        return a.kind === 'entered' ? Date.parse(a.lastAccess ?? '') || 1 : a.kind === 'authorized' ? 0 : -1
+      },
+      render: (c) => {
+        const a = stc(c)
+        if (!c.can_self_manage) return <span className="text-[var(--text-3)]">–</span>
+        if (a.kind === 'entered') return <span className="t-num">{a.lastAccess ? formatLastAccess(a.lastAccess) : 'Já entrou'}</span>
+        return a.kind === 'authorized' ? <Tag tone="info">Nunca entrou</Tag> : <span className="text-[var(--text-3)]">–</span>
+      },
+    },
+    {
+      id: 'alerts',
+      header: 'Alertas',
+      sortValue: (c) => (c.can_self_manage && stc(c).alerts ? 1 : 0),
+      render: (c) => {
+        const a = stc(c)
+        if (!c.can_self_manage || a.kind !== 'entered' || !alertsKnown) return <span className="text-[var(--text-3)]">–</span>
+        return a.alerts ? <Tag tone="ok">Ligados</Tag> : <span className="text-[var(--text-2)]">Desligados</span>
+      },
+    },
   ]
 
 
@@ -965,6 +995,8 @@ const ChildrenTab: React.FC = () => {
       label: 'Gestão',
       get: (c) => (c.can_self_manage ? 'Login próprio' : guardiansOf(c).length > 0 ? `${guardiansOf(c).length}/2 adultos` : 'Sem responsável'),
     },
+    { id: 'access', label: 'Acesso', get: (c) => (c.can_self_manage ? accessLabel(stc(c)) : '') },
+    { id: 'alerts', label: 'Alertas', get: (c) => (!c.can_self_manage || stc(c).kind !== 'entered' || accessData.failed ? '' : stc(c).alerts ? 'Ligados' : 'Desligados') },
   ]
   const childExtraFields: CsvField<YouthAthlete>[] = [
     { id: 'gender', label: 'Género', get: (c) => c.gender ?? '' },
@@ -1030,6 +1062,16 @@ const ChildrenTab: React.FC = () => {
                         ? 'O menor entra exclusivamente pelo email associado acima (Google ou email/password).'
                         : 'Sem login direto: apenas os adultos associados (máx. 2) ou um admin gerem este perfil.'}
                     </p>
+                    {c.can_self_manage && (
+                      <p className="t-small text-[var(--text-2)]">
+                        {stc(c).kind !== 'entered'
+                          ? 'Ainda não entrou na app.'
+                          : stc(c).lastAccess
+                          ? `Último acesso ${formatLastAccess(stc(c).lastAccess)}`
+                          : 'Já entrou na app'}
+                        {stc(c).kind === 'entered' && alertsKnown && (stc(c).alerts ? ' · alertas ligados' : ' · alertas desligados')}
+                      </p>
+                    )}
                     {c.can_self_manage && (c.auth_user_id) && (
                       <div className="flex items-center justify-between gap-2 pt-1">
                         <span className="t-small text-[var(--text-2)] truncate">
@@ -1211,6 +1253,9 @@ const ChildrenTab: React.FC = () => {
                 <span className="block w-full t-small text-[var(--text-3)] truncate">
                   {c.escalao} · {calculateAge(c.birth_date)} anos
                 </span>
+                {c.can_self_manage && stc(c).kind === 'entered' && (
+                  <span className="block w-full t-small text-[var(--text-2)] truncate">{accessLabel(stc(c))}</span>
+                )}
                 <span className="flex items-center gap-1 flex-wrap">
                   {dorsalTag ? (
                     <Tag tone={dorsalTag.current ? 'info' : 'neutral'}>{dorsalTag.label}</Tag>
@@ -1224,6 +1269,14 @@ const ChildrenTab: React.FC = () => {
                   ) : (
                     <Tag tone="danger">Sem responsável</Tag>
                   )}
+                  {c.can_self_manage &&
+                    (stc(c).kind !== 'entered' ? (
+                      <Tag tone="info">Nunca entrou</Tag>
+                    ) : !alertsKnown ? null : stc(c).alerts ? (
+                      <Tag tone="ok">Alertas ligados</Tag>
+                    ) : (
+                      <Tag tone="neutral">Sem alertas</Tag>
+                    ))}
                 </span>
               </button>
               </div>
