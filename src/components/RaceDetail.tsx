@@ -29,6 +29,7 @@ import { Sheet } from './Sheet'
 import { ContextualHint } from './OnboardingCards'
 import { useDesktopShell } from '../layout/useDesktopShell'
 import { PersonAvatar } from './PersonAvatar'
+import { StageSearch } from './StageSearch'
 import {
   Button,
   Chip,
@@ -694,6 +695,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
             <p className="t-small text-[var(--text-2)]">
               {teamResults.length > 8 ? `Os 8 melhores lugares de ${teamResults.length}. ` : ''}O lugar é dentro do escalão.
             </p>
+            <StageSearch season={seasonOf(race.date)} stage={stageCode} race={race} />
             <Button variant="secondary" block onClick={openStageResults}>
               <Trophy className="w-4 h-4" aria-hidden="true" /> Ver classificação completa
             </Button>
