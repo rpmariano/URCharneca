@@ -4,7 +4,7 @@
 // ver supabase/migrations/20261208_web_push.sql), via pg_net, com o cabeçalho x-push-secret
 // igual a push_config.hook_secret. Por isso verify_jwt = false (supabase/config.toml).
 //
-// Pedido: POST { type: 'comunicado' | 'prova' | 'dorsal', id } ou { action: 'init' }.
+// Pedido: POST { type: 'comunicado' | 'prova' | 'dorsal' | 'inscricao', id } ou { action: 'init' }.
 // As chaves VAPID são criadas na primeira chamada e guardadas em push_config.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
@@ -18,7 +18,7 @@ import {
   Urgency,
   type ExportedVapidKeys,
 } from 'jsr:@negrel/webpush@0.5.0'
-import { noticeUrl, shouldPushRace } from './rules.ts'
+import { noticeUrl, registrationPeople, shouldPushRace } from './rules.ts'
 
 // deno-lint-ignore no-explicit-any
 type Db = any
@@ -118,6 +118,27 @@ async function planFor(db: Db, type: string, id: string): Promise<Plan | null> {
     return { payload, profileIds: null, exclude: r.created_by ? [r.created_by] : [] }
   }
 
+  if (type === 'inscricao') {
+    // Inscrição confirmada pelo clube: só o atleta inscrito e os responsáveis (se for um menor)
+    const { data: reg } = await db
+      .from('race_registrations')
+      .select('id, race_id, athlete_id, dependent_id, athlete_name, status')
+      .eq('id', id)
+      .maybeSingle()
+    if (!reg || reg.status !== 'enrolled_by_admin') return null
+    const { data: race } = await db.from('races').select('id, title, date').eq('id', reg.race_id).maybeSingle()
+    if (!race || (race.date && race.date < todayLisbon())) return null
+    return {
+      payload: {
+        title: 'Inscrição confirmada',
+        body: clip(`O clube confirmou a inscrição de ${reg.athlete_name} em ${race.title}.`),
+        url: `prova/${reg.race_id}`,
+        tag: `inscricao-${reg.id}`,
+      },
+      profileIds: await registrationRecipients(db, reg),
+    }
+  }
+
   if (type === 'dorsal') {
     const { data: reg } = await db
       .from('race_registrations')
@@ -126,10 +147,6 @@ async function planFor(db: Db, type: string, id: string): Promise<Plan | null> {
       .maybeSingle()
     if (!reg || reg.bib_status !== 'at_club' || reg.status === 'cancelled') return null
     const { data: race } = await db.from('races').select('id, title').eq('id', reg.race_id).maybeSingle()
-    const people = [reg.athlete_id, reg.dependent_id].filter(Boolean) as string[]
-    // Responsáveis do menor (ou do jovem que se inscreveu a si próprio)
-    const { data: youth } = await db.from('youth_athletes').select('associated_adult_ids').in('id', people)
-    const guardians = (youth ?? []).flatMap((y: { associated_adult_ids: string[] | null }) => y.associated_adult_ids ?? [])
     const num = reg.bib_number ? ` nº ${reg.bib_number}` : ''
     return {
       payload: {
@@ -138,11 +155,20 @@ async function planFor(db: Db, type: string, id: string): Promise<Plan | null> {
         url: `prova/${reg.race_id}`,
         tag: `dorsal-${reg.id}`,
       },
-      profileIds: [...new Set([...people, ...guardians])],
+      profileIds: await registrationRecipients(db, reg),
     }
   }
 
   return null
+}
+
+/** Quem recebe um alerta de uma inscrição: a pessoa inscrita, quem a inscreveu e os responsáveis do menor. */
+async function registrationRecipients(db: Db, reg: { athlete_id: string | null; dependent_id: string | null }): Promise<string[]> {
+  const people = registrationPeople(reg)
+  // Responsáveis do menor (ou do jovem que se inscreveu a si próprio)
+  const { data: youth } = await db.from('youth_athletes').select('associated_adult_ids').in('id', people)
+  const guardians = (youth ?? []).flatMap((y: { associated_adult_ids: string[] | null }) => y.associated_adult_ids ?? [])
+  return [...new Set([...people, ...guardians])]
 }
 
 async function send(db: Db, server: ApplicationServer, plan: Plan): Promise<{ recipients: number; sent: number; gone: number }> {
