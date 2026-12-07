@@ -13,3 +13,8 @@ export function shouldPushRace(category: string | null | undefined, creatorRole:
 export function noticeUrl(relatedRaceId: string | null | undefined): string {
   return relatedRaceId ? `prova/${relatedRaceId}` : 'comunicados'
 }
+
+/** Pessoas de uma inscrição que recebem os alertas dela (sem repetidos nem vazios); os responsáveis juntam-se depois. */
+export function registrationPeople(reg: { athlete_id: string | null; dependent_id: string | null }): string[] {
+  return [...new Set([reg.athlete_id, reg.dependent_id].filter((v): v is string => Boolean(v)))]
+}

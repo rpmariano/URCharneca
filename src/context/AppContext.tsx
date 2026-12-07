@@ -1593,6 +1593,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           message: `O clube confirmou a inscrição de ${count} atleta(s) em "${race.title}".`,
           type: 'race_open',
           related_race_id: raceId,
+          // cada atleta inscrito recebe o seu próprio alerta (servidor); o comunicado não alerta a equipa
+          push: false,
         })
     )
     showToast(`${count} inscrição(ões) confirmada(s).`)
@@ -1629,6 +1631,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               message: `O clube confirmou a inscrição de ${names} em "${race.title}".`,
               type: 'race_open',
               related_race_id: raceId,
+              push: false,
             })
         : action === 'bib_at_club'
         ? () =>
