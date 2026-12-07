@@ -1532,6 +1532,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }.${promoted ? ` ${promoted} sobe da lista de espera da carrinha.` : ''} O clube deve verificar.`,
         type: 'general',
         related_race_id: race.id,
+        // aviso para o clube: aparece nos comunicados, sem alerta para a equipa toda
+        push: false,
       })
     }
     showToast(`Inscrição de ${reg.athlete_name} cancelada.${promoted ? ` ${promoted} sobe da lista de espera.` : ''}`, 'info')
@@ -1640,6 +1642,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               message: `Os dorsais de ${names} em "${race.title}" estão no clube (levantados por ${currentUser.name}) e prontos a entregar.`,
               type: 'bibs_ready',
               related_race_id: raceId,
+              // cada atleta já recebe o alerta "Dorsal pronto" (servidor); o comunicado não alerta a equipa
+              push: false,
             })
         : () => undefined
     persistThen(
@@ -1680,6 +1684,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           type: 'bibs_ready',
           related_race_id: raceId,
           pinned: true,
+          push: false,
         })
     )
     showToast(`${count} dorsais marcados como no clube.`)
