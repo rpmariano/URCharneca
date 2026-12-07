@@ -4,18 +4,22 @@
  *
  * Regra das provas (confirmada nos tempos de todas as etapas sincronizadas): o percurso longo é dos
  * homens Seniores, Sub-20, Sub-23 e M35 a M55; o curto é de todas as mulheres, dos Sub-18 masculinos
- * e dos M60 em diante. Os jovens Sub-12, Sub-14 e Sub-16 têm cada um o seu percurso.
+ * e dos M60 em diante. Os jovens Sub-12, Sub-14 e Sub-16 têm cada um o seu percurso
+ * (até 2024/25 chamavam-se Benjamins, Infantis e Iniciados).
+ * Um escalão que não se reconhece fica sem percurso (sem geral), para nunca misturar percursos.
  */
 export type Course = 'long' | 'short' | 'sub16' | 'sub14' | 'sub12'
 
-export function courseOf(escalao: string, gender: 'M' | 'F'): Course {
-  const e = escalao.toLowerCase()
-  if (e.startsWith('sub-12')) return 'sub12'
-  if (e.startsWith('sub-14')) return 'sub14'
-  if (e.startsWith('sub-16')) return 'sub16'
-  if (gender === 'F') return 'short'
+export function courseOf(escalao: string, gender: 'M' | 'F'): Course | null {
+  const e = escalao.trim().toLowerCase()
+  if (e.startsWith('sub-12') || e.startsWith('benjamim')) return 'sub12'
+  if (e.startsWith('sub-14') || e.startsWith('infantis')) return 'sub14'
+  if (e.startsWith('sub-16') || e.startsWith('iniciados')) return 'sub16'
+  const adult = /^(seniores|sub-18|sub-20|sub-23)/.test(e) || /^[mf]\d{2}$/.test(e)
+  if (!adult) return null
+  if (gender === 'F' || e.startsWith('f')) return 'short'
   if (e.startsWith('sub-18')) return 'short'
-  const vet = /^m(\d{2})$/i.exec(escalao.trim())
+  const vet = /^m(\d{2})$/.exec(e)
   if (vet) return Number(vet[1]) >= 60 ? 'short' : 'long'
   return 'long' // Seniores, Sub-20, Sub-23
 }
@@ -61,10 +65,11 @@ export function courseDistances(distances?: string[] | null, children?: string[]
   return out
 }
 
-/** 4:12 por km; null sem tempo ou sem distância. */
+/** 4:12 por km; null sem tempo, sem distância ou com média impossível (tempo mal registado no site). */
 export function formatPace(seconds: number | null, km: number | undefined): string | null {
   if (!seconds || !km) return null
   const per = Math.round(seconds / km)
+  if (per > 15 * 60) return null
   return `${Math.floor(per / 60)}:${String(per % 60).padStart(2, '0')}`
 }
 
@@ -87,9 +92,9 @@ export function courseInfo<T extends { escalao: string; gender: 'M' | 'F'; time?
   for (const a of athletes) {
     const c = courseOf(a.escalao, a.gender)
     const s = parseRaceTime(a.time)
-    const km = distances[c] ?? null
+    const km = c ? distances[c] ?? null : null
     out.set(a, { overall: null, overallOf: 0, km, pace: formatPace(s, km ?? undefined) })
-    if (s === null) continue
+    if (s === null || c === null) continue
     const list = byCourse.get(c)
     if (list) list.push({ a, s })
     else byCourse.set(c, [{ a, s }])

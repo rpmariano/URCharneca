@@ -12,6 +12,12 @@ describe('percursos do Troféu: geral e média/km', () => {
     expect(courseOf('Seniores (F)', 'F')).toBe('short')
     expect(courseOf('Sub-16 (F)', 'F')).toBe('sub16')
     expect(courseOf('Sub-12 (M)', 'M')).toBe('sub12')
+    // nomes antigos dos jovens (até 2024/25)
+    expect(courseOf('Benjamim (M)', 'M')).toBe('sub12')
+    expect(courseOf('Infantis (F)', 'F')).toBe('sub14')
+    expect(courseOf('Iniciados (M)', 'M')).toBe('sub16')
+    // escalão desconhecido: sem percurso
+    expect(courseOf('Veteranos', 'M')).toBeNull()
   })
 
   it('tempos em vários formatos', () => {
@@ -38,6 +44,8 @@ describe('percursos do Troféu: geral e média/km', () => {
     expect(formatPace(811, 3.3)).toBe('4:06')
     expect(formatPace(null, 3.3)).toBeNull()
     expect(formatPace(811, undefined)).toBeNull()
+    // tempo mal registado (ex.: 4:22:53 em 3,3 km) não dá média
+    expect(formatPace(15773, 3.3)).toBeNull()
   })
 
   it('geral por percurso, com todos os clubes, e empates', () => {
@@ -46,7 +54,9 @@ describe('percursos do Troféu: geral e média/km', () => {
     const c = { escalao: 'M60', gender: 'M' as const, time: '13:31' }
     const d = { escalao: 'M40', gender: 'M' as const, time: '21:01' }
     const e = { escalao: 'F40', gender: 'F' as const, time: '' }
-    const info = courseInfo([a, b, c, d, e], { long: 6.2, short: 3.3 })
+    const kid = { escalao: 'Benjamim (M)', gender: 'M' as const, time: '1:25' }
+    const info = courseInfo([a, b, c, d, e, kid], { long: 6.2, short: 3.3 })
+    expect(info.get(kid)).toMatchObject({ overall: 1, overallOf: 1 })
     expect(info.get(b)).toMatchObject({ overall: 1, overallOf: 3 })
     expect(info.get(a)).toMatchObject({ overall: 2, overallOf: 3, pace: '4:06' })
     expect(info.get(c)).toMatchObject({ overall: 2, overallOf: 3 })
