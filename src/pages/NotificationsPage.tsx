@@ -137,7 +137,7 @@ export const NotificationsPage: React.FC = () => {
                     <span className="flex items-center gap-1.5 t-small text-[var(--text-3)] pt-1">
                       {n.pinned && <span className="shrink-0 t-strong text-[var(--text-1)]">Fixado ·</span>}
                       <span className="truncate">{n.created_by_name}</span>
-                      <span className="sr-only">, {formatShortDate(n.created_at.slice(0, 10))}</span>
+                      <span className="sr-only">, {formatShortDate(localDay(n.created_at))}</span>
                     </span>
                   </span>
                   {isUnread ? <Tag tone="danger">Novo</Tag> : <span aria-hidden="true" />}
@@ -185,7 +185,7 @@ export const NotificationsPage: React.FC = () => {
                       {selected.pinned && <Tag tone="neutral">Fixado</Tag>}
                       <span className="truncate t-strong text-[var(--text-2)]">{selected.created_by_name}</span>
                     </div>
-                    <div>{formatShortDate(selected.created_at.slice(0, 10))}</div>
+                    <div>{formatShortDate(localDay(selected.created_at))}</div>
                   </div>
                 </div>
                 <h2 className="t-title text-[var(--text-1)]">{tidyText(selected.title)}</h2>
