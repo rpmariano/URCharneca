@@ -959,10 +959,12 @@ const ChildrenTab: React.FC = () => {
       header: 'Último acesso',
       sortValue: (c) => {
         const a = stc(c)
+        if (!c.can_self_manage) return -1
         return a.kind === 'entered' ? Date.parse(a.lastAccess ?? '') || 1 : a.kind === 'authorized' ? 0 : -1
       },
       render: (c) => {
         const a = stc(c)
+        if (!c.can_self_manage) return <span className="text-[var(--text-3)]">–</span>
         if (a.kind === 'entered') return <span className="t-num">{a.lastAccess ? formatLastAccess(a.lastAccess) : 'Já entrou'}</span>
         return a.kind === 'authorized' ? <Tag tone="info">Nunca entrou</Tag> : <span className="text-[var(--text-3)]">–</span>
       },
@@ -970,10 +972,10 @@ const ChildrenTab: React.FC = () => {
     {
       id: 'alerts',
       header: 'Alertas',
-      sortValue: (c) => (stc(c).alerts ? 1 : 0),
+      sortValue: (c) => (c.can_self_manage && stc(c).alerts ? 1 : 0),
       render: (c) => {
         const a = stc(c)
-        if (a.kind !== 'entered' || !alertsKnown) return <span className="text-[var(--text-3)]">–</span>
+        if (!c.can_self_manage || a.kind !== 'entered' || !alertsKnown) return <span className="text-[var(--text-3)]">–</span>
         return a.alerts ? <Tag tone="ok">Ligados</Tag> : <span className="text-[var(--text-2)]">Desligados</span>
       },
     },
@@ -994,7 +996,7 @@ const ChildrenTab: React.FC = () => {
       get: (c) => (c.can_self_manage ? 'Login próprio' : guardiansOf(c).length > 0 ? `${guardiansOf(c).length}/2 adultos` : 'Sem responsável'),
     },
     { id: 'access', label: 'Acesso', get: (c) => (c.can_self_manage ? accessLabel(stc(c)) : '') },
-    { id: 'alerts', label: 'Alertas', get: (c) => (stc(c).kind !== 'entered' || accessData.failed ? '' : stc(c).alerts ? 'Ligados' : 'Desligados') },
+    { id: 'alerts', label: 'Alertas', get: (c) => (!c.can_self_manage || stc(c).kind !== 'entered' || accessData.failed ? '' : stc(c).alerts ? 'Ligados' : 'Desligados') },
   ]
   const childExtraFields: CsvField<YouthAthlete>[] = [
     { id: 'gender', label: 'Género', get: (c) => c.gender ?? '' },

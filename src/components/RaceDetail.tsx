@@ -666,10 +666,14 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
           </section>
         )}
 
-        {/* Troféu: resultados da equipa nesta etapa */}
-        {isPast && stageCode && (teamResults.length > 0 || teamStagePlace) && (
+        {/* Troféu: resultados da equipa nesta etapa e pesquisa em todos os clubes (mesmo sem atletas nossos) */}
+        {isPast && stageCode && (
           <section className="py-6 space-y-3">
-            <SectionTitle title="Resultados da equipa" count={teamResults.length} />
+            {teamResults.length > 0 || teamStagePlace ? (
+              <SectionTitle title="Resultados da equipa" count={teamResults.length} />
+            ) : (
+              <SectionTitle title="Resultados" />
+            )}
             {teamStagePlace && (
               <p className="t-body text-[var(--text-1)]">
                 A U.R. Charneca ficou em <span className="t-strong">{teamStagePlace.pos}.º lugar</span> entre {teamStagePlace.of} clubes, com {teamStagePlace.points} pontos.
@@ -692,9 +696,11 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
                 ))}
               </ol>
             )}
-            <p className="t-small text-[var(--text-2)]">
-              {teamResults.length > 8 ? `Os 8 melhores lugares de ${teamResults.length}. ` : ''}O lugar é dentro do escalão.
-            </p>
+            {teamResults.length > 0 && (
+              <p className="t-small text-[var(--text-2)]">
+                {teamResults.length > 8 ? `Os 8 melhores lugares de ${teamResults.length}. ` : ''}O lugar é dentro do escalão.
+              </p>
+            )}
             <StageSearch season={seasonOf(race.date)} stage={stageCode} race={race} />
             <Button variant="secondary" block onClick={openStageResults}>
               <Trophy className="w-4 h-4" aria-hidden="true" /> Ver classificação completa

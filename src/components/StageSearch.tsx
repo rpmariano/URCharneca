@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import type { Race, TrofeuStageResults } from '../types'
 import { fetchStageResults } from '../services/trofeuResultsService'
@@ -17,6 +17,7 @@ type Load = { status: 'idle' } | { status: 'loading' } | { status: 'ready'; data
 export const StageSearch: React.FC<{ season: string; stage: string; race: Race }> = ({ season, stage, race }) => {
   const [query, setQuery] = useState('')
   const [load, setLoad] = useState<Load>({ status: 'idle' })
+  const inputRef = useRef<HTMLInputElement>(null)
 
   const ensureLoaded = () => {
     if (load.status !== 'idle' && load.status !== 'error') return
@@ -34,6 +35,16 @@ export const StageSearch: React.FC<{ season: string; stage: string; race: Race }
   )
   const result = useMemo(() => searchStage(data?.athletes ?? [], data?.clubs ?? [], query), [data, query])
   const searching = query.trim().length >= 2
+  // Resumo curto para leitores de ecrã (a lista em si não é anunciada a cada tecla)
+  const summary = !searching
+    ? ''
+    : load.status === 'loading'
+    ? 'A procurar…'
+    : load.status === 'error'
+    ? 'Não foi possível ler a classificação.'
+    : !data
+    ? ''
+    : `${result.athletesTotal} ${result.athletesTotal === 1 ? 'atleta' : 'atletas'}, ${result.clubs.length} ${result.clubs.length === 1 ? 'clube' : 'clubes'}`
 
   return (
     <div className="space-y-3 pt-2">
@@ -41,6 +52,7 @@ export const StageSearch: React.FC<{ season: string; stage: string; race: Race }
         <span className="sr-only">Procurar atleta ou clube nesta prova</span>
         <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-2)]" aria-hidden="true" />
         <input
+          ref={inputRef}
           type="text"
           inputMode="search"
           enterKeyHint="search"
@@ -58,15 +70,21 @@ export const StageSearch: React.FC<{ season: string; stage: string; race: Race }
             type="button"
             aria-label="Limpar pesquisa"
             className="absolute right-0 top-0 w-11 h-full flex items-center justify-center cursor-pointer"
-            onClick={() => setQuery('')}
+            onClick={() => {
+              setQuery('')
+              inputRef.current?.focus()
+            }}
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         )}
       </label>
 
+      <p role="status" aria-live="polite" className="sr-only">
+        {summary}
+      </p>
       {searching && (
-        <div role="status" aria-live="polite" className="space-y-3">
+        <div className="space-y-3">
           {load.status === 'loading' && <p className="t-small text-[var(--text-3)]">A procurar…</p>}
           {load.status === 'error' && (
             <p className="t-small t-strong text-[var(--danger)]">Não foi possível ler a classificação. Verifica a ligação e tenta outra vez.</p>
