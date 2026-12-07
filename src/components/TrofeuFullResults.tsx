@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Globe, FileText, Search, X } from 'lucide-react'
 import type {
   TrofeuPublicGeneralAthlete,
@@ -20,6 +20,7 @@ import type { StandingsColumn, StandingsGroup } from './StandingsTable'
 import { escalaoRank } from './TrofeuStandings'
 import { useApp } from '../context/AppContext'
 import { courseDistances, courseInfo, formatKm, type CourseInfo } from '../utils/trofeuCourse'
+import { searchStage } from '../utils/stageSearch'
 
 const stageNumber = (code: string) => Number(code.replace(/\D/g, '')) || 0
 
@@ -167,6 +168,9 @@ type StageView = 'clubes' | 'equipa' | 'geral'
 
 export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: string; isDesktop: boolean }> = ({ season, stage, isDesktop }) => {
   const [view, setView] = useState<StageView>('equipa')
+  // Pesquisa na vista Equipa: por defeito vê-se a nossa equipa; ao escrever, atletas e clubes de todas as equipas
+  const [teamQuery, setTeamQuery] = useState('')
+  const searchRef = useRef<HTMLInputElement>(null)
   const remote = useRemote<TrofeuStageResults>(`${season.season}|${stage}`, () => fetchStageResults(season.season, stage))
   const full = remote.status === 'ready' ? remote.data : null
 
@@ -202,6 +206,15 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
   const distances = useMemo(() => courseDistances(race?.distances, race?.children_distances), [race])
   const info = useMemo(() => courseInfo(all, distances), [all, distances])
   const knownKm = [distances.long, distances.short].filter((v): v is number => Boolean(v))
+  const searchingOthers = teamQuery.trim().length >= 2
+  const others = useMemo(() => searchStage(all, full?.clubs ?? [], teamQuery, 2000), [all, full, teamQuery])
+  const othersSummary = !searchingOthers
+    ? ''
+    : remote.status === 'loading' && isSupabaseConfigured
+    ? 'A procurar…'
+    : all.length === 0
+    ? ''
+    : `${count(others.athletesTotal, 'atleta', 'atletas')}, ${count(others.clubs.length, 'clube', 'clubes')}`
   const urcClub = clubs.find((c) => c.urc)
 
   const athleteColumns = (showClub: boolean): StandingsColumn<TrofeuPublicStageAthlete>[] => [
@@ -289,7 +302,87 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
         </p>
       )}
 
+      {view === 'equipa' && (
+        <label className="relative block">
+          <span className="sr-only">Procurar atleta ou clube de qualquer equipa</span>
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-2)]" aria-hidden="true" />
+          <input
+            ref={searchRef}
+            type="text"
+            inputMode="search"
+            enterKeyHint="search"
+            className={`${inputClass} !pl-9 !pr-11`}
+            placeholder="Procurar atleta ou clube de qualquer equipa"
+            value={teamQuery}
+            onChange={(e) => setTeamQuery(e.target.value)}
+          />
+          {teamQuery && (
+            <button
+              type="button"
+              aria-label="Limpar pesquisa"
+              className="absolute right-0 top-0 w-11 h-full flex items-center justify-center cursor-pointer"
+              onClick={() => {
+                setTeamQuery('')
+                searchRef.current?.focus()
+              }}
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
+        </label>
+      )}
+
+      {view === 'equipa' && (
+        <p role="status" aria-live="polite" className="sr-only">
+          {othersSummary}
+        </p>
+      )}
+
+      {view === 'equipa' && searchingOthers && remote.status !== 'error' && (
+        <div className="space-y-2">
+          {loading ? (
+            <p className="t-small text-[var(--text-3)]">A procurar…</p>
+          ) : all.length === 0 ? (
+            <p className="t-small text-[var(--text-2)]">
+              {isSupabaseConfigured
+                ? 'Os outros clubes aparecem depois de o administrador atualizar as classificações a partir do site oficial.'
+                : 'Indisponível em modo de demonstração.'}
+            </p>
+          ) : (
+            <>
+              {others.clubs.map((c) => (
+                <p key={c.name} className="t-small text-[var(--text-1)]">
+                  <span className="t-strong">{clubName(c.name, c.urc)}</span>: {c.pos}.º lugar com {c.points} pontos
+                  {c.athletes > 0 ? `, ${count(c.athletes, 'atleta', 'atletas')}` : ''}.
+                </p>
+              ))}
+              <p className="t-small text-[var(--text-2)]">
+                {others.athletesTotal > 0
+                  ? `${count(others.athletesTotal, 'atleta encontrado', 'atletas encontrados')}, de todas as equipas.`
+                  : others.clubs.length > 0
+                  ? 'Nenhum atleta encontrado.'
+                  : 'Nenhum atleta ou clube com esse nome nesta prova.'}
+              </p>
+              {others.athletesTotal > 0 && (
+                <StandingsTable
+                  caption={`Pesquisa na prova ${stageNumber(stage)}: atletas de todas as equipas, por escalão`}
+                  columns={athleteColumns(true)}
+                  groups={groupByEscalao(others.athletes)}
+                  showGroupHeaders
+                  rowKey={(a) => `${a.escalao}|${a.pos}|${a.name}|${a.club}`}
+                  rowLabel={(a) => a.name}
+                  isHighlighted={(a) => a.urc}
+                  mode={mode}
+                  loading={loading}
+                />
+              )}
+            </>
+          )}
+        </div>
+      )}
+
       {view === 'equipa' &&
+        !searchingOthers &&
         (team.length === 0 && !loading ? (
           <EmptyState title="Sem atletas da equipa" text="Ainda não há resultados da U.R. Charneca nesta prova." />
         ) : (

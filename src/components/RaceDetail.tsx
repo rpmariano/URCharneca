@@ -29,7 +29,6 @@ import { Sheet } from './Sheet'
 import { ContextualHint } from './OnboardingCards'
 import { useDesktopShell } from '../layout/useDesktopShell'
 import { PersonAvatar } from './PersonAvatar'
-import { StageSearch } from './StageSearch'
 import {
   Button,
   Chip,
@@ -666,13 +665,14 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
           </section>
         )}
 
-        {/* Troféu: resultados da equipa nesta etapa e pesquisa em todos os clubes (mesmo sem atletas nossos) */}
+        {/* Troféu: resultados da equipa nesta etapa (os outros clubes estão na classificação completa) */}
         {isPast && stageCode && (
           <section className="py-6 space-y-3">
-            {teamResults.length > 0 || teamStagePlace ? (
-              <SectionTitle title="Resultados da equipa" count={teamResults.length} />
-            ) : (
-              <SectionTitle title="Resultados" />
+            <SectionTitle title="Resultados da equipa" count={teamResults.length} />
+            {teamResults.length === 0 && !teamStagePlace && (
+              <p className="t-small text-[var(--text-2)]">
+                Não há resultados da U.R. Charneca nesta prova. Os outros clubes estão na classificação completa.
+              </p>
             )}
             {teamStagePlace && (
               <p className="t-body text-[var(--text-1)]">
@@ -701,7 +701,6 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
                 {teamResults.length > 8 ? `Os 8 melhores lugares de ${teamResults.length}. ` : ''}O lugar é dentro do escalão.
               </p>
             )}
-            <StageSearch season={seasonOf(race.date)} stage={stageCode} race={race} />
             <Button variant="secondary" block onClick={openStageResults}>
               <Trophy className="w-4 h-4" aria-hidden="true" /> Ver classificação completa
             </Button>
