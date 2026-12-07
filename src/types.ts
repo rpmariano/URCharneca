@@ -378,6 +378,9 @@ export interface AppNotification {
   created_at: string
   pinned?: boolean
   read_by: string[]
+  /** false: aparece na app mas não manda alerta a toda a equipa (ex.: inscrições confirmadas, que
+   *  têm o seu próprio alerta só para quem foi inscrito). Por omissão, true. */
+  push?: boolean
 }
 
 export const ESCALOES_ATLETISMO = [
