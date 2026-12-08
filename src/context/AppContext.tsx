@@ -1589,15 +1589,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     persistThen(
       () => saveRegistrationsAdmin(updatedRegs),
       () => restoreItems(setRegistrations, pendingRegs),
-      () =>
-        pushNotification({
-          title: `Inscrições efetuadas: ${race.title}`,
-          message: `O clube confirmou a inscrição de ${count} atleta(s) em "${race.title}".`,
-          type: 'race_open',
-          related_race_id: raceId,
-          // cada atleta inscrito recebe o seu próprio alerta (servidor); o comunicado não alerta a equipa
-          push: false,
-        })
+      // Sem comunicado à equipa: cada atleta inscrito recebe o seu próprio alerta "Inscrição confirmada" (servidor)
+      () => undefined
     )
     showToast(`${count} inscrição(ões) confirmada(s).`)
   }
@@ -1625,17 +1618,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       prev.map((r) => (ids.has(r.id) ? transformReg(r) : r))
     )
     const names = eligible.map((r) => r.athlete_name).join(', ')
+    // Confirmar inscrições não cria comunicado: só o atleta inscrito (e quem o inscreveu) recebe o alerta (servidor)
     const notice =
-      action === 'confirm'
-        ? () =>
-            pushNotification({
-              title: `Inscrições efetuadas: ${race.title}`,
-              message: `O clube confirmou a inscrição de ${names} em "${race.title}".`,
-              type: 'race_open',
-              related_race_id: raceId,
-              push: false,
-            })
-        : action === 'bib_at_club'
+      action === 'bib_at_club'
         ? () =>
             pushNotification({
               title: `Dorsais no clube: ${race.title}`,
