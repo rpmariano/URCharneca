@@ -344,6 +344,7 @@ const youthToAthleteProfile = (y: YouthAthlete): AthleteProfile => ({
   dorsais_trofeu: y.dorsais_trofeu,
   created_from_trofeu: y.created_from_trofeu,
   needs_admin_review: y.needs_admin_review,
+  inactive: y.inactive,
   trofeu_seasons: y.trofeu_seasons,
   dependents: [],
 })
@@ -1815,10 +1816,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // ---------------------------------------------------------------------------
   const pendingDorsalAthletesCount = useMemo(() => {
     const adultsPending = baseProfiles.filter(
-      (p) => p.needs_admin_review || (!(p.dorsais_trofeu?.['2026/2027'] || p.dorsal_trofeu) && p.trofeu_seasons?.includes('2026/2027'))
+      (p) => !p.inactive && (p.needs_admin_review || (!(p.dorsais_trofeu?.['2026/2027'] || p.dorsal_trofeu) && p.trofeu_seasons?.includes('2026/2027')))
     ).length
     const youthPending = youthAthletes.filter(
-      (y) => y.needs_admin_review || (!(y.dorsais_trofeu?.['2026/2027'] || y.dorsal_trofeu) && y.trofeu_seasons?.includes('2026/2027'))
+      (y) => !y.inactive && (y.needs_admin_review || (!(y.dorsais_trofeu?.['2026/2027'] || y.dorsal_trofeu) && y.trofeu_seasons?.includes('2026/2027')))
     ).length
     return adultsPending + youthPending
   }, [baseProfiles, youthAthletes])

@@ -169,10 +169,10 @@ const PanelTab: React.FC<{ onTab: (t: Tab) => void }> = ({ onTab }) => {
 
   const pendingDorsalPeople = useMemo(() => {
     const adults = profiles
-      .filter((p) => p.needs_admin_review || (!p.dorsal_trofeu && p.trofeu_seasons?.includes('2026/2027')))
+      .filter((p) => !p.inactive && (p.needs_admin_review || (!p.dorsal_trofeu && p.trofeu_seasons?.includes('2026/2027'))))
       .map((p) => ({ id: p.id, name: p.name, escalao: p.escalao, isYouth: false, seasons: p.trofeu_seasons || [] }))
     const kids = youthAthletes
-      .filter((y) => y.needs_admin_review || (!y.dorsal_trofeu && y.trofeu_seasons?.includes('2026/2027')))
+      .filter((y) => !y.inactive && (y.needs_admin_review || (!y.dorsal_trofeu && y.trofeu_seasons?.includes('2026/2027'))))
       .map((y) => ({ id: y.id, name: y.name, escalao: y.escalao, isYouth: true, seasons: y.trofeu_seasons || [] }))
     return [...adults, ...kids]
   }, [profiles, youthAthletes])
@@ -399,6 +399,7 @@ const AthletesTab: React.FC = () => {
       sortValue: (p) => formatTrofeuDorsalTag(p)?.label ?? '',
       render: (p) => {
         const t = formatTrofeuDorsalTag(p)
+        if (p.inactive) return <Tag tone="neutral">Inativo{t ? ` · ${t.label}` : ''}</Tag>
         return t ? (
           <Tag tone={t.current ? 'info' : 'neutral'}>{t.label}</Tag>
         ) : p.needs_admin_review ? (
@@ -763,6 +764,7 @@ const AthletesTab: React.FC = () => {
                   <span className="block w-full t-small text-[var(--text-2)] truncate">{accessLabel(acc)}</span>
                 )}
                 <span className="flex items-center gap-1 flex-wrap">
+                  {p.inactive && <Tag tone="neutral">Inativo</Tag>}
                   {dorsalTag ? (
                     <Tag tone={dorsalTag.current ? 'info' : 'neutral'}>{dorsalTag.label}</Tag>
                   ) : p.needs_admin_review ? (
@@ -943,6 +945,7 @@ const ChildrenTab: React.FC = () => {
       sortValue: (c) => formatTrofeuDorsalTag(c)?.label ?? '',
       render: (c) => {
         const t = formatTrofeuDorsalTag(c)
+        if (c.inactive) return <Tag tone="neutral">Inativo{t ? ` · ${t.label}` : ''}</Tag>
         return t ? (
           <Tag tone={t.current ? 'info' : 'neutral'}>{t.label}</Tag>
         ) : c.needs_admin_review ? (
@@ -1272,6 +1275,7 @@ const ChildrenTab: React.FC = () => {
                   <span className="block w-full t-small text-[var(--text-2)] truncate">{accessLabel(stc(c))}</span>
                 )}
                 <span className="flex items-center gap-1 flex-wrap">
+                  {c.inactive && <Tag tone="neutral">Inativo</Tag>}
                   {dorsalTag ? (
                     <Tag tone={dorsalTag.current ? 'info' : 'neutral'}>{dorsalTag.label}</Tag>
                   ) : c.needs_admin_review ? (

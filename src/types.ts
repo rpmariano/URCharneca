@@ -51,6 +51,8 @@ export interface YouthAthlete {
   created_from_trofeu?: boolean
   /** Alerta ativo para o administrador validar e atribuir dorsal */
   needs_admin_review?: boolean
+  /** Inativo: não está inscrito nesta época (ex.: só aparece em classificações antigas do Troféu) */
+  inactive?: boolean
   /** Épocas do Troféu em que o atleta tem participação registada */
   trofeu_seasons?: string[]
   /**
@@ -109,6 +111,8 @@ export interface AthleteProfile {
   created_from_trofeu?: boolean
   /** Alerta ativo para o administrador validar e atribuir dorsal */
   needs_admin_review?: boolean
+  /** Inativo: não está inscrito nesta época (ex.: só aparece em classificações antigas do Troféu) */
+  inactive?: boolean
   /** Épocas do Troféu em que o atleta tem participação registada */
   trofeu_seasons?: string[]
   // Contactos
