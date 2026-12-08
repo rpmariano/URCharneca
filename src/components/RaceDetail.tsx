@@ -433,13 +433,22 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
     teamCount: stageTeam.length + (teamStagePlace ? 1 : 0),
     remote: remoteStage,
   })
-  // Sem resultados depois da prova: um administrador tenta logo recolhê-los do site oficial (uma vez por visita)
+  // Sem resultados depois da prova: um administrador tenta logo recolhê-los do site oficial.
+  // Só na época em curso (é a que a recolha atualiza) e uma vez por etapa em cada sessão da app.
   const triedResultsSync = useRef(false)
+  const seasonOpen = trofeuSeason?.status === 'open'
   useEffect(() => {
-    if (resultsState !== 'waiting' || !isAdminView || !isSupabaseConfigured || triedResultsSync.current) return
+    if (resultsState !== 'waiting' || !isAdminView || !isSupabaseConfigured || !seasonOpen || triedResultsSync.current) return
     triedResultsSync.current = true
+    const tryKey = `urc_results_try_${stageKey}`
+    try {
+      if (sessionStorage.getItem(tryKey)) return
+      sessionStorage.setItem(tryKey, '1')
+    } catch {
+      // sem sessionStorage: fica só o limite por visita
+    }
     void syncTrofeuResults(true)
-  }, [resultsState, isAdminView, syncTrofeuResults])
+  }, [resultsState, isAdminView, seasonOpen, stageKey, syncTrofeuResults])
   const openStageResults = () =>
     navigate(`/trofeu/etapa/${race.trophy_stage_number}?epoca=${encodeURIComponent(seasonOf(race.date))}`)
 
