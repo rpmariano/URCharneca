@@ -276,7 +276,20 @@ export const ExplorePage: React.FC = () => {
     setCalendarOpen((v) => !v)
     if (calendarOpen) setSelectedDay(null)
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }  // Calendário aberto: escolher outro menu ou opção fora dele (categoria, pesquisa, filtros, criar) fecha-o
+  const closeCalendar = () => {
+    if (!calendarOpen) return
+    setCalendarOpen(false)
+    setSelectedDay(null)
   }
+  const prevCategory = useRef(category)
+  useEffect(() => {
+    if (prevCategory.current === category) return
+    prevCategory.current = category
+    closeCalendar()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [category])
+
 
   // ----- Dados dos Destaques -----
   const upcomingRaces = useMemo(
@@ -538,11 +551,21 @@ export const ExplorePage: React.FC = () => {
         <div className={`on-blue px-5 pt-1 space-y-3 border-b-[3px] border-[var(--hdr-bg)] ${desktop ? 'pb-4' : 'pb-0'}`}>
           <div className="flex items-center gap-2">
             <div className="flex-1 min-w-0">
-              <SearchPill value={query} onChange={setQuery} placeholder="Procurar" />
+              <SearchPill
+                value={query}
+                onChange={(v) => {
+                  setQuery(v)
+                  if (v.trim()) closeCalendar()
+                }}
+                placeholder="Procurar"
+              />
             </div>
             <button
               type="button"
-              onClick={() => setFiltersOpen(true)}
+              onClick={() => {
+                closeCalendar()
+                setFiltersOpen(true)
+              }}
               aria-label={dateFilterActive ? 'Filtros (ativos)' : 'Filtros'}
               className={`relative h-12 px-3.5 border-2 border-[#ffffff] t-small t-strong inline-flex items-center gap-2 shrink-0 pressable ${
                 dateFilterActive ? 'bg-[#ffffff] text-[#004c94]' : 'bg-transparent text-[#ffffff] hover:bg-[#ffffff]/15'
@@ -553,7 +576,14 @@ export const ExplorePage: React.FC = () => {
               {dateFilterActive && <span className="absolute -top-1.5 -right-1.5 w-3 h-3 bg-[var(--club-yellow)] border-2 border-[#004c94]" aria-hidden="true" />}
             </button>
             {isAdminView && (
-              <HeaderButton label="Criar" onClick={() => setCreateOpen(true)} className="!w-12 !h-12">
+              <HeaderButton
+                label="Criar"
+                onClick={() => {
+                  closeCalendar()
+                  setCreateOpen(true)
+                }}
+                className="!w-12 !h-12"
+              >
                 <Plus className="w-6 h-6" aria-hidden="true" />
               </HeaderButton>
             )}
