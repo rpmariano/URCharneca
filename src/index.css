@@ -736,3 +736,72 @@ textarea:focus-visible {
 ::-webkit-scrollbar-thumb {
   background: var(--border-card-strong);
 }
+
+/* Explorar (telemóvel): separadores sublinhados a dourado no bloco azul e, por baixo, as pílulas do
+   submenu de Provas. O sublinhado do separador ativo e a pílula escolhida mostram a ligação. */
+.explore-tabs {
+  display: flex;
+  gap: 22px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.explore-tabs::-webkit-scrollbar {
+  display: none;
+}
+.explore-tab {
+  min-height: 44px;
+  padding: 0 1px;
+  border-bottom: 3px solid transparent;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 17px;
+  white-space: nowrap;
+  color: var(--hdr-fg-2);
+  cursor: pointer;
+  transition: color 150ms, border-color 150ms;
+}
+.explore-tab:hover {
+  color: var(--hdr-fg);
+}
+.explore-tab[aria-selected='true'] {
+  color: var(--hdr-fg);
+  border-bottom-color: var(--gold);
+}
+.explore-pills {
+  display: flex;
+  gap: 6px;
+  padding: 12px 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--rule);
+}
+.explore-pills::-webkit-scrollbar {
+  display: none;
+}
+.explore-pill {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text-1);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 150ms, color 150ms;
+}
+.explore-pill:hover {
+  background: color-mix(in srgb, var(--run) 8%, transparent);
+}
+.explore-pill[aria-pressed='true'] {
+  background: var(--run);
+  border-color: var(--run);
+  color: #ffffff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .explore-tab,
+  .explore-pill {
+    transition: none;
+  }
+}
