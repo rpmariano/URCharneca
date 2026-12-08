@@ -22,7 +22,8 @@ import { openCreateNotice, openCreateRace } from '../utils/appEvents'
 import { isDistanceTbd, raceTime, raceTitleParts, tidyText } from '../utils/display'
 import { buildBibListPdf, buildBibRows } from '../utils/bibList'
 import { saveFile } from '../utils/saveFile'
-import { stageResultsState, teamFromStage } from '../utils/stageResultsState'
+import { canRefreshStageResults, stageResultsState, teamFromStage } from '../utils/stageResultsState'
+import { RefreshStageResultsButton } from './RefreshStageResultsButton'
 import { fetchStageResults } from '../services/trofeuResultsService'
 import { isSupabaseConfigured } from '../lib/supabaseClient'
 import type { TrofeuStageResults } from '../types'
@@ -449,6 +450,14 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
     }
     void syncTrofeuResults(true)
   }, [resultsState, isAdminView, seasonOpen, stageKey, syncTrofeuResults])
+  // Atualizar à mão (admin): depois da recolha, o efeito acima volta a ler a classificação
+  const canRefreshResults = canRefreshStageResults({
+    isAdmin: isAdminView,
+    supabase: isSupabaseConfigured,
+    seasonStatus: trofeuSeason?.status,
+    raceDate: race.date,
+    today,
+  })
   const openStageResults = () =>
     navigate(`/trofeu/etapa/${race.trophy_stage_number}?epoca=${encodeURIComponent(seasonOf(race.date))}`)
 
@@ -756,6 +765,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
             <Button variant="secondary" block onClick={openStageResults}>
               <Trophy className="w-4 h-4" aria-hidden="true" /> Ver classificação completa
             </Button>
+            {canRefreshResults && <RefreshStageResultsButton block />}
           </section>
         )}
 
