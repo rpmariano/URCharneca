@@ -482,7 +482,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
     }
     void syncTrofeuResults(true)
   }, [resultsState, isAdminView, seasonOpen, stageKey, syncTrofeuResults])
-  // Atualizar à mão (admin): depois da recolha, o efeito acima volta a ler a classificação
+  // Atualizar à mão (qualquer membro com conta): depois da recolha, o efeito acima volta a ler a classificação
   const canRefreshResults = canRefreshStageResults({
     member: isAuthenticated,
     supabase: isSupabaseConfigured,

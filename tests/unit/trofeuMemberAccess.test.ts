@@ -21,3 +21,18 @@ describe('memberAccess (atletas a sincronizar o Troféu)', () => {
     expect(memberAccess({ historyImport: false, docs: false, raceId: undefined, season: 2026 }).ok).toBe(false)
   })
 })
+
+describe('memberCooldownOk (um pedido de atleta a cada 10 minutos)', () => {
+  const TEN = 10 * 60 * 1000
+  const now = Date.parse('2026-12-08T18:00:00Z')
+  it('sem pedido anterior: deixa', async () => {
+    const { memberCooldownOk } = await import('../../supabase/functions/trofeu-sync/parse')
+    expect(memberCooldownOk(null, now, TEN)).toBe(true)
+    expect(memberCooldownOk('lixo', now, TEN)).toBe(true)
+  })
+  it('há menos de 10 minutos: recusa; há 10 ou mais: deixa', async () => {
+    const { memberCooldownOk } = await import('../../supabase/functions/trofeu-sync/parse')
+    expect(memberCooldownOk('2026-12-08T17:55:00Z', now, TEN)).toBe(false)
+    expect(memberCooldownOk('2026-12-08T17:50:00Z', now, TEN)).toBe(true)
+  })
+})

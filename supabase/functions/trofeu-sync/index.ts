@@ -31,6 +31,7 @@ import {
   croquiDistances,
   type CroquiStart,
   memberAccess,
+  memberCooldownOk,
   extractPdfJpegs,
   isPlaceholderDistances,
   parseCroquiStarts,
@@ -589,8 +590,9 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
   if (adminErr) throw new HttpError(401, 'Sessão inválida ou expirada. Volta a iniciar sessão.')
   let member = isAdmin === true
   if (!member) {
-    const { data: myId } = await userClient.rpc('my_profile_id')
-    member = typeof myId === 'string' && myId.length > 0
+    // Adultos com login e menores com conta própria (os mesmos que a app trata como autenticados)
+    const { data: myIds } = await userClient.rpc('my_ids')
+    member = Array.isArray(myIds) && myIds.length > 0
   }
   if (!member) throw new HttpError(403, 'Só membros da equipa com conta podem atualizar o Troféu.')
 
@@ -610,11 +612,12 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
   } catch {
     throw new HttpError(400, 'Corpo do pedido inválido: esperava JSON.')
   }
-  const dryRun = body.dry_run === true
-  const scanAhead = Math.min(
-    MAX_SCAN_AHEAD,
-    Math.max(1, typeof body.scan_ahead === 'number' ? Math.floor(body.scan_ahead) : DEFAULT_SCAN_AHEAD),
-  )
+  // Ensaio e procura alargada só para administradores: um ensaio não grava nada e escaparia ao intervalo
+  const dryRun = isAdmin === true && body.dry_run === true
+  const scanAhead =
+    isAdmin === true
+      ? Math.min(MAX_SCAN_AHEAD, Math.max(1, typeof body.scan_ahead === 'number' ? Math.floor(body.scan_ahead) : DEFAULT_SCAN_AHEAD))
+      : DEFAULT_SCAN_AHEAD
 
   const db: Db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
 
@@ -622,14 +625,27 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
   if (isAdmin !== true) {
     const access = memberAccess({ historyImport: body.history_import === true, docs: body.docs === true, raceId: body.race_id, season: body.season })
     if (!access.ok) throw new HttpError(403, access.message)
-    const since = Date.now() - MEMBER_COOLDOWN_MS
+    // O pedido marca logo a hora, mesmo que o site ainda não tenha nada: o intervalo conta sempre
+    const now = Date.now()
+    const stamp = new Date(now).toISOString()
     if (body.docs === true) {
-      const { data: r } = await db.from('races').select('last_doc_check_at').eq('id', body.race_id as string).maybeSingle()
-      if (r?.last_doc_check_at && Date.parse(r.last_doc_check_at) > since) throw new HttpError(429, COOLDOWN_MESSAGE)
+      const raceId = body.race_id as string
+      const { data: r } = await db.from('races').select('last_doc_check_at').eq('id', raceId).eq('category', 'trofeu_cascais').maybeSingle()
+      if (!r) throw new HttpError(404, 'Prova não encontrada.')
+      if (!memberCooldownOk(r.last_doc_check_at, now, MEMBER_COOLDOWN_MS)) throw new HttpError(429, COOLDOWN_MESSAGE)
+      await db.from('races').update({ last_doc_check_at: stamp }).eq('id', raceId)
     } else {
-      const { data: g } = await db.from('trofeu_general_standings').select('synced_at').order('synced_at', { ascending: false }).limit(1)
-      const last = g?.[0]?.synced_at
-      if (last && Date.parse(last) > since) throw new HttpError(429, COOLDOWN_MESSAGE)
+      const { data: s } = await db
+        .from('trofeu_seasons')
+        .select('season,last_member_request_at')
+        .eq('status', 'open')
+        .order('season', { ascending: false })
+        .limit(1)
+      const open = s?.[0]
+      if (open) {
+        if (!memberCooldownOk(open.last_member_request_at, now, MEMBER_COOLDOWN_MS)) throw new HttpError(429, COOLDOWN_MESSAGE)
+        await db.from('trofeu_seasons').update({ last_member_request_at: stamp }).eq('season', open.season)
+      }
     }
   }
 
