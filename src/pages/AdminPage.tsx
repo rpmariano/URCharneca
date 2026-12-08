@@ -39,6 +39,7 @@ import { Sheet } from '../components/Sheet'
 import { PhotoZoom } from '../components/PhotoZoom'
 import { PushCoverageSection } from '../components/PushCoverageSection'
 import { dorsalsBySeason } from '../utils/trofeuDorsals'
+import { matchesMember } from '../utils/teamDirectory'
 import { useAccessOverview } from '../hooks/useAccessOverview'
 import { accessLabel, accessStatus, formatLastAccess } from '../utils/accessStatus'
 import {
@@ -60,6 +61,10 @@ import {
 } from '../components/ui'
 
 type Tab = 'panel' | 'athletes' | 'children' | 'regs' | 'agenda'
+
+/** Época do Troféu em curso (a pesquisa por dorsal começa por aqui). */
+/** Época do Troféu de hoje (calculada em cada pesquisa: uma sessão pode atravessar o 1 de agosto). */
+const trofeuSeason = () => seasonOf(todayISO())
 
 function formatTrofeuDorsalTag(person: { dorsal_trofeu?: string; dorsais_trofeu?: Record<string, string> }) {
   const cur = person.dorsais_trofeu?.['2026/2027'] || person.dorsal_trofeu
@@ -164,10 +169,10 @@ const PanelTab: React.FC<{ onTab: (t: Tab) => void }> = ({ onTab }) => {
 
   const pendingDorsalPeople = useMemo(() => {
     const adults = profiles
-      .filter((p) => p.needs_admin_review || (!p.dorsal_trofeu && p.trofeu_seasons?.includes('2026/2027')))
+      .filter((p) => !p.inactive && (p.needs_admin_review || (!p.dorsal_trofeu && p.trofeu_seasons?.includes('2026/2027'))))
       .map((p) => ({ id: p.id, name: p.name, escalao: p.escalao, isYouth: false, seasons: p.trofeu_seasons || [] }))
     const kids = youthAthletes
-      .filter((y) => y.needs_admin_review || (!y.dorsal_trofeu && y.trofeu_seasons?.includes('2026/2027')))
+      .filter((y) => !y.inactive && (y.needs_admin_review || (!y.dorsal_trofeu && y.trofeu_seasons?.includes('2026/2027'))))
       .map((y) => ({ id: y.id, name: y.name, escalao: y.escalao, isYouth: true, seasons: y.trofeu_seasons || [] }))
     return [...adults, ...kids]
   }, [profiles, youthAthletes])
@@ -353,7 +358,8 @@ const AthletesTab: React.FC = () => {
           p.name.toLowerCase().includes(s) ||
           p.escalao.toLowerCase().includes(s) ||
           p.nif.includes(s) ||
-          (p.dorsal_trofeu && p.dorsal_trofeu.toLowerCase().includes(s))
+          // dorsal do Troféu (desta época ou de anteriores): "1129", "#1129" ou o início do número
+          matchesMember({ kind: 'adult', id: p.id, name: '', dorsal_trofeu: p.dorsal_trofeu, dorsais_trofeu: p.dorsais_trofeu }, q, trofeuSeason())
       )
       .sort((a, b) => a.name.localeCompare(b.name))
   }, [profiles, q])
@@ -393,6 +399,7 @@ const AthletesTab: React.FC = () => {
       sortValue: (p) => formatTrofeuDorsalTag(p)?.label ?? '',
       render: (p) => {
         const t = formatTrofeuDorsalTag(p)
+        if (p.inactive) return <Tag tone="neutral">Inativo{t ? ` · ${t.label}` : ''}</Tag>
         return t ? (
           <Tag tone={t.current ? 'info' : 'neutral'}>{t.label}</Tag>
         ) : p.needs_admin_review ? (
@@ -643,7 +650,7 @@ const AthletesTab: React.FC = () => {
                 className="desk-field desk-field-icon w-full"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Pesquisar nome, escalão, NIF  ( / )"
+                placeholder="Pesquisar nome, escalão, NIF ou dorsal  ( / )"
                 aria-label="Pesquisar atletas"
               />
             </div>
@@ -714,7 +721,7 @@ const AthletesTab: React.FC = () => {
             className={`${inputClass} pl-11`}
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Nome, escalão ou NIF"
+            placeholder="Nome, escalão, NIF ou dorsal"
             aria-label="Pesquisar atletas"
           />
         </div>
@@ -757,6 +764,7 @@ const AthletesTab: React.FC = () => {
                   <span className="block w-full t-small text-[var(--text-2)] truncate">{accessLabel(acc)}</span>
                 )}
                 <span className="flex items-center gap-1 flex-wrap">
+                  {p.inactive && <Tag tone="neutral">Inativo</Tag>}
                   {dorsalTag ? (
                     <Tag tone={dorsalTag.current ? 'info' : 'neutral'}>{dorsalTag.label}</Tag>
                   ) : p.needs_admin_review ? (
@@ -905,7 +913,14 @@ const ChildrenTab: React.FC = () => {
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase()
     return youthAthletes.filter((c) => {
-      if (s && !c.name.toLowerCase().includes(s) && !c.escalao.toLowerCase().includes(s) && !guardiansOf(c).some((g) => g.name.toLowerCase().includes(s))) return false
+      if (
+        s &&
+        !c.name.toLowerCase().includes(s) &&
+        !c.escalao.toLowerCase().includes(s) &&
+        !guardiansOf(c).some((g) => g.name.toLowerCase().includes(s)) &&
+        !matchesMember({ kind: 'child', id: c.id, name: '', dorsal_trofeu: c.dorsal_trofeu, dorsais_trofeu: c.dorsais_trofeu }, q, trofeuSeason())
+      )
+        return false
       if (mode === 'noguardian') return !c.can_self_manage && c.associated_adult_ids.length === 0
       if (mode === 'self') return Boolean(c.can_self_manage)
       if (mode === 'nodorsal') return !formatTrofeuDorsalTag(c)
@@ -930,6 +945,7 @@ const ChildrenTab: React.FC = () => {
       sortValue: (c) => formatTrofeuDorsalTag(c)?.label ?? '',
       render: (c) => {
         const t = formatTrofeuDorsalTag(c)
+        if (c.inactive) return <Tag tone="neutral">Inativo{t ? ` · ${t.label}` : ''}</Tag>
         return t ? (
           <Tag tone={t.current ? 'info' : 'neutral'}>{t.label}</Tag>
         ) : c.needs_admin_review ? (
@@ -1160,7 +1176,7 @@ const ChildrenTab: React.FC = () => {
                 className="desk-field desk-field-icon w-full"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Pesquisar nome, escalão, responsável  ( / )"
+                placeholder="Pesquisar nome, escalão, responsável ou dorsal  ( / )"
                 aria-label="Pesquisar crianças"
               />
             </div>
@@ -1259,6 +1275,7 @@ const ChildrenTab: React.FC = () => {
                   <span className="block w-full t-small text-[var(--text-2)] truncate">{accessLabel(stc(c))}</span>
                 )}
                 <span className="flex items-center gap-1 flex-wrap">
+                  {c.inactive && <Tag tone="neutral">Inativo</Tag>}
                   {dorsalTag ? (
                     <Tag tone={dorsalTag.current ? 'info' : 'neutral'}>{dorsalTag.label}</Tag>
                   ) : c.needs_admin_review ? (

@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import type { AthleteProfile, UserRole, YouthAthlete } from '../types'
 import { ESCALOES_ATLETISMO } from '../types'
 import { estimateEscalao } from '../utils/formatters'
-import { Button, Field, Segmented, inputClass } from './ui'
+import { Button, Field, Segmented, Toggle, inputClass } from './ui'
 import { PhotoField } from './PhotoField'
 
 const SHIRTS: AthleteProfile['shirt_size'][] = ['XS', 'S', 'M', 'L', 'XL', 'XXL']
@@ -191,6 +191,14 @@ export const AthleteForm: React.FC<{
           }))
         }
       />
+      {allowRole && (
+        <Toggle
+          checked={!v.inactive}
+          onChange={(on) => set('inactive', !on)}
+          label="Ativo nesta época"
+          hint="Desligado: não está inscrito este ano e não aparece na página Equipa."
+        />
+      )}
       <div className="grid grid-cols-2 gap-3">
         <Field label="Contacto de emergência">
           <input className={inputClass} value={v.emergency_name || ''} onChange={(e) => set('emergency_name', e.target.value || undefined)} />
@@ -356,6 +364,14 @@ export const ChildForm: React.FC<{
           }))
         }
       />
+      {allowSelfManageControl && (
+        <Toggle
+          checked={!v.inactive}
+          onChange={(on) => set('inactive', !on)}
+          label="Ativo nesta época"
+          hint="Desligado: não está inscrito este ano e não aparece na página Equipa."
+        />
+      )}
       <Field label="Notas médicas / alergias">
         <textarea rows={2} className={inputClass} value={v.medical_notes || ''} onChange={(e) => set('medical_notes', e.target.value || undefined)} />
       </Field>

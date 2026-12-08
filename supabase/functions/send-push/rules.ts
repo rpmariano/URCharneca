@@ -18,3 +18,9 @@ export function noticeUrl(relatedRaceId: string | null | undefined): string {
 export function registrationPeople(reg: { athlete_id: string | null; dependent_id: string | null }): string[] {
   return [...new Set([reg.athlete_id, reg.dependent_id].filter((v): v is string => Boolean(v)))]
 }
+
+/** Comunicados só para administradores (ex.: atletas novos detetados no Troféu): não vão à equipa. */
+export const ADMIN_ONLY_NOTICE_TYPES: readonly string[] = ['athlete_detected']
+export function isAdminOnlyNotice(type: string | null | undefined): boolean {
+  return ADMIN_ONLY_NOTICE_TYPES.includes(type ?? '')
+}

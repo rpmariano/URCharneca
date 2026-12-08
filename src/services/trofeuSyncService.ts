@@ -1,4 +1,5 @@
 import { plural } from '../utils/formatters'
+import { seasonOf, todayISO } from '../utils/dates'
 import {
   buildTrofeuRaces2026_2027,
   getTrofeuEscalao2026,
@@ -229,6 +230,8 @@ export async function runTrofeuSync(input: TrofeuSyncInput): Promise<TrofeuSyncO
     }
   }
 
+  // Época em curso: quem só aparece em épocas antigas fica inativo (não está inscrito este ano)
+  const currentSeason = seasonOf(todayISO())
   const nextSeasons: TrofeuSeasonData[] = input.currentSeasons.map((seasonData) => {
     const sId = seasonData.season
     const updatedStandings = seasonData.athlete_standings.map((st) => {
@@ -277,6 +280,7 @@ export async function runTrofeuSync(input: TrofeuSyncInput): Promise<TrofeuSyncO
         if (!matchedAdult.trofeu_seasons?.includes(sId)) {
           matchedAdult.trofeu_seasons = [...(matchedAdult.trofeu_seasons || []), sId]
         }
+        if (sId === currentSeason) matchedAdult.inactive = false
         const seasonDorsal = getSeasonDorsal(matchedAdult, sId) || st.dorsal
         if (seasonDorsal) setSeasonDorsal(matchedAdult, sId, seasonDorsal)
         return {
@@ -291,6 +295,7 @@ export async function runTrofeuSync(input: TrofeuSyncInput): Promise<TrofeuSyncO
         if (!matchedChild.trofeu_seasons?.includes(sId)) {
           matchedChild.trofeu_seasons = [...(matchedChild.trofeu_seasons || []), sId]
         }
+        if (sId === currentSeason) matchedChild.inactive = false
         const seasonDorsal = getSeasonDorsal(matchedChild, sId) || st.dorsal
         if (seasonDorsal) setSeasonDorsal(matchedChild, sId, seasonDorsal)
         return {
@@ -319,7 +324,8 @@ export async function runTrofeuSync(input: TrofeuSyncInput): Promise<TrofeuSyncO
           dorsal_trofeu: sId === '2026/2027' ? st.dorsal : undefined,
           dorsais_trofeu: st.dorsal ? { [sId]: st.dorsal } : undefined,
           created_from_trofeu: true,
-          needs_admin_review: !st.dorsal,
+          needs_admin_review: !st.dorsal && sId === currentSeason,
+          inactive: sId !== currentSeason,
           trofeu_seasons: [sId],
           associated_adult_ids: [],
         }
@@ -350,7 +356,8 @@ export async function runTrofeuSync(input: TrofeuSyncInput): Promise<TrofeuSyncO
           dorsal_trofeu: sId === '2026/2027' ? st.dorsal : undefined,
           dorsais_trofeu: st.dorsal ? { [sId]: st.dorsal } : undefined,
           created_from_trofeu: true,
-          needs_admin_review: !st.dorsal,
+          needs_admin_review: !st.dorsal && sId === currentSeason,
+          inactive: sId !== currentSeason,
           trofeu_seasons: [sId],
           dependents: [],
         }
@@ -372,17 +379,7 @@ export async function runTrofeuSync(input: TrofeuSyncInput): Promise<TrofeuSyncO
   })
 
   const totalNewAthletes = createdAdultsNames.length + createdYouthNames.length
-  if (totalNewAthletes > 0) {
-    const sample = [...createdAdultsNames, ...createdYouthNames].slice(0, 6).join(', ')
-    const extra = totalNewAthletes > 6 ? ` e mais ${totalNewAthletes - 6}` : ''
-    newNotifications.push({
-      title: `⚠️ ${totalNewAthletes} ${plural(totalNewAthletes, 'novo atleta detetado', 'novos atletas detetados')} no Troféu de Cascais`,
-      message: `Foram encontrados na classificação oficial da U.R. Charneca atletas que ainda não existiam na app (${sample}${extra}). Os perfis foram pré-criados automaticamente — os administradores devem confirmar os dados e atribuir o ID de Dorsal de cada atleta.`,
-      type: 'athlete_detected',
-      created_by_name: 'Sincronização Troféu Cascais',
-      pinned: true,
-    })
-  }
+  // Sem comunicado: os atletas novos ficam no resumo da sincronização e no aviso de dorsais em Gerir
 
   const summaryParts: string[] = []
   if (racesCreated > 0) summaryParts.push(`${racesCreated} ${plural(racesCreated, 'prova criada', 'provas criadas')}`)

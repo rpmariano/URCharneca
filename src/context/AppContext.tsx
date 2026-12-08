@@ -64,6 +64,7 @@ import { isSupabaseConfigured, supabase } from '../lib/supabaseClient'
 import { TRANSPORT_LABELS } from '../types'
 import { computeVanAllocation, formatShortDate } from '../utils/formatters'
 import { todayISO } from '../utils/dates'
+import { isAdminOnlyNotice } from '../utils/noticeGroups'
 import { canDeleteChild, canRemoveGuardian, linkableChildren, type LinkableChild } from '../utils/childGuardianship'
 
 /** v7: gestão de múltiplos veículos, lugares vagos e condutores por prova */
@@ -343,6 +344,7 @@ const youthToAthleteProfile = (y: YouthAthlete): AthleteProfile => ({
   dorsais_trofeu: y.dorsais_trofeu,
   created_from_trofeu: y.created_from_trofeu,
   needs_admin_review: y.needs_admin_review,
+  inactive: y.inactive,
   trofeu_seasons: y.trofeu_seasons,
   dependents: [],
 })
@@ -946,9 +948,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(role === 'admin' ? 'Vista de Administrador' : 'Vista de Atleta', 'info')
   }
 
+  // Avisos internos (ex.: atletas novos detetados no Troféu) só aparecem a administradores
+  const teamNotifications = useMemo(
+    () => (currentUser.role === 'admin' ? notifications : notifications.filter((n) => !isAdminOnlyNotice(n.type))),
+    [notifications, currentUser.role]
+  )
   const unreadNotificationsCount = useMemo(
-    () => notifications.filter((n) => !n.read_by.includes(currentUser.id)).length,
-    [notifications, currentUser.id]
+    () => teamNotifications.filter((n) => !n.read_by.includes(currentUser.id)).length,
+    [teamNotifications, currentUser.id]
   )
 
   const pushNotification = (n: Omit<AppNotification, 'id' | 'created_at' | 'created_by_name' | 'read_by'>) => {
@@ -1589,15 +1596,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     persistThen(
       () => saveRegistrationsAdmin(updatedRegs),
       () => restoreItems(setRegistrations, pendingRegs),
-      () =>
-        pushNotification({
-          title: `Inscrições efetuadas: ${race.title}`,
-          message: `O clube confirmou a inscrição de ${count} atleta(s) em "${race.title}".`,
-          type: 'race_open',
-          related_race_id: raceId,
-          // cada atleta inscrito recebe o seu próprio alerta (servidor); o comunicado não alerta a equipa
-          push: false,
-        })
+      // Sem comunicado à equipa: cada atleta inscrito recebe o seu próprio alerta "Inscrição confirmada" (servidor)
+      () => undefined
     )
     showToast(`${count} inscrição(ões) confirmada(s).`)
   }
@@ -1625,17 +1625,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       prev.map((r) => (ids.has(r.id) ? transformReg(r) : r))
     )
     const names = eligible.map((r) => r.athlete_name).join(', ')
+    // Confirmar inscrições não cria comunicado: só o atleta inscrito (e quem o inscreveu) recebe o alerta (servidor)
     const notice =
-      action === 'confirm'
-        ? () =>
-            pushNotification({
-              title: `Inscrições efetuadas: ${race.title}`,
-              message: `O clube confirmou a inscrição de ${names} em "${race.title}".`,
-              type: 'race_open',
-              related_race_id: raceId,
-              push: false,
-            })
-        : action === 'bib_at_club'
+      action === 'bib_at_club'
         ? () =>
             pushNotification({
               title: `Dorsais no clube: ${race.title}`,
@@ -1824,10 +1816,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // ---------------------------------------------------------------------------
   const pendingDorsalAthletesCount = useMemo(() => {
     const adultsPending = baseProfiles.filter(
-      (p) => p.needs_admin_review || (!(p.dorsais_trofeu?.['2026/2027'] || p.dorsal_trofeu) && p.trofeu_seasons?.includes('2026/2027'))
+      (p) => !p.inactive && (p.needs_admin_review || (!(p.dorsais_trofeu?.['2026/2027'] || p.dorsal_trofeu) && p.trofeu_seasons?.includes('2026/2027')))
     ).length
     const youthPending = youthAthletes.filter(
-      (y) => y.needs_admin_review || (!(y.dorsais_trofeu?.['2026/2027'] || y.dorsal_trofeu) && y.trofeu_seasons?.includes('2026/2027'))
+      (y) => !y.inactive && (y.needs_admin_review || (!(y.dorsais_trofeu?.['2026/2027'] || y.dorsal_trofeu) && y.trofeu_seasons?.includes('2026/2027')))
     ).length
     return adultsPending + youthPending
   }, [baseProfiles, youthAthletes])
@@ -2144,7 +2136,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         races: racesWithHistory,
         registrations,
         events,
-        notifications,
+        notifications: teamNotifications,
         currentUser,
         teamDirectory,
         personName,

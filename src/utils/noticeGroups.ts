@@ -61,3 +61,9 @@ export function visibleNotices<T extends { id: string; read_by: string[] }>(
   if (filter === 'all') return notices
   return notices.filter((n) => !n.read_by.includes(userId) || keptIds.has(n.id))
 }
+
+/** Tipos de comunicado só para administradores (igual a ADMIN_ONLY_NOTICE_TYPES da send-push). */
+export const ADMIN_ONLY_NOTICE_TYPES: readonly string[] = ['athlete_detected']
+export function isAdminOnlyNotice(type: string | null | undefined): boolean {
+  return ADMIN_ONLY_NOTICE_TYPES.includes(type ?? '')
+}

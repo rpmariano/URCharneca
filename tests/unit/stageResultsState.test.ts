@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canRefreshStageResults, stageResultsState, teamFromStage } from '../../src/utils/stageResultsState'
+import { canRefreshStageResults, stageResultsState, teamFromStage, teamStageSummary } from '../../src/utils/stageResultsState'
 import type { TrofeuPublicStageAthlete } from '../../src/types'
 
 const A = (o: Partial<TrofeuPublicStageAthlete>): TrofeuPublicStageAthlete => ({
@@ -45,5 +45,20 @@ describe('canRefreshStageResults', () => {
     expect(canRefreshStageResults({ ...base, seasonStatus: undefined })).toBe(false)
     expect(canRefreshStageResults({ ...base, raceDate: '2027-01-10' })).toBe(false)
     expect(canRefreshStageResults({ ...base, raceDate: undefined })).toBe(false)
+  })
+})
+
+describe('teamStageSummary', () => {
+  const text = (parts: { text: string }[]) => parts.map((p) => p.text).join('')
+  it('o total de atletas vai na frase do clube, a negrito (não ao lado do título)', () => {
+    const parts = teamStageSummary({ pos: 5, of: 23, points: 210 }, 48)
+    expect(text(parts)).toBe('A U.R. Charneca ficou em 5.º lugar entre 23 clubes, com 210 pontos e 48 atletas.')
+    expect(parts.filter((p) => p.strong).map((p) => p.text)).toEqual(['5.º lugar', '48 atletas'])
+  })
+  it('singular e casos sem lugar ou sem atletas', () => {
+    expect(text(teamStageSummary({ pos: 1, of: 20, points: 15 }, 1))).toBe('A U.R. Charneca ficou em 1.º lugar entre 20 clubes, com 15 pontos e 1 atleta.')
+    expect(text(teamStageSummary({ pos: 2, of: 20, points: 90 }, 0))).toBe('A U.R. Charneca ficou em 2.º lugar entre 20 clubes, com 90 pontos.')
+    expect(text(teamStageSummary(undefined, 12))).toBe('12 atletas da U.R. Charneca nesta prova.')
+    expect(teamStageSummary(undefined, 0)).toEqual([])
   })
 })

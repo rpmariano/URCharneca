@@ -22,7 +22,7 @@ import { openCreateNotice, openCreateRace } from '../utils/appEvents'
 import { isDistanceTbd, raceTime, raceTitleParts, tidyText } from '../utils/display'
 import { buildBibListPdf, buildBibRows } from '../utils/bibList'
 import { saveFile } from '../utils/saveFile'
-import { canRefreshStageResults, stageResultsState, teamFromStage } from '../utils/stageResultsState'
+import { canRefreshStageResults, stageResultsState, teamFromStage, teamStageSummary } from '../utils/stageResultsState'
 import { RefreshStageResultsButton } from './RefreshStageResultsButton'
 import { fetchStageResults } from '../services/trofeuResultsService'
 import { isSupabaseConfigured } from '../lib/supabaseClient'
@@ -715,7 +715,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
             Igual em todas as etapas; antes da prova ou sem resultados publicados, diz porquê. */}
         {stageCode && (
           <section className="py-6 space-y-3" aria-busy={resultsState === 'loading' || isSyncingTrofeuResults}>
-            <SectionTitle title="Classificação" count={stageTeam.length || undefined} />
+            <SectionTitle title="Classificação" />
             {resultsState === 'upcoming' && (
               <p className="t-small text-[var(--text-2)]">A classificação desta etapa aparece aqui depois da prova, a {formatShortDate(race.date)}.</p>
             )}
@@ -735,9 +735,11 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                 Não há resultados da U.R. Charneca nesta prova. Os outros clubes estão na classificação completa.
               </p>
             )}
-            {teamStagePlace && (
+            {(teamStagePlace || stageTeam.length > 0) && (
               <p className="t-body text-[var(--text-1)]">
-                A U.R. Charneca ficou em <span className="t-strong">{teamStagePlace.pos}.º lugar</span> entre {teamStagePlace.of} clubes, com {teamStagePlace.points} pontos.
+                {teamStageSummary(teamStagePlace, stageTeam.length).map((part, i) =>
+                  part.strong ? <span key={i} className="t-strong">{part.text}</span> : <React.Fragment key={i}>{part.text}</React.Fragment>
+                )}
               </p>
             )}
             {stageTeam.length > 0 && (
