@@ -673,7 +673,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
           </section>
         )}
         {mapOpen && (
-          <PhotoSheet name="Percurso" alt={`Mapa do percurso: ${mapOpen.caption}`} photo={mapOpen.url} caption={mapOpen.caption} onClose={() => setMapOpen(null)} />
+          <PhotoSheet name="Percurso" ariaLabel="Mapa do percurso" alt={`Mapa do percurso: ${mapOpen.caption}`} photo={mapOpen.url} caption={mapOpen.caption} onClose={() => setMapOpen(null)} />
         )}
 
         {/* Sobre */}

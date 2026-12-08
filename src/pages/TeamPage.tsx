@@ -130,7 +130,6 @@ export const TeamPage: React.FC = () => {
                   {/* Foto e nome: tocar abre a foto em grande (se houver) */}
                   <ZoomTarget
                     photo={m.photo_url || undefined}
-                    label={`Ver a foto de ${m.name} em grande`}
                     onOpen={() => setZoom({ member: m, caption: detail })}
                   >
                     <Avatar name={m.name} photo={m.photo_url || undefined} child={m.kind === 'child'} size={44} />
@@ -173,15 +172,12 @@ export const TeamPage: React.FC = () => {
 }
 
 /** Avatar + nome: com foto é um botão que a abre em grande; sem foto é só texto. */
-const ZoomTarget: React.FC<{ photo?: string; label: string; onOpen: () => void; children: React.ReactNode }> = ({
-  photo,
-  label,
-  onOpen,
-  children,
-}) =>
+const ZoomTarget: React.FC<{ photo?: string; onOpen: () => void; children: React.ReactNode }> = ({ photo, onOpen, children }) =>
   photo ? (
-    <button type="button" onClick={onOpen} aria-label={label} className="row-link min-w-0 grid grid-cols-[44px_minmax(0,1fr)] gap-3 items-center text-left cursor-zoom-in">
+    // Sem aria-label: o leitor de ecrã lê o nome, o escalão e o dorsal, mais o aviso "ver foto"
+    <button type="button" onClick={onOpen} className="row-link min-w-0 grid grid-cols-[44px_minmax(0,1fr)] gap-3 items-center text-left cursor-zoom-in">
       {children}
+      <span className="sr-only"> (ver foto em grande)</span>
     </button>
   ) : (
     <div className="min-w-0 grid grid-cols-[44px_minmax(0,1fr)] gap-3 items-center">{children}</div>
