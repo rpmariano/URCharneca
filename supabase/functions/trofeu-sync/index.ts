@@ -28,6 +28,7 @@ import {
   parseStageDocuments,
   type StageDocument,
   croquiDistances,
+  type CroquiStart,
   isPlaceholderDistances,
   parseCroquiStarts,
   validateHistoryCompetitions,
@@ -226,16 +227,19 @@ async function fetchStageDocuments(competitionId: number): Promise<StageDocument
   return parseStageDocuments(await second.text())
 }
 
-/** Distâncias lidas do croqui (PDF). null se não for possível ler. */
-async function distancesFromCroqui(url: string): Promise<{ distances: string[]; children: string[] } | null> {
+/** Distâncias e partidas (hora, metros, escalões) lidas do croqui (PDF). null se não for possível ler. */
+async function distancesFromCroqui(
+  url: string
+): Promise<{ distances: string[]; children: string[]; starts: CroquiStart[] } | null> {
   try {
     const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
     if (!res.ok) return null
     const bytes = new Uint8Array(await res.arrayBuffer())
     if (String.fromCharCode(...bytes.slice(0, 4)) !== '%PDF') return null
     const { text } = await extractText(await getDocumentProxy(bytes), { mergePages: true })
-    const out = croquiDistances(parseCroquiStarts(Array.isArray(text) ? text.join(' ') : text))
-    return out.distances.length > 0 ? out : null
+    const starts = parseCroquiStarts(Array.isArray(text) ? text.join(' ') : text)
+    const out = croquiDistances(starts)
+    return out.distances.length > 0 ? { ...out, starts } : null
   } catch {
     return null
   }
@@ -255,6 +259,7 @@ interface DocRaceRow {
   trofeu_competition_id: number | null
   documents: Array<{ id: string; url: string; type?: string; title?: string }> | null
   distances: string[] | null
+  croqui_starts: unknown[] | null
 }
 
 /**
@@ -264,7 +269,7 @@ interface DocRaceRow {
 async function handleDocs(db: Db, raceId: string | undefined, scanAhead: number, cors: Record<string, string>): Promise<Response> {
   const { data: allRaces, error } = await db
     .from('races')
-    .select('id,title,date,trophy_stage_number,trofeu_competition_id,documents,distances')
+    .select('id,title,date,trophy_stage_number,trofeu_competition_id,documents,distances,croqui_starts')
     .eq('category', 'trofeu_cascais')
   if (error) throw new HttpError(500, 'Não foi possível ler as provas do Troféu.')
   const races = (allRaces ?? []) as DocRaceRow[]
@@ -330,11 +335,16 @@ async function handleDocs(db: Db, raceId: string | undefined, scanAhead: number,
     // Distâncias da prova: lidas do croqui quando chega um novo ou enquanto ainda estão por definir
     const croqui = [...fresh, ...existing].find((d) => d.type === 'croqui')
     const freshCroqui = fresh.some((d) => d.type === 'croqui')
-    if (croqui && (freshCroqui || isPlaceholderDistances(race.distances))) {
-      const dist = await distancesFromCroqui(croqui.url)
+    // (também quando ainda não há horários por escalão guardados)
+    const noStarts = !Array.isArray(race.croqui_starts) || race.croqui_starts.length === 0
+    if (croqui && (freshCroqui || noStarts || isPlaceholderDistances(race.distances))) {
+      // O croqui mais recente (pode haver uma versão corrigida)
+      const latest = [...existing, ...fresh].filter((d) => d.type === 'croqui').pop() ?? croqui
+      const dist = await distancesFromCroqui(latest.url)
       if (dist) {
         patch.distances = dist.distances
         patch.children_distances = dist.children.length > 0 ? dist.children : null
+        patch.croqui_starts = dist.starts
         distancesSet.push({ race_id: race.id, stage: race.trophy_stage_number, distances: dist.distances, children: dist.children })
       } else if (freshCroqui) {
         warnings.push(`Etapa ${race.trophy_stage_number ?? '?'}: não foi possível ler as distâncias do croqui.`)
