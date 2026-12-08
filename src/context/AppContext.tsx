@@ -64,6 +64,7 @@ import { isSupabaseConfigured, supabase } from '../lib/supabaseClient'
 import { TRANSPORT_LABELS } from '../types'
 import { computeVanAllocation, formatShortDate } from '../utils/formatters'
 import { todayISO } from '../utils/dates'
+import { isAdminOnlyNotice } from '../utils/noticeGroups'
 import { canDeleteChild, canRemoveGuardian, linkableChildren, type LinkableChild } from '../utils/childGuardianship'
 
 /** v7: gestão de múltiplos veículos, lugares vagos e condutores por prova */
@@ -946,9 +947,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(role === 'admin' ? 'Vista de Administrador' : 'Vista de Atleta', 'info')
   }
 
+  // Avisos internos (ex.: atletas novos detetados no Troféu) só aparecem a administradores
+  const teamNotifications = useMemo(
+    () => (currentUser.role === 'admin' ? notifications : notifications.filter((n) => !isAdminOnlyNotice(n.type))),
+    [notifications, currentUser.role]
+  )
   const unreadNotificationsCount = useMemo(
-    () => notifications.filter((n) => !n.read_by.includes(currentUser.id)).length,
-    [notifications, currentUser.id]
+    () => teamNotifications.filter((n) => !n.read_by.includes(currentUser.id)).length,
+    [teamNotifications, currentUser.id]
   )
 
   const pushNotification = (n: Omit<AppNotification, 'id' | 'created_at' | 'created_by_name' | 'read_by'>) => {
@@ -2129,7 +2135,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         races: racesWithHistory,
         registrations,
         events,
-        notifications,
+        notifications: teamNotifications,
         currentUser,
         teamDirectory,
         personName,

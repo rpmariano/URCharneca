@@ -63,7 +63,8 @@ import {
 type Tab = 'panel' | 'athletes' | 'children' | 'regs' | 'agenda'
 
 /** Época do Troféu em curso (a pesquisa por dorsal começa por aqui). */
-const TROFEU_SEASON = seasonOf(todayISO())
+/** Época do Troféu de hoje (calculada em cada pesquisa: uma sessão pode atravessar o 1 de agosto). */
+const trofeuSeason = () => seasonOf(todayISO())
 
 function formatTrofeuDorsalTag(person: { dorsal_trofeu?: string; dorsais_trofeu?: Record<string, string> }) {
   const cur = person.dorsais_trofeu?.['2026/2027'] || person.dorsal_trofeu
@@ -358,7 +359,7 @@ const AthletesTab: React.FC = () => {
           p.escalao.toLowerCase().includes(s) ||
           p.nif.includes(s) ||
           // dorsal do Troféu (desta época ou de anteriores): "1129", "#1129" ou o início do número
-          matchesMember({ kind: 'adult', id: p.id, name: '', dorsal_trofeu: p.dorsal_trofeu, dorsais_trofeu: p.dorsais_trofeu }, q, TROFEU_SEASON)
+          matchesMember({ kind: 'adult', id: p.id, name: '', dorsal_trofeu: p.dorsal_trofeu, dorsais_trofeu: p.dorsais_trofeu }, q, trofeuSeason())
       )
       .sort((a, b) => a.name.localeCompare(b.name))
   }, [profiles, q])
@@ -915,7 +916,7 @@ const ChildrenTab: React.FC = () => {
         !c.name.toLowerCase().includes(s) &&
         !c.escalao.toLowerCase().includes(s) &&
         !guardiansOf(c).some((g) => g.name.toLowerCase().includes(s)) &&
-        !matchesMember({ kind: 'child', id: c.id, name: '', dorsal_trofeu: c.dorsal_trofeu, dorsais_trofeu: c.dorsais_trofeu }, q, TROFEU_SEASON)
+        !matchesMember({ kind: 'child', id: c.id, name: '', dorsal_trofeu: c.dorsal_trofeu, dorsais_trofeu: c.dorsais_trofeu }, q, trofeuSeason())
       )
         return false
       if (mode === 'noguardian') return !c.can_self_manage && c.associated_adult_ids.length === 0

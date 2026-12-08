@@ -26,7 +26,7 @@ export const CreateEventModal: React.FC<Props> = ({ event, defaultType = 'traini
   const [description, setDescription] = useState(event?.description || '')
   const [requiresKit, setRequiresKit] = useState(event?.requires_official_kit || false)
   const [imageUrl, setImageUrl] = useState(event?.image_url || '')
-  const [notify, setNotify] = useState(!editing && type !== 'training')
+  const [notify, setNotify] = useState(!editing)
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
