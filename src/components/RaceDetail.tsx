@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { confirmAction } from './ConfirmHost'
-import { Bus, CheckCheck, ChevronDown, ChevronUp, Copy, Download, Globe, FileDown, FileText, Megaphone, Pencil, RefreshCw, Trash2, Trophy, UserPlus } from 'lucide-react'
+import { Bus, CheckCheck, ChevronDown, ChevronUp, Copy, Download, Globe, FileDown, FileText, Map as MapIcon, Megaphone, Pencil, RefreshCw, Trash2, Trophy, UserPlus } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { LiveTrackingList, TrackingEditor } from './RaceTracking'
 import { useApp } from '../context/AppContext'
@@ -22,7 +22,17 @@ import { openCreateNotice, openCreateRace } from '../utils/appEvents'
 import { isDistanceTbd, raceTime, raceTitleParts, tidyText } from '../utils/display'
 import { buildBibListPdf, buildBibRows } from '../utils/bibList'
 import { saveFile } from '../utils/saveFile'
-import { canRefreshStageResults, stageResultsState, teamFromStage, teamStageSummary } from '../utils/stageResultsState'
+import { croquiSchedule, isDocNew, unmatchedMaps } from '../utils/croquiSchedule'
+import { PhotoSheet } from './PhotoZoom'
+import {
+  STAGE_TEAM_FIRST,
+  canRefreshStageResults,
+  moreStageTeamLabel,
+  nextStageTeamShown,
+  stageResultsState,
+  teamFromStage,
+  teamStageSummary,
+} from '../utils/stageResultsState'
 import { RefreshStageResultsButton } from './RefreshStageResultsButton'
 import { fetchStageResults } from '../services/trofeuResultsService'
 import { isSupabaseConfigured } from '../lib/supabaseClient'
@@ -308,6 +318,9 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
   const eligibleDelivered = selectedRegs.filter((r) => r.bib_status !== 'delivered').length
 
   const childDistances = race.children_distances?.length ? race.children_distances : race.distances
+  const schedule = useMemo(() => croquiSchedule(race.croqui_starts, race.course_maps), [race.croqui_starts, race.course_maps])
+  const looseMaps = useMemo(() => unmatchedMaps(race.croqui_starts, race.course_maps), [race.croqui_starts, race.course_maps])
+  const [mapOpen, setMapOpen] = useState<{ url: string; caption: string } | null>(null)
   const defaultTransport: TransportMode = race.van_available ? 'van_roundtrip' : 'own_transport'
 
   const handleCopyWhatsApp = async () => {
@@ -427,6 +440,10 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
   }, [stageKey, stageCode, race.date, isSyncingTrofeuResults])
   const remoteStage = stageRemote?.key === stageKey ? stageRemote.data : undefined
   const stageTeam = teamResults.length > 0 ? teamResults : teamFromStage(remoteStage?.athletes ?? [])
+  // Os 10 melhores e depois mais 5 de cada vez; volta aos 10 ao mudar de etapa
+  const [teamShown, setTeamShown] = useState(STAGE_TEAM_FIRST)
+  useEffect(() => setTeamShown(STAGE_TEAM_FIRST), [stageKey])
+  const moreLabel = moreStageTeamLabel(teamShown, stageTeam.length)
   // O lugar do clube na etapa também conta como resultado (a época pode ter os pontos do clube sem os atletas)
   const resultsState = stageResultsState({
     raceDate: race.date,
@@ -619,6 +636,46 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
           </dl>
         </section>
 
+        {/* Horários por escalão (lidos do croqui) */}
+        {schedule.length > 0 && (
+          <section className="py-6 space-y-3">
+            <SectionTitle title="Horários" />
+            <ol className="rule-list rule-top m-0 p-0 list-none">
+              {schedule.map((s) => (
+                <li key={`${s.time}-${s.distance}`} className="grid grid-cols-[64px_minmax(0,1fr)] gap-3 py-3">
+                  <span className="num text-[22px] text-[var(--link)] t-num">{s.time}</span>
+                  <span className="min-w-0">
+                    <span className="block t-body t-strong text-[var(--text-1)]">{s.distance}</span>
+                    <span className="block t-small text-[var(--text-2)] break-words">{s.escaloes}</span>
+                    {s.map && (
+                      <button
+                        type="button"
+                        onClick={() => setMapOpen({ url: s.map as string, caption: `Partida às ${s.time} · ${s.distance}` })}
+                        className="mt-2 min-h-11 px-3 inline-flex items-center gap-1.5 border-2 border-[var(--text-1)] t-small t-strong text-[var(--text-1)] pressable"
+                      >
+                        <MapIcon className="w-4 h-4" aria-hidden="true" /> Ver percurso
+                      </button>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ol>
+            {looseMaps.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {looseMaps.map((m, i) => (
+                  <Button key={m.url} size="sm" variant="secondary" onClick={() => setMapOpen({ url: m.url, caption: `Percurso ${i + 1}` })}>
+                    <MapIcon className="w-4 h-4" aria-hidden="true" /> Percurso {looseMaps.length > 1 ? i + 1 : ''}
+                  </Button>
+                ))}
+              </div>
+            )}
+            <p className="t-small text-[var(--text-3)]">Do croqui oficial da prova. A partida, a meta e o sentido estão marcados no croqui.</p>
+          </section>
+        )}
+        {mapOpen && (
+          <PhotoSheet name="Percurso" ariaLabel="Mapa do percurso" alt={`Mapa do percurso: ${mapOpen.caption}`} photo={mapOpen.url} caption={mapOpen.caption} onClose={() => setMapOpen(null)} />
+        )}
+
         {/* Sobre */}
         {(race.description || isIndividual || race.external_url) && (
           <section className="py-6 space-y-3">
@@ -676,7 +733,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                       </span>
                     </span>
                     <span className="flex items-center gap-2 shrink-0">
-                      {doc.is_new && <Tag tone="danger">Novo</Tag>}
+                      {isDocNew(doc, today) && <Tag tone="danger">Novo</Tag>}
                       <Globe className="w-4 h-4 text-[var(--text-1)]" aria-hidden="true" />
                     </span>
                   </a>
@@ -744,7 +801,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
             )}
             {stageTeam.length > 0 && (
               <ol className="rule-list m-0 p-0 list-none">
-                {stageTeam.slice(0, 8).map((a) => (
+                {stageTeam.slice(0, teamShown).map((a) => (
                   <li key={`${a.escalao}|${a.name}`} className="grid grid-cols-[48px_minmax(0,1fr)_auto] gap-3 items-center min-h-12 py-2">
                     <span className="num text-[26px] text-[var(--link)]">{a.pos ?? '–'}</span>
                     <span className="min-w-0">
@@ -760,9 +817,14 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
               </ol>
             )}
             {stageTeam.length > 0 && (
-              <p className="t-small text-[var(--text-2)]">
-                {stageTeam.length > 8 ? `Os 8 melhores lugares de ${stageTeam.length}. ` : ''}O lugar é dentro do escalão.
+              <p className="t-small text-[var(--text-2)]" aria-live="polite">
+                {stageTeam.length > teamShown ? `Os ${teamShown} melhores lugares de ${stageTeam.length}. ` : ''}O lugar é dentro do escalão.
               </p>
+            )}
+            {moreLabel && (
+              <Button variant="ghost" block onClick={() => setTeamShown((n) => nextStageTeamShown(n, stageTeam.length))}>
+                {moreLabel}
+              </Button>
             )}
             <Button variant="secondary" block onClick={openStageResults}>
               <Trophy className="w-4 h-4" aria-hidden="true" /> Ver classificação completa

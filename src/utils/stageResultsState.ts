@@ -69,3 +69,18 @@ export function teamStageSummary(
   if (athletes > 0) return [{ text: n, strong: true }, { text: ' da U.R. Charneca nesta prova.' }]
   return []
 }
+
+/** Classificação da equipa numa etapa: primeiro os 10 melhores, depois mais 5 de cada vez. */
+export const STAGE_TEAM_FIRST = 10
+export const STAGE_TEAM_STEP = 5
+
+/** Quantos mostrar depois de carregar em "Mostrar mais" (nunca mais do que o total). */
+export function nextStageTeamShown(shown: number, total: number): number {
+  return Math.min(total, shown + STAGE_TEAM_STEP)
+}
+
+/** Texto do botão: "Mostrar mais 5" ou, no fim, só os que faltam ("Mostrar mais 3"); null se já estão todos. */
+export function moreStageTeamLabel(shown: number, total: number): string | null {
+  const rest = Math.min(STAGE_TEAM_STEP, total - shown)
+  return rest > 0 ? `Mostrar mais ${rest}` : null
+}

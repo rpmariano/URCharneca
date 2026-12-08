@@ -28,6 +28,8 @@ import {
   parseStageDocuments,
   type StageDocument,
   croquiDistances,
+  type CroquiStart,
+  extractPdfJpegs,
   isPlaceholderDistances,
   parseCroquiStarts,
   validateHistoryCompetitions,
@@ -226,19 +228,50 @@ async function fetchStageDocuments(competitionId: number): Promise<StageDocument
   return parseStageDocuments(await second.text())
 }
 
-/** Distâncias lidas do croqui (PDF). null se não for possível ler. */
-async function distancesFromCroqui(url: string): Promise<{ distances: string[]; children: string[] } | null> {
+/** Mapa do percurso tirado do croqui: a imagem e as horas das partidas que estão na mesma página. */
+interface CroquiMap {
+  jpeg: Uint8Array
+  times: string[]
+}
+
+/**
+ * Distâncias, partidas (hora, metros, escalões) e mapas lidos do croqui (PDF). null se não for possível ler.
+ * Os croquis têm uma página por percurso, cada uma com um mapa (JPEG) e as partidas desse percurso.
+ */
+async function distancesFromCroqui(
+  url: string
+): Promise<{ distances: string[]; children: string[]; starts: CroquiStart[]; maps: CroquiMap[] } | null> {
   try {
     const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
     if (!res.ok) return null
     const bytes = new Uint8Array(await res.arrayBuffer())
     if (String.fromCharCode(...bytes.slice(0, 4)) !== '%PDF') return null
-    const { text } = await extractText(await getDocumentProxy(bytes), { mergePages: true })
-    const out = croquiDistances(parseCroquiStarts(Array.isArray(text) ? text.join(' ') : text))
-    return out.distances.length > 0 ? out : null
+    const { text } = await extractText(await getDocumentProxy(bytes.slice()), { mergePages: false })
+    const pages = Array.isArray(text) ? text : [text]
+    const starts = parseCroquiStarts(pages.join(' '))
+    const out = croquiDistances(starts)
+    if (out.distances.length === 0) return null
+    // Um mapa por página com partidas; se as contas não baterem, os mapas ficam sem horas
+    const jpegs = extractPdfJpegs(bytes)
+    const pageTimes = pages.map((t) => parseCroquiStarts(t).map((s) => s.time)).filter((t) => t.length > 0)
+    const maps = jpegs.map((jpeg, i) => ({ jpeg: jpeg.bytes, times: jpegs.length === pageTimes.length ? pageTimes[i] : [] }))
+    return { ...out, starts, maps }
   } catch {
     return null
   }
+}
+
+/** Grava os mapas no armazenamento público (pasta croquis/<prova>/) e devolve os endereços. */
+async function saveCourseMaps(db: Db, raceId: string, croquiUrl: string, maps: CroquiMap[]): Promise<{ url: string; times: string[] }[]> {
+  const out: { url: string; times: string[] }[] = []
+  for (const [i, m] of maps.entries()) {
+    // O nome muda com o croqui: uma versão corrigida não fica escondida pela cache
+    const path = `${raceId}/${shortHash(croquiUrl)}-${i + 1}.jpg`
+    const { error } = await db.storage.from('croquis').upload(path, m.jpeg, { contentType: 'image/jpeg', upsert: true })
+    if (error) continue
+    out.push({ url: db.storage.from('croquis').getPublicUrl(path).data.publicUrl, times: m.times })
+  }
+  return out
 }
 
 const shortHash = (text: string) => {
@@ -255,6 +288,8 @@ interface DocRaceRow {
   trofeu_competition_id: number | null
   documents: Array<{ id: string; url: string; type?: string; title?: string }> | null
   distances: string[] | null
+  croqui_starts: unknown[] | null
+  course_maps: unknown[] | null
 }
 
 /**
@@ -264,7 +299,7 @@ interface DocRaceRow {
 async function handleDocs(db: Db, raceId: string | undefined, scanAhead: number, cors: Record<string, string>): Promise<Response> {
   const { data: allRaces, error } = await db
     .from('races')
-    .select('id,title,date,trophy_stage_number,trofeu_competition_id,documents,distances')
+    .select('id,title,date,trophy_stage_number,trofeu_competition_id,documents,distances,croqui_starts,course_maps')
     .eq('category', 'trofeu_cascais')
   if (error) throw new HttpError(500, 'Não foi possível ler as provas do Troféu.')
   const races = (allRaces ?? []) as DocRaceRow[]
@@ -330,12 +365,30 @@ async function handleDocs(db: Db, raceId: string | undefined, scanAhead: number,
     // Distâncias da prova: lidas do croqui quando chega um novo ou enquanto ainda estão por definir
     const croqui = [...fresh, ...existing].find((d) => d.type === 'croqui')
     const freshCroqui = fresh.some((d) => d.type === 'croqui')
-    if (croqui && (freshCroqui || isPlaceholderDistances(race.distances))) {
-      const dist = await distancesFromCroqui(croqui.url)
+    // (também quando ainda não há horários por escalão guardados)
+    // null = o croqui ainda não foi lido para isto (lista vazia = lido, sem nada): lê-se uma vez, não em cada verificação
+    const noStarts = race.croqui_starts == null
+    const noMaps = race.course_maps == null
+    const rewriteDistances = freshCroqui || isPlaceholderDistances(race.distances)
+    if (croqui && (rewriteDistances || noStarts || noMaps)) {
+      // O croqui mais recente (pode haver uma versão corrigida)
+      const latest = [...existing, ...fresh].filter((d) => d.type === 'croqui').pop() ?? croqui
+      const dist = await distancesFromCroqui(latest.url)
       if (dist) {
-        patch.distances = dist.distances
-        patch.children_distances = dist.children.length > 0 ? dist.children : null
-        distancesSet.push({ race_id: race.id, stage: race.trophy_stage_number, distances: dist.distances, children: dist.children })
+        // As distâncias só se reescrevem com um croqui novo ou se ainda estão por definir (respeita correções à mão)
+        if (rewriteDistances) {
+          patch.distances = dist.distances
+          patch.children_distances = dist.children.length > 0 ? dist.children : null
+          distancesSet.push({ race_id: race.id, stage: race.trophy_stage_number, distances: dist.distances, children: dist.children })
+        }
+        patch.croqui_starts = dist.starts
+        if (dist.maps.length === 0) patch.course_maps = []
+        else {
+          const saved = await saveCourseMaps(db, race.id, latest.url, dist.maps)
+          // Se a gravação falhar fica null, para tentar outra vez na próxima verificação
+          if (saved.length > 0) patch.course_maps = saved
+          else warnings.push(`Etapa ${race.trophy_stage_number ?? '?'}: não foi possível guardar o mapa do percurso.`)
+        }
       } else if (freshCroqui) {
         warnings.push(`Etapa ${race.trophy_stage_number ?? '?'}: não foi possível ler as distâncias do croqui.`)
       }

@@ -20,7 +20,7 @@ import type { StandingsColumn, StandingsGroup } from './StandingsTable'
 import { escalaoRank } from './TrofeuStandings'
 import { useApp } from '../context/AppContext'
 import { courseDistances, courseInfo, formatKm, type CourseInfo } from '../utils/trofeuCourse'
-import { searchStage } from '../utils/stageSearch'
+import { buildBibIndex, matchesAthlete, searchStage, type BibIndex } from '../utils/stageSearch'
 
 const stageNumber = (code: string) => Number(code.replace(/\D/g, '')) || 0
 
@@ -93,7 +93,7 @@ const Filters: React.FC<{
       <input
         type="search"
         className={`${inputClass} !pl-9 !pr-10`}
-        placeholder="Procurar atleta ou clube"
+        placeholder="Atleta, clube ou dorsal"
         value={query}
         onChange={(e) => onQuery(e.target.value)}
       />
@@ -116,7 +116,20 @@ const Filters: React.FC<{
  * são perto de 800 atletas, pesado de desenhar de uma vez num telemóvel. "Todos os escalões" continua
  * disponível. Uma pesquisa sem escalão escolhido procura em todos (para encontrar um nome sem saber o escalão).
  */
-function useFiltered<T extends { escalao: string; name: string; club: string }>(rows: T[]) {
+/** Dorsais da época (classificação da época e perfis da app), para pesquisar por número. */
+function useSeasonBibs(season: TrofeuSeasonData): BibIndex {
+  const { profiles, youthAthletes } = useApp()
+  return useMemo(
+    () =>
+      buildBibIndex([
+        ...season.athlete_standings.map((a) => ({ name: a.name, dorsal: a.dorsal })),
+        ...[...profiles, ...youthAthletes].map((p) => ({ name: p.name, dorsal: p.dorsais_trofeu?.[season.season] })),
+      ]),
+    [season, profiles, youthAthletes]
+  )
+}
+
+function useFiltered<T extends { escalao: string; name: string; club: string }>(rows: T[], bibs?: BibIndex) {
   // null = ainda não escolhido (usa o primeiro escalão); '' = todos os escalões
   const [picked, setPicked] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -127,8 +140,8 @@ function useFiltered<T extends { escalao: string; name: string; club: string }>(
   const q = normalize(query.trim())
   const escalao = picked ?? (q ? '' : escaloes[0] ?? '')
   const filtered = useMemo(
-    () => rows.filter((r) => (!escalao || r.escalao === escalao) && (!q || normalize(r.name).includes(q) || normalize(r.club).includes(q))),
-    [rows, escalao, q]
+    () => rows.filter((r) => (!escalao || r.escalao === escalao) && (!q || matchesAthlete(r, query, bibs))),
+    [rows, escalao, q, query, bibs]
   )
   return { escalao, setEscalao: (v: string) => setPicked(v), query, setQuery, escaloes, filtered }
 }
@@ -200,14 +213,15 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
   }, [full, season.athlete_standings, stage])
 
   const all = useMemo(() => full?.athletes ?? [], [full])
-  const general = useFiltered(all)
+  const bibs = useSeasonBibs(season)
+  const general = useFiltered(all, bibs)
   const { races } = useApp()
   const race = full?.race_id ? races.find((r) => r.id === full.race_id) : undefined
   const distances = useMemo(() => courseDistances(race?.distances, race?.children_distances), [race])
   const info = useMemo(() => courseInfo(all, distances), [all, distances])
   const knownKm = [distances.long, distances.short].filter((v): v is number => Boolean(v))
   const searchingOthers = teamQuery.trim().length >= 2
-  const others = useMemo(() => searchStage(all, full?.clubs ?? [], teamQuery, 2000), [all, full, teamQuery])
+  const others = useMemo(() => searchStage(all, full?.clubs ?? [], teamQuery, 2000, bibs), [all, full, teamQuery, bibs])
   const othersSummary = !searchingOthers
     ? ''
     : remote.status === 'loading' && isSupabaseConfigured
@@ -312,7 +326,7 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
             inputMode="search"
             enterKeyHint="search"
             className={`${inputClass} !pl-9 !pr-11`}
-            placeholder="Procurar atleta ou clube de qualquer equipa"
+            placeholder="Atleta, clube ou dorsal, de qualquer equipa"
             value={teamQuery}
             onChange={(e) => setTeamQuery(e.target.value)}
           />
@@ -470,7 +484,8 @@ export const GeneralStandingsPanel: React.FC<{ season: TrofeuSeasonData; isDeskt
 }) => {
   const remote = useRemote<TrofeuPublicGeneralAthlete[]>(season.season, () => fetchGeneralStandings(season.season))
   const rows = remote.status === 'ready' ? remote.data ?? [] : []
-  const f = useFiltered(rows)
+  const bibs = useSeasonBibs(season)
+  const f = useFiltered(rows, bibs)
   const loading = remote.status === 'loading' && isSupabaseConfigured
   const stageCodes = useMemo(() => {
     if (!isDesktop) return []

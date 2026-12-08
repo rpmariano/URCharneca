@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { Phone } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { AppHeader } from '../components/AppHeader'
-import { PersonAvatar } from '../components/PersonAvatar'
-import { EmptyState, Segmented } from '../components/ui'
+import { PhotoSheet } from '../components/PhotoZoom'
+import { Avatar, EmptyState, Segmented } from '../components/ui'
 import { fetchTeamDirectory } from '../services/teamService'
 import { seasonOf, todayISO } from '../utils/dates'
 import { matchesMember, memberDorsal, telHref, type TeamMember } from '../utils/teamDirectory'
@@ -21,6 +21,7 @@ export const TeamPage: React.FC = () => {
   const [query, setQuery] = useState('')
   const [group, setGroup] = useState<'adult' | 'child'>('adult')
   const [remote, setRemote] = useState<Load>({ status: 'loading' })
+  const [zoom, setZoom] = useState<{ member: TeamMember; caption: string } | null>(null)
 
   useEffect(() => {
     let alive = true
@@ -45,6 +46,7 @@ export const TeamPage: React.FC = () => {
         phone: p.is_minor_account ? null : p.phone || null,
         dorsal_trofeu: p.dorsal_trofeu,
         dorsais_trofeu: p.dorsais_trofeu,
+        photo_url: p.photo_url,
       })),
       ...youthAthletes.filter((y) => !y.inactive).map((y) => ({
         kind: 'child' as const,
@@ -53,6 +55,7 @@ export const TeamPage: React.FC = () => {
         escalao: y.escalao,
         dorsal_trofeu: y.dorsal_trofeu,
         dorsais_trofeu: y.dorsais_trofeu,
+        photo_url: y.photo_url,
         guardians: y.associated_adult_ids.map((id) => profiles.find((p) => p.id === id)?.name).filter((n): n is string => Boolean(n)),
       })),
     ],
@@ -123,20 +126,26 @@ export const TeamPage: React.FC = () => {
               const dorsal = memberDorsal(m, season)
               const detail = [m.escalao, dorsal ? `Dorsal ${dorsal}` : ''].filter(Boolean).join(' · ')
               return (
-                <li key={`${m.kind}-${m.id}`} className="grid grid-cols-[44px_minmax(0,1fr)_auto] gap-3 items-center py-3">
-                  <PersonAvatar id={m.id} name={m.name} child={m.kind === 'child'} size={44} />
-                  <div className="min-w-0">
-                    <p className="t-body t-strong text-[var(--text-1)] truncate">
-                      {m.name}
-                      {m.nickname && m.nickname !== m.name ? <span className="font-normal text-[var(--text-2)]"> ({m.nickname})</span> : null}
-                    </p>
-                    {detail && <p className="t-small text-[var(--text-2)] truncate">{detail}</p>}
-                    {m.kind === 'child' && (
-                      <p className="t-small text-[var(--text-2)] truncate">
-                        {m.guardians && m.guardians.length > 0 ? `Responsáveis: ${m.guardians.join(' e ')}` : 'Sem responsável associado'}
-                      </p>
-                    )}
-                  </div>
+                <li key={`${m.kind}-${m.id}`} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 items-center py-3">
+                  {/* Foto e nome: tocar abre a foto em grande (se houver) */}
+                  <ZoomTarget
+                    photo={m.photo_url || undefined}
+                    onOpen={() => setZoom({ member: m, caption: detail })}
+                  >
+                    <Avatar name={m.name} photo={m.photo_url || undefined} child={m.kind === 'child'} size={44} />
+                    <span className="block min-w-0">
+                      <span className="block t-body t-strong text-[var(--text-1)] truncate">
+                        {m.name}
+                        {m.nickname && m.nickname !== m.name ? <span className="font-normal text-[var(--text-2)]"> ({m.nickname})</span> : null}
+                      </span>
+                      {detail && <span className="block t-small text-[var(--text-2)] truncate">{detail}</span>}
+                      {m.kind === 'child' && (
+                        <span className="block t-small text-[var(--text-2)] truncate">
+                          {m.guardians && m.guardians.length > 0 ? `Responsáveis: ${m.guardians.join(' e ')}` : 'Sem responsável associado'}
+                        </span>
+                      )}
+                    </span>
+                  </ZoomTarget>
                   {m.phone ? (
                     <a
                       href={telHref(m.phone)}
@@ -155,6 +164,21 @@ export const TeamPage: React.FC = () => {
           </ul>
         </>
       )}
+      {zoom?.member.photo_url && (
+        <PhotoSheet name={zoom.member.name} photo={zoom.member.photo_url} caption={zoom.caption || undefined} onClose={() => setZoom(null)} />
+      )}
     </div>
   )
 }
+
+/** Avatar + nome: com foto é um botão que a abre em grande; sem foto é só texto. */
+const ZoomTarget: React.FC<{ photo?: string; onOpen: () => void; children: React.ReactNode }> = ({ photo, onOpen, children }) =>
+  photo ? (
+    // Sem aria-label: o leitor de ecrã lê o nome, o escalão e o dorsal, mais o aviso "ver foto"
+    <button type="button" onClick={onOpen} className="row-link min-w-0 grid grid-cols-[44px_minmax(0,1fr)] gap-3 items-center text-left cursor-zoom-in">
+      {children}
+      <span className="sr-only"> (ver foto em grande)</span>
+    </button>
+  ) : (
+    <div className="min-w-0 grid grid-cols-[44px_minmax(0,1fr)] gap-3 items-center">{children}</div>
+  )

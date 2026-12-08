@@ -199,6 +199,10 @@ export interface Race {
   open_to_children?: boolean
   /** Distâncias/escalões jovens disponíveis (se vazio usa `distances`) */
   children_distances?: string[]
+  /** Partidas lidas do croqui (hora, metros, escalões), gravadas pela sincronização do Troféu */
+  croqui_starts?: { time: string; meters: number; escaloes: string }[]
+  /** Mapas dos percursos tirados do croqui, com as horas das partidas de cada um */
+  course_maps?: { url: string; times: string[] }[]
   created_by: string
   created_by_name: string
 }

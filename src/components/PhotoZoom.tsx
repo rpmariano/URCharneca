@@ -28,19 +28,25 @@ export const PhotoZoom: React.FC<{
       >
         <Avatar name={name} photo={photo} gender={gender} child={child} size={size} />
       </button>
-      {open && (
-        <Sheet
-          variant="center"
-          onClose={() => setOpen(false)}
-          ariaLabel={`Foto de ${name}`}
-          panelClassName="!max-w-[560px] flex flex-col overflow-hidden"
-        >
-          <SheetHeader title={name} onClose={() => setOpen(false)} />
-          <div className="bg-black flex items-center justify-center">
-            <img src={photo} alt={`Foto de ${name}`} className="block w-full h-auto max-h-[75vh] object-contain" />
-          </div>
-        </Sheet>
-      )}
+      {open && <PhotoSheet name={name} photo={photo} onClose={() => setOpen(false)} />}
     </>
   )
 }
+
+/** Foto em grande numa folha ao centro, com o nome (e uma linha opcional por baixo). */
+export const PhotoSheet: React.FC<{ name: string; photo: string; caption?: string; alt?: string; ariaLabel?: string; onClose: () => void }> = ({
+  name,
+  photo,
+  caption,
+  alt,
+  ariaLabel,
+  onClose,
+}) => (
+  <Sheet variant="center" onClose={onClose} ariaLabel={ariaLabel ?? `Foto de ${name}`} panelClassName="!max-w-[560px] flex flex-col overflow-hidden">
+    <SheetHeader title={name} onClose={onClose} />
+    <div className="bg-black flex items-center justify-center">
+      <img src={photo} alt={alt ?? `Foto de ${name}`} className="block w-full h-auto max-h-[75vh] object-contain" />
+    </div>
+    {caption && <p className="px-5 py-3 t-small text-[var(--text-2)]">{caption}</p>}
+  </Sheet>
+)
