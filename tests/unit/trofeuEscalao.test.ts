@@ -18,5 +18,7 @@ describe('escalão de atletas do Troféu sem ano de nascimento', () => {
     expect(trofeuYouthEscalao('Benjamim (M)')).toBe('Benjamins B (Sub-12)')
     expect(trofeuYouthEscalao('Infantil (F)')).toBe('Infantis (Sub-14)')
     expect(trofeuYouthEscalao('M40')).toBeUndefined()
+    expect(trofeuYouthEscalao('SUB 12 M/F')).toBe('Benjamins B (Sub-12)')
+    expect(trofeuYouthEscalao('Sub 16 (M)')).toBe('Iniciados (Sub-16)')
   })
 })

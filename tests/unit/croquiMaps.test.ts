@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { extractPdfJpegs } from '../../supabase/functions/trofeu-sync/parse'
 import { croquiSchedule, unmatchedMaps } from '../../src/utils/croquiSchedule'
@@ -45,5 +46,14 @@ describe('mapa de cada partida nos horários', () => {
   })
   it('os mapas sem hora ficam à parte', () => {
     expect(unmatchedMaps(starts, maps).map((m) => m.url)).toEqual(['c.jpg'])
+  })
+})
+
+describe('trofeu-sync: o croqui não estraga distâncias corrigidas à mão', () => {
+  it('só reescreve as distâncias com um croqui novo ou por definir; horários e mapas lêem-se uma vez', () => {
+    const src = readFileSync('supabase/functions/trofeu-sync/index.ts', 'utf8')
+    expect(src).toContain('const rewriteDistances = freshCroqui || isPlaceholderDistances(race.distances)')
+    expect(src).toMatch(/if \(rewriteDistances\) \{\s*patch\.distances = dist\.distances/)
+    expect(src).toContain('const noMaps = race.course_maps == null')
   })
 })

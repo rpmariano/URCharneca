@@ -366,22 +366,29 @@ async function handleDocs(db: Db, raceId: string | undefined, scanAhead: number,
     const croqui = [...fresh, ...existing].find((d) => d.type === 'croqui')
     const freshCroqui = fresh.some((d) => d.type === 'croqui')
     // (também quando ainda não há horários por escalão guardados)
-    const noStarts = !Array.isArray(race.croqui_starts) || race.croqui_starts.length === 0
-    const noMaps = !Array.isArray(race.course_maps) || race.course_maps.length === 0
-    if (croqui && (freshCroqui || noStarts || noMaps || isPlaceholderDistances(race.distances))) {
+    // null = o croqui ainda não foi lido para isto (lista vazia = lido, sem nada): lê-se uma vez, não em cada verificação
+    const noStarts = race.croqui_starts == null
+    const noMaps = race.course_maps == null
+    const rewriteDistances = freshCroqui || isPlaceholderDistances(race.distances)
+    if (croqui && (rewriteDistances || noStarts || noMaps)) {
       // O croqui mais recente (pode haver uma versão corrigida)
       const latest = [...existing, ...fresh].filter((d) => d.type === 'croqui').pop() ?? croqui
       const dist = await distancesFromCroqui(latest.url)
       if (dist) {
-        patch.distances = dist.distances
-        patch.children_distances = dist.children.length > 0 ? dist.children : null
+        // As distâncias só se reescrevem com um croqui novo ou se ainda estão por definir (respeita correções à mão)
+        if (rewriteDistances) {
+          patch.distances = dist.distances
+          patch.children_distances = dist.children.length > 0 ? dist.children : null
+          distancesSet.push({ race_id: race.id, stage: race.trophy_stage_number, distances: dist.distances, children: dist.children })
+        }
         patch.croqui_starts = dist.starts
-        if (dist.maps.length > 0) {
+        if (dist.maps.length === 0) patch.course_maps = []
+        else {
           const saved = await saveCourseMaps(db, race.id, latest.url, dist.maps)
+          // Se a gravação falhar fica null, para tentar outra vez na próxima verificação
           if (saved.length > 0) patch.course_maps = saved
           else warnings.push(`Etapa ${race.trophy_stage_number ?? '?'}: não foi possível guardar o mapa do percurso.`)
         }
-        distancesSet.push({ race_id: race.id, stage: race.trophy_stage_number, distances: dist.distances, children: dist.children })
       } else if (freshCroqui) {
         warnings.push(`Etapa ${race.trophy_stage_number ?? '?'}: não foi possível ler as distâncias do croqui.`)
       }
