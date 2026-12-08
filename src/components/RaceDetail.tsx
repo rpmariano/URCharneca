@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { confirmAction } from './ConfirmHost'
-import { Bus, CheckCheck, ChevronDown, ChevronUp, Copy, Download, Globe, FileDown, FileText, Megaphone, Pencil, RefreshCw, Trash2, Trophy, UserPlus } from 'lucide-react'
+import { Bus, CheckCheck, ChevronDown, ChevronUp, Copy, Download, Globe, FileDown, FileText, Map as MapIcon, Megaphone, Pencil, RefreshCw, Trash2, Trophy, UserPlus } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { LiveTrackingList, TrackingEditor } from './RaceTracking'
 import { useApp } from '../context/AppContext'
@@ -22,7 +22,8 @@ import { openCreateNotice, openCreateRace } from '../utils/appEvents'
 import { isDistanceTbd, raceTime, raceTitleParts, tidyText } from '../utils/display'
 import { buildBibListPdf, buildBibRows } from '../utils/bibList'
 import { saveFile } from '../utils/saveFile'
-import { croquiSchedule, isDocNew } from '../utils/croquiSchedule'
+import { croquiSchedule, isDocNew, unmatchedMaps } from '../utils/croquiSchedule'
+import { PhotoSheet } from './PhotoZoom'
 import {
   STAGE_TEAM_FIRST,
   canRefreshStageResults,
@@ -317,7 +318,9 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
   const eligibleDelivered = selectedRegs.filter((r) => r.bib_status !== 'delivered').length
 
   const childDistances = race.children_distances?.length ? race.children_distances : race.distances
-  const schedule = useMemo(() => croquiSchedule(race.croqui_starts), [race.croqui_starts])
+  const schedule = useMemo(() => croquiSchedule(race.croqui_starts, race.course_maps), [race.croqui_starts, race.course_maps])
+  const looseMaps = useMemo(() => unmatchedMaps(race.croqui_starts, race.course_maps), [race.croqui_starts, race.course_maps])
+  const [mapOpen, setMapOpen] = useState<{ url: string; caption: string } | null>(null)
   const defaultTransport: TransportMode = race.van_available ? 'van_roundtrip' : 'own_transport'
 
   const handleCopyWhatsApp = async () => {
@@ -644,12 +647,33 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                   <span className="min-w-0">
                     <span className="block t-body t-strong text-[var(--text-1)]">{s.distance}</span>
                     <span className="block t-small text-[var(--text-2)] break-words">{s.escaloes}</span>
+                    {s.map && (
+                      <button
+                        type="button"
+                        onClick={() => setMapOpen({ url: s.map as string, caption: `Partida às ${s.time} · ${s.distance}` })}
+                        className="mt-2 min-h-11 px-3 inline-flex items-center gap-1.5 border-2 border-[var(--text-1)] t-small t-strong text-[var(--text-1)] pressable"
+                      >
+                        <MapIcon className="w-4 h-4" aria-hidden="true" /> Ver percurso
+                      </button>
+                    )}
                   </span>
                 </li>
               ))}
             </ol>
-            <p className="t-small text-[var(--text-3)]">Do croqui oficial da prova.</p>
+            {looseMaps.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {looseMaps.map((m, i) => (
+                  <Button key={m.url} size="sm" variant="secondary" onClick={() => setMapOpen({ url: m.url, caption: `Percurso ${i + 1}` })}>
+                    <MapIcon className="w-4 h-4" aria-hidden="true" /> Percurso {looseMaps.length > 1 ? i + 1 : ''}
+                  </Button>
+                ))}
+              </div>
+            )}
+            <p className="t-small text-[var(--text-3)]">Do croqui oficial da prova. A partida, a meta e o sentido estão marcados no croqui.</p>
           </section>
+        )}
+        {mapOpen && (
+          <PhotoSheet name="Percurso" alt={`Mapa do percurso: ${mapOpen.caption}`} photo={mapOpen.url} caption={mapOpen.caption} onClose={() => setMapOpen(null)} />
         )}
 
         {/* Sobre */}
