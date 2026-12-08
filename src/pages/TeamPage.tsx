@@ -1,0 +1,158 @@
+import React, { useEffect, useMemo, useState } from 'react'
+import { Phone } from 'lucide-react'
+import { useApp } from '../context/AppContext'
+import { AppHeader } from '../components/AppHeader'
+import { PersonAvatar } from '../components/PersonAvatar'
+import { EmptyState, Segmented } from '../components/ui'
+import { fetchTeamDirectory } from '../services/teamService'
+import { seasonOf, todayISO } from '../utils/dates'
+import { matchesMember, memberDorsal, telHref, type TeamMember } from '../utils/teamDirectory'
+import { plural } from '../utils/formatters'
+
+type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; members: TeamMember[] }
+
+/**
+ * Equipa (/equipa): todos os elementos da equipa, com telefone e dorsal do Troféu, para qualquer atleta.
+ * Pesquisa por nome, alcunha, escalão ou dorsal. As crianças aparecem sem telefone, com os responsáveis.
+ */
+export const TeamPage: React.FC = () => {
+  const { profiles, youthAthletes } = useApp()
+  const season = seasonOf(todayISO())
+  const [query, setQuery] = useState('')
+  const [group, setGroup] = useState<'adult' | 'child'>('adult')
+  const [remote, setRemote] = useState<Load>({ status: 'loading' })
+
+  useEffect(() => {
+    let alive = true
+    fetchTeamDirectory().then(
+      (members) => alive && setRemote(members ? { status: 'ready', members } : { status: 'ready', members: [] }),
+      () => alive && setRemote({ status: 'error' })
+    )
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  // Modo de demonstração (sem servidor): os dados locais
+  const local = useMemo<TeamMember[]>(
+    () => [
+      ...profiles.map((p) => ({
+        kind: 'adult' as const,
+        id: p.id,
+        name: p.name,
+        nickname: p.nickname,
+        escalao: p.escalao,
+        phone: p.is_minor_account ? null : p.phone || null,
+        dorsal_trofeu: p.dorsal_trofeu,
+        dorsais_trofeu: p.dorsais_trofeu,
+      })),
+      ...youthAthletes.map((y) => ({
+        kind: 'child' as const,
+        id: y.id,
+        name: y.name,
+        escalao: y.escalao,
+        dorsal_trofeu: y.dorsal_trofeu,
+        dorsais_trofeu: y.dorsais_trofeu,
+        guardians: y.associated_adult_ids.map((id) => profiles.find((p) => p.id === id)?.name).filter((n): n is string => Boolean(n)),
+      })),
+    ],
+    [profiles, youthAthletes]
+  )
+  const all = remote.status === 'ready' && remote.members.length > 0 ? remote.members : local
+  const adults = all.filter((m) => m.kind === 'adult')
+  const children = all.filter((m) => m.kind === 'child')
+  const list = (group === 'adult' ? adults : children)
+    .filter((m) => matchesMember(m, query, season))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt'))
+
+  return (
+    <div className="page-read px-5 pb-28 space-y-5">
+      <AppHeader title="Equipa" className="-mx-5">
+        <div className="px-5 pt-1 pb-5">
+          <label className="flex flex-col gap-1.5 min-w-0">
+            <span className="t-small t-strong text-[var(--hdr-fg)]">Pesquisar</span>
+            <input
+              type="search"
+              inputMode="search"
+              className="w-full h-12 px-3.5 border-2 border-[#ffffff] bg-[#ffffff] t-body placeholder:text-[#4d5a70]"
+              style={{ color: '#0d1726', outlineColor: '#ffffff' }}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Nome, escalão ou dorsal"
+            />
+          </label>
+        </div>
+      </AppHeader>
+
+      {/* Atletas / Crianças: botões retos por baixo do bloco azul, como os outros submenus */}
+      <div className="-mx-5 !mt-0 px-5 py-3 border-b border-[var(--rule)]">
+        <Segmented
+          label="Grupo"
+          value={group}
+          onChange={setGroup}
+          options={[
+            { value: 'adult', label: `Atletas (${adults.length})` },
+            { value: 'child', label: `Crianças (${children.length})` },
+          ]}
+        />
+      </div>
+
+      {remote.status === 'loading' && all.length === 0 ? (
+        <p className="t-small text-[var(--text-2)]" role="status">
+          A carregar a equipa…
+        </p>
+      ) : remote.status === 'error' && all.length === 0 ? (
+        <EmptyState title="Não foi possível carregar a equipa" text="Verifica a ligação à internet e volta a abrir esta página." />
+      ) : list.length === 0 ? (
+        <EmptyState
+          title="Ninguém encontrado"
+          text={query.trim() ? `Nenhum resultado para "${query.trim()}".` : 'Ainda não há ninguém neste grupo.'}
+          action={query.trim() ? 'Limpar pesquisa' : undefined}
+          onAction={() => setQuery('')}
+        />
+      ) : (
+        <>
+          <p className="t-small text-[var(--text-2)]" role="status">
+            {list.length} {plural(list.length, 'pessoa', 'pessoas')}
+            {query.trim() ? ` para "${query.trim()}"` : ''}
+          </p>
+          <ul className="rule-list m-0 p-0 list-none">
+            {list.map((m) => {
+              const dorsal = memberDorsal(m, season)
+              const detail = [m.escalao, dorsal ? `Dorsal ${dorsal}` : ''].filter(Boolean).join(' · ')
+              return (
+                <li key={`${m.kind}-${m.id}`} className="grid grid-cols-[44px_minmax(0,1fr)_auto] gap-3 items-center py-3">
+                  <PersonAvatar id={m.id} name={m.name} child={m.kind === 'child'} size={44} />
+                  <div className="min-w-0">
+                    <p className="t-body t-strong text-[var(--text-1)] truncate">
+                      {m.name}
+                      {m.nickname && m.nickname !== m.name ? <span className="font-normal text-[var(--text-2)]"> ({m.nickname})</span> : null}
+                    </p>
+                    {detail && <p className="t-small text-[var(--text-2)] truncate">{detail}</p>}
+                    {m.kind === 'child' && (
+                      <p className="t-small text-[var(--text-2)] truncate">
+                        {m.guardians && m.guardians.length > 0 ? `Responsáveis: ${m.guardians.join(' e ')}` : 'Sem responsável associado'}
+                      </p>
+                    )}
+                  </div>
+                  {m.phone ? (
+                    <a
+                      href={telHref(m.phone)}
+                      className="min-h-11 px-3 inline-flex items-center gap-1.5 border-2 border-[var(--text-1)] t-small t-strong text-[var(--text-1)] whitespace-nowrap pressable"
+                      aria-label={`Ligar a ${m.name}, ${m.phone}`}
+                    >
+                      <Phone className="w-4 h-4" aria-hidden="true" />
+                      <span className="t-num">{m.phone}</span>
+                    </a>
+                  ) : (
+                    <span className="t-small text-[var(--text-3)]">{m.kind === 'child' ? '' : 'Sem telefone'}</span>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      )}
+    </div>
+  )
+}
