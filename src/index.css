@@ -720,7 +720,7 @@ textarea:focus-visible {
 }
 
 /* Menus de todas as páginas: separadores sublinhados a dourado no bloco azul (secções da página) e
-   pílulas por baixo (submenus, filtros e escolhas). O sublinhado do ativo e a pílula escolhida mostram a ligação. */
+   botões retos por baixo (submenus, filtros e escolhas). O sublinhado do ativo e o botão escolhido mostram a ligação. */
 .line-tabs {
   display: flex;
   gap: 22px;
@@ -759,10 +759,10 @@ textarea:focus-visible {
   display: none;
 }
 .pill {
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 12px;
-  border: 1px solid var(--text-2);
-  border-radius: 999px;
+  border: 2px solid var(--text-1);
+  border-radius: 0;
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
@@ -775,10 +775,13 @@ textarea:focus-visible {
   opacity: 0.45;
   cursor: not-allowed;
 }
-.pill:hover:enabled {
-  background: color-mix(in srgb, var(--run) 8%, transparent);
+/* Só com rato: num ecrã tátil o :hover fica preso depois do toque e tapava o fundo da escolhida */
+@media (hover: hover) {
+  .pill:not([aria-pressed='true'], [aria-checked='true']):hover:enabled {
+    background: var(--surface-raised);
+  }
 }
-.pill:is([aria-pressed='true'], [aria-checked='true']) {
+.pill.pill:is([aria-pressed='true'], [aria-checked='true']) {
   background: var(--run);
   border-color: var(--run);
   color: #ffffff;

@@ -580,7 +580,7 @@ export const ExplorePage: React.FC = () => {
         </div>
       </AppHeader>
 
-      {/* Submenu de Provas: pílulas por baixo do bloco azul, ligadas ao separador Provas */}
+      {/* Submenu de Provas: botões retos por baixo do bloco azul, ligadas ao separador Provas */}
       {isRaceCategory && !desktop && (
         <div className="pill-row px-5 py-3 border-b border-[var(--rule)]" role="group" aria-label="Tipo de prova">
           {RACE_SUBMENU.map((o) => (

@@ -641,7 +641,7 @@ export const Segmented = <T extends string>({
   'aria-labelledby'?: string
   'aria-describedby'?: string
 }) => (
-  // Pílulas (o mesmo desenho dos submenus do Explorar); se não couberem, a fila desliza na horizontal
+  // Botões retos (o mesmo desenho dos submenus do Explorar); se não couberem, a fila desliza na horizontal
   <div role="group" aria-label={label} {...aria} className="pill-row">
     {options.map((o) => (
       <button key={o.value} type="button" onClick={() => onChange(o.value)} aria-pressed={value === o.value} className="pill">
