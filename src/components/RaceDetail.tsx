@@ -22,6 +22,10 @@ import { openCreateNotice, openCreateRace } from '../utils/appEvents'
 import { isDistanceTbd, raceTime, raceTitleParts, tidyText } from '../utils/display'
 import { buildBibListPdf, buildBibRows } from '../utils/bibList'
 import { saveFile } from '../utils/saveFile'
+import { stageResultsState, teamFromStage } from '../utils/stageResultsState'
+import { fetchStageResults } from '../services/trofeuResultsService'
+import { isSupabaseConfigured } from '../lib/supabaseClient'
+import type { TrofeuStageResults } from '../types'
 import { DetailBar } from './AppHeader'
 import { ActivityPhoto, countdownLabel } from './ActivityItems'
 import { RaceVehiclesEditor, createEmptyVehicle, normalizeRaceVehiclesInput } from './RaceVehiclesEditor'
@@ -161,11 +165,7 @@ export const shareLink = async (title: string, path: string, notify: (msg: strin
  * Detalhe de uma prova em página inteira: capa, informação, carrinha, inscritos, ferramentas de admin
  * e barra de ação fixa com o botão de inscrição (o próprio e as crianças a cargo). Requer AppProvider.
  */
-export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu?: () => void }> = ({
-  race,
-  onBack,
-  onOpenTrofeu,
-}) => {
+export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race, onBack }) => {
   const {
     currentUser,
     profiles,
@@ -184,6 +184,8 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
     deleteRace,
     showToast,
     trofeuSeasons,
+    syncTrofeuResults,
+    isSyncingTrofeuResults,
   } = useApp()
   // Abrir a prova tira-lhe o sinal de "nova" na navegação
   useEffect(() => {
@@ -407,6 +409,37 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
     const i = ranked.findIndex((c) => c.is_urc)
     return i >= 0 ? { pos: i + 1, points: ranked[i].points_per_stage[stageCode], of: ranked.length } : undefined
   }, [trofeuSeason, stageCode])
+  // Classificação completa já recolhida (todos os clubes): `undefined` a ler, `null` se ainda não existe.
+  // Volta a ler depois de uma atualização das classificações.
+  const [stageRemote, setStageRemote] = useState<{ key: string; data: TrofeuStageResults | null } | undefined>()
+  const stageKey = stageCode ? `${seasonOf(race.date)}|${stageCode}` : ''
+  useEffect(() => {
+    if (!stageCode || isSyncingTrofeuResults) return
+    let alive = true
+    fetchStageResults(seasonOf(race.date), stageCode).then(
+      (data) => alive && setStageRemote({ key: stageKey, data }),
+      () => alive && setStageRemote({ key: stageKey, data: null })
+    )
+    return () => {
+      alive = false
+    }
+  }, [stageKey, stageCode, race.date, isSyncingTrofeuResults])
+  const remoteStage = stageRemote?.key === stageKey ? stageRemote.data : undefined
+  const stageTeam = teamResults.length > 0 ? teamResults : teamFromStage(remoteStage?.athletes ?? [])
+  // O lugar do clube na etapa também conta como resultado (a época pode ter os pontos do clube sem os atletas)
+  const resultsState = stageResultsState({
+    raceDate: race.date,
+    today,
+    teamCount: stageTeam.length + (teamStagePlace ? 1 : 0),
+    remote: remoteStage,
+  })
+  // Sem resultados depois da prova: um administrador tenta logo recolhê-los do site oficial (uma vez por visita)
+  const triedResultsSync = useRef(false)
+  useEffect(() => {
+    if (resultsState !== 'waiting' || !isAdminView || !isSupabaseConfigured || triedResultsSync.current) return
+    triedResultsSync.current = true
+    void syncTrofeuResults(true)
+  }, [resultsState, isAdminView, syncTrofeuResults])
   const openStageResults = () =>
     navigate(`/trofeu/etapa/${race.trophy_stage_number}?epoca=${encodeURIComponent(seasonOf(race.date))}`)
 
@@ -655,21 +688,31 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
                     Procurar novos documentos
                   </Button>
                 )}
-                {onOpenTrofeu && (
-                  <Button size="sm" variant="ghost" onClick={onOpenTrofeu}>
-                    <Trophy className="w-3.5 h-3.5" aria-hidden="true" /> Classificações & Regulamento
-                  </Button>
-                )}
               </div>
             </div>}
           </section>
         )}
 
-        {/* Troféu: resultados da equipa nesta etapa (os outros clubes estão na classificação completa) */}
-        {isPast && stageCode && (
-          <section className="py-6 space-y-3">
-            <SectionTitle title="Resultados da equipa" count={teamResults.length} />
-            {teamResults.length === 0 && !teamStagePlace && (
+        {/* Troféu: classificação desta etapa (a equipa aqui; os outros clubes na classificação completa).
+            Igual em todas as etapas; antes da prova ou sem resultados publicados, diz porquê. */}
+        {stageCode && (
+          <section className="py-6 space-y-3" aria-busy={resultsState === 'loading' || isSyncingTrofeuResults}>
+            <SectionTitle title="Classificação" count={stageTeam.length || undefined} />
+            {resultsState === 'upcoming' && (
+              <p className="t-small text-[var(--text-2)]">A classificação desta etapa aparece aqui depois da prova, a {formatShortDate(race.date)}.</p>
+            )}
+            {resultsState === 'loading' && <p className="t-small text-[var(--text-2)]">A procurar resultados…</p>}
+            {resultsState === 'waiting' && (
+              <div role="status" className="border-2 border-[var(--text-1)] bg-[var(--surface-raised)] p-3.5 space-y-1">
+                <p className="t-body t-strong text-[var(--text-1)]">Ainda não há resultados desta etapa</p>
+                <p className="t-small text-[var(--text-1)]">
+                  {isSyncingTrofeuResults
+                    ? 'A procurar no site do Troféu…'
+                    : 'O site do Troféu ainda não os publicou. A app volta a procurar e mostra-os aqui assim que existirem.'}
+                </p>
+              </div>
+            )}
+            {resultsState === 'results' && stageTeam.length === 0 && !teamStagePlace && (
               <p className="t-small text-[var(--text-2)]">
                 Não há resultados da U.R. Charneca nesta prova. Os outros clubes estão na classificação completa.
               </p>
@@ -679,9 +722,9 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
                 A U.R. Charneca ficou em <span className="t-strong">{teamStagePlace.pos}.º lugar</span> entre {teamStagePlace.of} clubes, com {teamStagePlace.points} pontos.
               </p>
             )}
-            {teamResults.length > 0 && (
+            {stageTeam.length > 0 && (
               <ol className="rule-list m-0 p-0 list-none">
-                {teamResults.slice(0, 8).map((a) => (
+                {stageTeam.slice(0, 8).map((a) => (
                   <li key={`${a.escalao}|${a.name}`} className="grid grid-cols-[48px_minmax(0,1fr)_auto] gap-3 items-center min-h-12 py-2">
                     <span className="num text-[26px] text-[var(--link)]">{a.pos ?? '–'}</span>
                     <span className="min-w-0">
@@ -696,9 +739,9 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void; onOpenTrofeu
                 ))}
               </ol>
             )}
-            {teamResults.length > 0 && (
+            {stageTeam.length > 0 && (
               <p className="t-small text-[var(--text-2)]">
-                {teamResults.length > 8 ? `Os 8 melhores lugares de ${teamResults.length}. ` : ''}O lugar é dentro do escalão.
+                {stageTeam.length > 8 ? `Os 8 melhores lugares de ${stageTeam.length}. ` : ''}O lugar é dentro do escalão.
               </p>
             )}
             <Button variant="secondary" block onClick={openStageResults}>
