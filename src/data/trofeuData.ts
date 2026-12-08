@@ -126,6 +126,33 @@ export function mapTrofeuEscalaoToApp(trofeuEscalao: string, gender: 'M' | 'F'):
   return gender === 'F' ? 'Veteranos F60+' : 'Veteranos M60+'
 }
 
+/** Nomes antigos dos escalões jovens do Troféu (ex.: "Benjamim (M)" em 2024/2025) */
+const TROFEU_YOUTH_NAMES: Array<[RegExp, string]> = [
+  [/^(benjamim|benjamins|sub-?12)/i, 'Benjamins B (Sub-12)'],
+  [/^(infantil|infantis|sub-?14)/i, 'Infantis (Sub-14)'],
+  [/^(iniciad[oa]s?|sub-?16)/i, 'Iniciados (Sub-16)'],
+  [/^(juvenil|juvenis|sub-?18)/i, 'Juvenis (Sub-18)'],
+  [/^(júnior|junior|juniores|sub-?20)/i, 'Juniores (Sub-20)'],
+]
+
+/** Escalão jovem da app a partir do texto do Troféu, ou undefined se não for um escalão jovem. */
+export function trofeuYouthEscalao(trofeuEscalao: string | undefined): string | undefined {
+  const clean = (trofeuEscalao || '').replace(/\s*\((M|F|Masculino|Feminino)\)/i, '').trim()
+  return TROFEU_YOUTH_NAMES.find(([re]) => re.test(clean))?.[1]
+}
+
+/**
+ * Escalão na app de um atleta da classificação do Troféu. Com ano de nascimento calcula-o; sem ele
+ * (classificações antigas vêm com ano 0) usa o escalão que o Troféu publicou, em vez de cair em Veteranos M60+.
+ */
+export function appEscalaoFromTrofeu(trofeuEscalao: string | undefined, birthYear: number, gender: 'M' | 'F'): string {
+  if (birthYear >= 1900) return mapTrofeuEscalaoToApp(getTrofeuEscalao2026(birthYear, gender), gender)
+  const youth = trofeuYouthEscalao(trofeuEscalao)
+  if (youth) return youth
+  const clean = (trofeuEscalao || '').replace(/\s*\((M|F|Masculino|Feminino)\)/i, '').trim()
+  return mapTrofeuEscalaoToApp(clean, gender)
+}
+
 /** Calcula o prazo limite de inscrição: 3º dia útil anterior (quarta-feira para provas ao domingo — Ponto 3.2) */
 export function calculateDeadlineISO(raceDateISO: string): string {
   const [y, m, d] = raceDateISO.split('-').map(Number)

@@ -2,8 +2,8 @@ import { plural } from '../utils/formatters'
 import { seasonOf, todayISO } from '../utils/dates'
 import {
   buildTrofeuRaces2026_2027,
-  getTrofeuEscalao2026,
-  mapTrofeuEscalaoToApp,
+  appEscalaoFromTrofeu,
+  trofeuYouthEscalao,
 } from '../data/trofeuData'
 import type {
   AppNotification,
@@ -238,7 +238,7 @@ export async function runTrofeuSync(input: TrofeuSyncInput): Promise<TrofeuSyncO
       if (!st.is_urc) return st
 
       const normStName = normalizeName(st.name)
-      const looksYouth = Boolean(st.is_youth) || st.birth_year >= 2009
+      const looksYouth = Boolean(st.is_youth) || st.birth_year >= 2009 || (st.birth_year < 1900 && Boolean(trofeuYouthEscalao(st.escalao)))
 
       // Procurar primeiro por ID já associado, depois pelo dorsal DA MESMA ÉPOCA, e por fim pelo nome normalizado
       let matchedAdult: AthleteProfile | undefined
@@ -307,8 +307,7 @@ export async function runTrofeuSync(input: TrofeuSyncInput): Promise<TrofeuSyncO
       }
 
       // Não existe na app -> Auto-criar atleta URC com alerta para os administradores!
-      const trofeuEsc = getTrofeuEscalao2026(st.birth_year, st.gender)
-      const appEsc = mapTrofeuEscalaoToApp(trofeuEsc, st.gender)
+      const appEsc = appEscalaoFromTrofeu(st.escalao, st.birth_year, st.gender)
       const slug = normStName.replace(/[^a-z0-9]+/g, '-')
 
       if (looksYouth) {
