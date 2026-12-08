@@ -102,7 +102,7 @@ export const AdminPage: React.FC = () => {
           </Button>
         }
       >
-        <div className={desktop ? 'px-2' : 'px-5'}>
+        <div className="px-5">
           <HeaderSegmented<Tab>
             label="Secção de gestão"
             value={tab}

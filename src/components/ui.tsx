@@ -572,7 +572,7 @@ export const SheetHeader: React.FC<{ title: string; subtitle?: string; onClose: 
 /** Seletor em botões unidos (2 a 4 opções). Dar-lhe nome com `label` ou pô-lo dentro de um `Field`. */
 /**
  * Fundo do separador ativo que desliza de um separador para o outro, em vez de saltar.
- * Vai como último filho de uma fila de separadores (`.joined`, barra de baixo): mede o separador
+ * Vai como último filho de uma fila de separadores (barra de baixo): mede o separador
  * ativo (aria-selected / aria-pressed / aria-current) e posiciona-se por trás dele só com transform.
  * Na primeira medição aparece já no sítio; depois anima. Com "reduzir movimento" troca sem deslizar.
  */
