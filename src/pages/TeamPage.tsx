@@ -138,7 +138,9 @@ export const TeamPage: React.FC = () => {
                         {m.name}
                         {m.nickname && m.nickname !== m.name ? <span className="font-normal text-[var(--text-2)]"> ({m.nickname})</span> : null}
                       </span>
-                      {detail && <span className="block t-small text-[var(--text-2)] truncate">{detail}</span>}
+                      {/* Escalão e dorsal em linhas próprias: com o botão do telefone ao lado, uma linha só cortava o dorsal */}
+                      {m.escalao && <span className="block t-small text-[var(--text-2)] truncate">{m.escalao}</span>}
+                      {dorsal && <span className="block t-small t-strong text-[var(--text-1)] t-num">Dorsal {dorsal}</span>}
                       {m.kind === 'child' && (
                         <span className="block t-small text-[var(--text-2)] truncate">
                           {m.guardians && m.guardians.length > 0 ? `Responsáveis: ${m.guardians.join(' e ')}` : 'Sem responsável associado'}

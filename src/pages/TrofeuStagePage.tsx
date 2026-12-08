@@ -19,7 +19,7 @@ export const TrofeuStagePage: React.FC = () => {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const isDesktop = useDesktopShell()
-  const { trofeuSeasons, races, isAdminView } = useApp()
+  const { trofeuSeasons, races, isAuthenticated } = useApp()
   const seasonId = params.get('epoca') || trofeuSeasons.find((s) => s.status === 'open')?.season || '2026/2027'
   const season = trofeuSeasons.find((s) => s.season === seasonId)
   const stageNo = Number(n)
@@ -28,10 +28,10 @@ export const TrofeuStagePage: React.FC = () => {
   const calendar = season?.stages.find((s) => s.stage_number === stageNo)
   const title = race ? raceTitleParts(race).name : calendar?.title || `Prova ${stageNo}`
   const when = race ? `${formatShortDate(race.date)} · ${tidyText(race.location)}` : calendar ? `${formatShortDate(calendar.date)} · ${calendar.location}` : ''
-  // Atualizar à mão (admin): a classificação completa é lida uma vez; depois da recolha volta a montar-se e relê-a
+  // Atualizar à mão (qualquer membro): a classificação completa é lida uma vez; depois da recolha volta a montar-se e relê-a
   const [reloadNonce, setReloadNonce] = useState(0)
   const canRefresh = canRefreshStageResults({
-    isAdmin: isAdminView,
+    member: isAuthenticated,
     supabase: isSupabaseConfigured,
     seasonStatus: season?.status,
     raceDate: race?.date ?? calendar?.date,

@@ -31,13 +31,13 @@ describe('teamFromStage', () => {
 })
 
 describe('canRefreshStageResults', () => {
-  const base = { isAdmin: true, supabase: true, seasonStatus: 'open', raceDate: '2026-12-06', today: '2026-12-08' }
+  const base = { member: true, supabase: true, seasonStatus: 'open', raceDate: '2026-12-06', today: '2026-12-08' }
   it('admin, com Supabase, época em curso, no dia da prova ou depois: mostra', () => {
     expect(canRefreshStageResults(base)).toBe(true)
     expect(canRefreshStageResults({ ...base, raceDate: '2026-12-08' })).toBe(true)
   })
   it('não mostra a quem não é admin nem em modo de demonstração', () => {
-    expect(canRefreshStageResults({ ...base, isAdmin: false })).toBe(false)
+    expect(canRefreshStageResults({ ...base, member: false })).toBe(false)
     expect(canRefreshStageResults({ ...base, supabase: false })).toBe(false)
   })
   it('não mostra em épocas fechadas (a recolha só atualiza a época em curso) nem antes da prova', () => {

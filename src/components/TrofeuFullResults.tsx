@@ -20,7 +20,7 @@ import type { StandingsColumn, StandingsGroup } from './StandingsTable'
 import { escalaoRank } from './TrofeuStandings'
 import { useApp } from '../context/AppContext'
 import { courseDistances, courseInfo, formatKm, type CourseInfo } from '../utils/trofeuCourse'
-import { buildBibIndex, matchesAthlete, searchStage, type BibIndex } from '../utils/stageSearch'
+import { bibForName, buildBibIndex, matchesAthlete, searchStage, type BibIndex } from '../utils/stageSearch'
 
 const stageNumber = (code: string) => Number(code.replace(/\D/g, '')) || 0
 
@@ -146,19 +146,24 @@ function useFiltered<T extends { escalao: string; name: string; club: string }>(
   return { escalao, setEscalao: (v: string) => setPicked(v), query, setQuery, escaloes, filtered }
 }
 
-const NameCell: React.FC<{ name: string; club: string; urc: boolean; showClub?: boolean; extra?: React.ReactNode }> = ({
+const NameCell: React.FC<{ name: string; club: string; urc: boolean; showClub?: boolean; bib?: string; extra?: React.ReactNode }> = ({
   name,
   club,
   urc,
   showClub = true,
+  bib,
   extra,
-}) => (
-  <div className="min-w-0 py-1">
-    <div className={`line-clamp-2 break-words ${urc ? 't-strong' : ''}`}>{name}</div>
-    {showClub && club && <div className="t-small text-[var(--text-2)] truncate">{clubName(club, urc)}</div>}
-    {extra}
-  </div>
-)
+}) => {
+  // Clube e dorsal na mesma linha ("U.R. Charneca · Dorsal 1077"); sem clube, só o dorsal
+  const line = [showClub && club ? clubName(club, urc) : '', bib ? `Dorsal ${bib}` : ''].filter(Boolean).join(' · ')
+  return (
+    <div className="min-w-0 py-1">
+      <div className={`line-clamp-2 break-words ${urc ? 't-strong' : ''}`}>{name}</div>
+      {line && <div className="t-small text-[var(--text-2)] truncate">{line}</div>}
+      {extra}
+    </div>
+  )
+}
 
 /** Linha curta no telemóvel (onde não cabem mais colunas): "Geral 45.º de 380 · 4:06/km". */
 const courseLine = (info: CourseInfo | undefined) => {
@@ -238,7 +243,7 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
       header: 'Atleta',
       rowHeader: true,
       render: (a) => (
-        <NameCell name={a.name} club={a.club} urc={a.urc && showClub} showClub={showClub} extra={isDesktop ? null : courseLine(info.get(a))} />
+        <NameCell name={a.name} club={a.club} urc={a.urc && showClub} showClub={showClub} bib={bibForName(bibs, a.name)} extra={isDesktop ? null : courseLine(info.get(a))} />
       ),
     },
     ...(isDesktop
@@ -535,7 +540,7 @@ export const GeneralStandingsPanel: React.FC<{ season: TrofeuSeasonData; isDeskt
 
   const columns: StandingsColumn<TrofeuPublicGeneralAthlete>[] = [
     { id: 'pos', header: 'Lugar', render: (a) => <RankBadge pos={a.pos} highlight={a.urc} />, className: 'st-col-pos' },
-    { id: 'name', header: 'Atleta', rowHeader: true, render: (a) => <NameCell name={a.name} club={a.club} urc={a.urc} /> },
+    { id: 'name', header: 'Atleta', rowHeader: true, render: (a) => <NameCell name={a.name} club={a.club} urc={a.urc} bib={bibForName(bibs, a.name)} /> },
     ...stageCodes.map<StandingsColumn<TrofeuPublicGeneralAthlete>>((code) => ({
       id: code,
       header: <StageHeader code={code} />,

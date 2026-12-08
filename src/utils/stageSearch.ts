@@ -23,6 +23,14 @@ export function buildBibIndex(entries: Array<{ name: string; dorsal?: string | n
   return idx
 }
 
+/** Dorsal da época de um atleta, pelo nome (o primeiro, se houver mais do que um). */
+export function bibForName(bibs: BibIndex | undefined, name: string): string | undefined {
+  if (!bibs) return undefined
+  const n = normalizeSearch(name)
+  for (const [bib, names] of bibs) if (names.includes(n)) return bib
+  return undefined
+}
+
 /** Só algarismos (com # opcional): é uma pesquisa por dorsal. */
 export const bibQuery = (query: string): string | null => {
   const m = query.trim().match(/^#?(\d+)$/)

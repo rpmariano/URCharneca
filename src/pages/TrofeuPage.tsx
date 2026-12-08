@@ -23,6 +23,7 @@ import { Button, Chip, DateBlock, EmptyState, SectionTitle, Segmented, Tag } fro
 import { AthleteStandingsView, ClubStandingsView } from '../components/TrofeuStandings'
 import { GeneralStandingsPanel } from '../components/TrofeuFullResults'
 import { useDesktopShell } from '../layout/useDesktopShell'
+import { visibleRaceDocuments } from '../utils/raceDocuments'
 
 type TrofeuTab = 'geral' | 'equipa' | 'provas' | 'regulamento'
 
@@ -409,7 +410,7 @@ export const TrofeuPage: React.FC = () => {
               <div className="rule-list">
                 {seasonRaces.map((r, index) => {
                   const isPast = r.date < today
-                  const docs = r.documents || []
+                  const docs = visibleRaceDocuments(r.documents)
                   const hasCroqui = docs.some((d) => d.type === 'croqui')
                   const { stage, name } = raceTitleParts(r)
                   const n = stage ?? r.trophy_stage_number ?? index + 1
@@ -459,7 +460,7 @@ export const TrofeuPage: React.FC = () => {
                           <Button size="sm" variant="secondary" onClick={() => navigate(`/prova/${r.id}`)}>
                             Ver prova
                           </Button>
-                          {isAdminView && !isPast && (
+                          {!isPast && (
                             <Button size="sm" variant="ghost" onClick={() => void checkRaceDocumentsNow(r.id)}>
                               <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> Procurar documentos
                             </Button>
