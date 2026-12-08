@@ -737,18 +737,18 @@ textarea:focus-visible {
   background: var(--border-card-strong);
 }
 
-/* Explorar (telemóvel): separadores sublinhados a dourado no bloco azul e, por baixo, as pílulas do
-   submenu de Provas. O sublinhado do separador ativo e a pílula escolhida mostram a ligação. */
-.explore-tabs {
+/* Menus de todas as páginas: separadores sublinhados a dourado no bloco azul (secções da página) e
+   pílulas por baixo (submenus, filtros e escolhas). O sublinhado do ativo e a pílula escolhida mostram a ligação. */
+.line-tabs {
   display: flex;
   gap: 22px;
   overflow-x: auto;
   scrollbar-width: none;
 }
-.explore-tabs::-webkit-scrollbar {
+.line-tabs::-webkit-scrollbar {
   display: none;
 }
-.explore-tab {
+.line-tab {
   min-height: 44px;
   padding: 0 1px;
   border-bottom: 3px solid transparent;
@@ -760,25 +760,23 @@ textarea:focus-visible {
   cursor: pointer;
   transition: color 150ms, border-color 150ms;
 }
-.explore-tab:hover {
+.line-tab:hover {
   color: var(--hdr-fg);
 }
-.explore-tab[aria-selected='true'] {
+.line-tab:is([aria-selected='true'], [aria-pressed='true']) {
   color: var(--hdr-fg);
   border-bottom-color: var(--gold);
 }
-.explore-pills {
+.pill-row {
   display: flex;
   gap: 6px;
-  padding: 12px 20px;
   overflow-x: auto;
   scrollbar-width: none;
-  border-bottom: 1px solid var(--rule);
 }
-.explore-pills::-webkit-scrollbar {
+.pill-row::-webkit-scrollbar {
   display: none;
 }
-.explore-pill {
+.pill {
   min-height: 40px;
   padding: 0 12px;
   border: 1px solid var(--rule);
@@ -791,17 +789,21 @@ textarea:focus-visible {
   cursor: pointer;
   transition: background-color 150ms, color 150ms;
 }
-.explore-pill:hover {
+.pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.pill:hover:enabled {
   background: color-mix(in srgb, var(--run) 8%, transparent);
 }
-.explore-pill[aria-pressed='true'] {
+.pill:is([aria-pressed='true'], [aria-checked='true']) {
   background: var(--run);
   border-color: var(--run);
   color: #ffffff;
 }
 @media (prefers-reduced-motion: reduce) {
-  .explore-tab,
-  .explore-pill {
+  .line-tab,
+  .pill {
     transition: none;
   }
 }

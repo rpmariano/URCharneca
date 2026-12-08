@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react'
 import { confirmAction } from '../components/ConfirmHost'
+import { AppHeader, HeaderSegmented } from '../components/AppHeader'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { useUrlTab } from '../layout/useUrlTab'
 import { useRaceOpener } from '../layout/useRaceOpener'
@@ -47,7 +48,6 @@ import {
   EmptyState,
   Field,
   IconButton,
-  PageHeader,
   SectionTitle,
   Segmented,
   SheetHeader,
@@ -92,29 +92,31 @@ export const AdminPage: React.FC = () => {
       className={desktop ? 'px-2 pt-0 pb-12 space-y-5' : 'page-read px-5 pb-28 space-y-5'}
       style={desktop ? undefined : ({ '--read-max': '960px' } as React.CSSProperties)}
     >
-      <PageHeader
-        bleed={desktop ? '-mx-2' : undefined}
+      {/* Secções da página: separadores sublinhados no bloco azul, como no Explorar */}
+      <AppHeader
+        className={desktop ? '-mx-2' : '-mx-5'}
         title="Gerir a equipa"
         action={
           <Button size="sm" variant="inverse" onClick={() => setCreateOpen(true)}>
             <Plus className="w-4 h-4" aria-hidden="true" /> Criar
           </Button>
         }
-      />
-      <div className={desktop ? 'max-w-[760px]' : undefined}>
-      <Segmented<Tab>
-        label="Secção de gestão"
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: 'panel', label: 'Painel' },
-          { value: 'athletes', label: 'Atletas' },
-          { value: 'children', label: 'Crianças' },
-          ...(desktop ? [{ value: 'regs' as Tab, label: 'Inscrições e dorsais' }] : []),
-          { value: 'agenda', label: 'Agenda' },
-        ]}
-      />
-      </div>
+      >
+        <div className={desktop ? 'px-2' : 'px-5'}>
+          <HeaderSegmented<Tab>
+            label="Secção de gestão"
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'panel', label: 'Painel' },
+              { value: 'athletes', label: 'Atletas' },
+              { value: 'children', label: 'Crianças' },
+              ...(desktop ? [{ value: 'regs' as Tab, label: 'Inscrições e dorsais' }] : []),
+              { value: 'agenda', label: 'Agenda' },
+            ]}
+          />
+        </div>
+      </AppHeader>
       {tab === 'panel' && <PanelTab onTab={setTab} />}
       {tab === 'athletes' && <AthletesTab />}
       {tab === 'children' && <ChildrenTab />}

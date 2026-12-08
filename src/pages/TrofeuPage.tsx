@@ -190,7 +190,7 @@ export const TrofeuPage: React.FC = () => {
           </>
         }
       >
-        <div className="px-5 pb-4">
+        <div className="px-5">
           <HeaderSegmented<TrofeuTab>
             label="Secção do Troféu"
             value={view}

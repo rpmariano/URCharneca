@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, Share2 } from 'lucide-react'
+import { CalendarDays, ChevronLeft, Share2, X } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { useRetract } from '../layout/useScrollRetract'
-import { SlidingFill } from './ui'
 
 /** Emblema do clube (quadrado, sem moldura). Decorativo: o título da barra diz onde estamos. */
 export const HeaderEmblem: React.FC<{ size?: number }> = ({ size = 40 }) => (
@@ -16,8 +16,8 @@ export const HeaderEmblem: React.FC<{ size?: number }> = ({ size = 40 }) => (
 )
 
 /**
- * Botões unidos para o bloco azul (separadores de uma página: Clubes, Atletas, ...). O ativo fica branco com
- * texto azul. Grupo com `aria-pressed` (como o `Segmented`).
+ * Separadores de uma página no bloco azul (Geral, Equipa, ...): texto com sublinhado dourado no ativo, encostados
+ * ao fundo do bloco. Grupo com `aria-pressed` (como o `Segmented`). Se não couberem, deslizam na horizontal.
  */
 export const HeaderSegmented = <T extends string>({
   value,
@@ -30,26 +30,12 @@ export const HeaderSegmented = <T extends string>({
   onChange: (v: T) => void
   label: string
 }) => (
-  // Até 4 opções dividem a largura; com mais, a fila desliza na horizontal
-  <div role="group" aria-label={label} className={options.length > 4 ? 'scroll-row joined-row' : 'joined'}>
-    {options.map((o) => {
-      const on = value === o.value
-      return (
-        <button
-          key={o.value}
-          type="button"
-          aria-pressed={on}
-          onClick={() => onChange(o.value)}
-          className={`${options.length > 4 ? 'shrink-0 px-4' : 'min-w-0 px-1.5'} h-11 border-2 border-[#ffffff] t-small t-strong whitespace-nowrap cursor-pointer transition-colors ${
-            on ? 'bg-[#ffffff] text-[#004c94]' : 'bg-transparent text-[#ffffff] hover:bg-[#ffffff]/15'
-          }`}
-          style={on ? { outlineOffset: 3 } : undefined}
-        >
-          {o.label}
-        </button>
-      )
-    })}
-    <SlidingFill color="#ffffff" />
+  <div role="group" aria-label={label} className="line-tabs">
+    {options.map((o) => (
+      <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)} className="line-tab">
+        {o.label}
+      </button>
+    ))}
   </div>
 )
 
@@ -71,6 +57,27 @@ export const HeaderButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement
     {children}
   </button>
 )
+
+/** Estado do calendário quando a página o mostra ela própria (Explorar); sem isto, o botão leva ao Explorar. */
+export type HeaderCalendar = { open: boolean; onToggle: () => void }
+
+/**
+ * Botão do calendário, sempre no topo de cada ecrã. Fora do Explorar abre o Explorar já com o calendário
+ * (`/?calendario=1`); no Explorar abre e fecha o calendário da própria página.
+ */
+export const CalendarButton: React.FC<{ calendar?: HeaderCalendar }> = ({ calendar }) => {
+  const navigate = useNavigate()
+  const open = Boolean(calendar?.open)
+  return (
+    <HeaderButton
+      label={open ? 'Fechar calendário' : 'Calendário'}
+      aria-expanded={calendar ? open : undefined}
+      onClick={() => (calendar ? calendar.onToggle() : navigate('/?calendario=1'))}
+    >
+      {open ? <X className="w-5 h-5" aria-hidden="true" /> : <CalendarDays className="w-5 h-5" aria-hidden="true" />}
+    </HeaderButton>
+  )
+}
 
 const BAR_STYLE: React.CSSProperties = {
   background: 'var(--hdr-bg)',
@@ -98,7 +105,9 @@ export const AppHeader: React.FC<{
   retracted?: boolean
   /** Sem emblema à direita (barras com várias ações, onde o título precisa do espaço). */
   emblem?: boolean
-}> = ({ title, action, leading, titleAs = 'h1', className = '', children, collapsible = false, retracted = false, emblem = true }) => {
+  /** Botão do calendário: `false` esconde-o (o calendário já está sempre à vista); um estado liga-o à página. */
+  calendar?: HeaderCalendar | false
+}> = ({ title, action, leading, titleAs = 'h1', className = '', children, collapsible = false, retracted = false, emblem = true, calendar }) => {
   const Title = titleAs
   const tools = useRetract(collapsible && retracted)
   const ref = useRef<HTMLElement>(null)
@@ -129,7 +138,12 @@ export const AppHeader: React.FC<{
         <Title className="flex-1 min-w-0 line-clamp-2 break-words font-display text-[28px] leading-[0.95] font-black [font-stretch:75%] text-[var(--hdr-fg)]">
           {title}
         </Title>
-        {action && <div className="flex items-center gap-2 shrink-0">{action}</div>}
+        {(action || calendar !== false) && (
+          <div className="flex items-center gap-2 shrink-0">
+            {action}
+            {calendar !== false && <CalendarButton calendar={calendar || undefined} />}
+          </div>
+        )}
         {emblem && <HeaderEmblem />}
       </div>
       {collapsible ? (
@@ -189,6 +203,7 @@ export const DetailBar: React.FC<{
         <HeaderButton label="Partilhar" onClick={onShare}>
           <Share2 className="w-5 h-5" aria-hidden="true" />
         </HeaderButton>
+        <CalendarButton />
         <HeaderEmblem />
       </div>
     </header>

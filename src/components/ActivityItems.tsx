@@ -240,7 +240,7 @@ export const RsvpButtons: React.FC<{ event: TeamEvent; compact?: boolean }> = ({
     { value: 'not_going' as const, label: 'Não vou' },
   ]
   return (
-    <div className="joined" role="group" aria-label="A tua presença">
+    <div className="pill-row" role="group" aria-label="A tua presença">
       {opts.map((o) => {
         const on = mine === o.value
         return (
@@ -253,9 +253,7 @@ export const RsvpButtons: React.FC<{ event: TeamEvent; compact?: boolean }> = ({
               e.stopPropagation()
               rsvpEvent(event.id, o.value)
             }}
-            className={`min-w-0 min-h-11 border-2 border-[var(--text-1)] t-small t-strong pressable disabled:opacity-45 disabled:cursor-not-allowed ${
-              on ? 'bg-[var(--run)] text-[var(--on-accent)]' : 'bg-transparent text-[var(--text-1)] hover:enabled:bg-[var(--surface-raised)]'
-            }`}
+            className="pill"
           >
             {o.label}
           </button>
