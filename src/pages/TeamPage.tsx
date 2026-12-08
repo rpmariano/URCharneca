@@ -9,7 +9,7 @@ import { seasonOf, todayISO } from '../utils/dates'
 import { matchesMember, memberDorsal, telHref, type TeamMember } from '../utils/teamDirectory'
 import { plural } from '../utils/formatters'
 
-type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; members: TeamMember[] }
+type Load = { status: 'loading' } | { status: 'error' } | { status: 'demo' } | { status: 'ready'; members: TeamMember[] }
 
 /**
  * Equipa (/equipa): todos os elementos da equipa, com telefone e dorsal do Troféu, para qualquer atleta.
@@ -25,7 +25,7 @@ export const TeamPage: React.FC = () => {
   useEffect(() => {
     let alive = true
     fetchTeamDirectory().then(
-      (members) => alive && setRemote(members ? { status: 'ready', members } : { status: 'ready', members: [] }),
+      (members) => alive && setRemote(members ? { status: 'ready', members } : { status: 'demo' }),
       () => alive && setRemote({ status: 'error' })
     )
     return () => {
@@ -58,7 +58,8 @@ export const TeamPage: React.FC = () => {
     ],
     [profiles, youthAthletes]
   )
-  const all = remote.status === 'ready' && remote.members.length > 0 ? remote.members : local
+  // Com servidor, só a lista da função: os perfis locais de um atleta são apenas o dele
+  const all = remote.status === 'ready' ? remote.members : remote.status === 'demo' ? local : []
   const adults = all.filter((m) => m.kind === 'adult')
   const children = all.filter((m) => m.kind === 'child')
   const list = (group === 'adult' ? adults : children)
@@ -74,6 +75,7 @@ export const TeamPage: React.FC = () => {
             <input
               type="search"
               inputMode="search"
+              data-search
               className="w-full h-12 px-3.5 border-2 border-[#ffffff] bg-[#ffffff] t-body placeholder:text-[#4d5a70]"
               style={{ color: '#0d1726', outlineColor: '#ffffff' }}
               value={query}
@@ -97,11 +99,11 @@ export const TeamPage: React.FC = () => {
         />
       </div>
 
-      {remote.status === 'loading' && all.length === 0 ? (
+      {remote.status === 'loading' ? (
         <p className="t-small text-[var(--text-2)]" role="status">
           A carregar a equipa…
         </p>
-      ) : remote.status === 'error' && all.length === 0 ? (
+      ) : remote.status === 'error' ? (
         <EmptyState title="Não foi possível carregar a equipa" text="Verifica a ligação à internet e volta a abrir esta página." />
       ) : list.length === 0 ? (
         <EmptyState

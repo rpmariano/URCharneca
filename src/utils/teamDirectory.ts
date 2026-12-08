@@ -7,7 +7,6 @@ export interface TeamMember {
   name: string
   nickname?: string | null
   escalao?: string | null
-  gender?: string | null
   phone?: string | null
   dorsal_trofeu?: string | null
   dorsais_trofeu?: Record<string, string> | null

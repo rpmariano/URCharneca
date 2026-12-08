@@ -18,7 +18,7 @@ import {
   Urgency,
   type ExportedVapidKeys,
 } from 'jsr:@negrel/webpush@0.5.0'
-import { noticeUrl, registrationPeople, shouldPushRace } from './rules.ts'
+import { isAdminOnlyNotice, noticeUrl, registrationPeople, shouldPushRace } from './rules.ts'
 
 // deno-lint-ignore no-explicit-any
 type Db = any
@@ -86,8 +86,14 @@ async function planFor(db: Db, type: string, id: string): Promise<Plan | null> {
   if (type === 'comunicado') {
     // Todos os comunicados geram alerta: os escritos pelo administrador e os automáticos
     // (prova nova, dorsais no clube, inscrições confirmadas, avisos do Troféu)
-    const { data: n } = await db.from('notifications').select('id, title, message, related_race_id').eq('id', id).maybeSingle()
+    const { data: n } = await db.from('notifications').select('id, title, message, related_race_id, type').eq('id', id).maybeSingle()
     if (!n) return null
+    // Avisos internos (ex.: atletas novos detetados) só vão aos administradores
+    let profileIds: string[] | null = null
+    if (isAdminOnlyNotice(n.type)) {
+      const { data: admins } = await db.from('profiles').select('id').eq('role', 'admin')
+      profileIds = (admins ?? []).map((a: { id: string }) => a.id)
+    }
     return {
       payload: {
         title: clip(n.title, 80),
@@ -96,7 +102,7 @@ async function planFor(db: Db, type: string, id: string): Promise<Plan | null> {
         url: noticeUrl(n.related_race_id),
         tag: `comunicado-${n.id}`,
       },
-      profileIds: null,
+      profileIds,
     }
   }
 
