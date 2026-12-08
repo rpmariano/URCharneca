@@ -33,7 +33,6 @@ import {
   Tag,
   inputClass,
   kindOfEvent,
-  SlidingFill,
 } from '../components/ui'
 import { AppHeader, HeaderButton } from '../components/AppHeader'
 import { PushBanner } from '../components/PushPrompt'
@@ -522,17 +521,11 @@ export const ExplorePage: React.FC = () => {
     </section>
   )
 
-  /** Fila de botões unidos sobre o bloco azul (categorias e tipo de prova) */
-  const joinedBtn = (on: boolean) =>
-    `min-w-0 h-11 px-1 border-2 border-[#ffffff] t-small t-strong whitespace-nowrap cursor-pointer transition-colors ${
-      on ? 'bg-[#ffffff] text-[#004c94]' : 'bg-transparent text-[#ffffff] hover:bg-[#ffffff]/15'
-    }`
-
   return (
     <div className="pb-28">
       {/* Topo fixo: bloco azul com o título, a pesquisa e as categorias */}
       <AppHeader title="Explorar" collapsible={!desktop} retracted={scrollingDown}>
-        <div className="on-blue px-5 pb-4 pt-1 space-y-3 border-b-[3px] border-[var(--hdr-bg)]">
+        <div className={`on-blue px-5 pt-1 space-y-3 border-b-[3px] border-[var(--hdr-bg)] ${desktop ? 'pb-4' : 'pb-0'}`}>
           <div className="flex items-center gap-2">
             <div className="flex-1 min-w-0">
               <SearchPill value={query} onChange={setQuery} placeholder="Procurar" />
@@ -569,7 +562,7 @@ export const ExplorePage: React.FC = () => {
             )}
           </div>
           {!desktop && (
-            <div className="joined" role="tablist" aria-label="Tipo de atividade">
+            <div className="explore-tabs" role="tablist" aria-label="Tipo de atividade">
               {CATEGORIES.map((o) => {
                 const active = (isRaceCategory ? 'provas' : category) === o.value
                 return (
@@ -579,27 +572,27 @@ export const ExplorePage: React.FC = () => {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setCategory(o.value === 'provas' && isRaceCategory ? category : o.value)}
-                    className={joinedBtn(active)}
+                    className="explore-tab"
                   >
                     {o.label}
                   </button>
                 )
               })}
-              <SlidingFill color="#ffffff" />
-            </div>
-          )}
-          {isRaceCategory && !desktop && (
-            <div className="joined" role="group" aria-label="Tipo de prova">
-              {RACE_SUBMENU.map((o) => (
-                <button key={o.value} type="button" aria-pressed={category === o.value} onClick={() => setCategory(o.value)} className={joinedBtn(category === o.value)}>
-                  {o.label}
-                </button>
-              ))}
-              <SlidingFill color="#ffffff" />
             </div>
           )}
         </div>
       </AppHeader>
+
+      {/* Submenu de Provas: pílulas por baixo do bloco azul, ligadas ao separador Provas */}
+      {isRaceCategory && !desktop && (
+        <div className="explore-pills" role="group" aria-label="Tipo de prova">
+          {RACE_SUBMENU.map((o) => (
+            <button key={o.value} type="button" aria-pressed={category === o.value} onClick={() => setCategory(o.value)} className="explore-pill">
+              {o.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       <PushBanner />
 
