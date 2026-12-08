@@ -1,13 +1,16 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, Globe } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { AppHeader, HeaderButton } from '../components/AppHeader'
 import { StageResultsPanel } from '../components/TrofeuFullResults'
 import { EmptyState } from '../components/ui'
+import { RefreshStageResultsButton } from '../components/RefreshStageResultsButton'
+import { isSupabaseConfigured } from '../lib/supabaseClient'
+import { canRefreshStageResults } from '../utils/stageResultsState'
 import { useDesktopShell } from '../layout/useDesktopShell'
 import { formatShortDate } from '../utils/formatters'
-import { seasonOf } from '../utils/dates'
+import { seasonOf, todayISO } from '../utils/dates'
 import { raceTitleParts, tidyText } from '../utils/display'
 
 /** Classificação de uma etapa do Troféu (`/trofeu/etapa/:n?epoca=2026/2027`): a nossa equipa, clubes e geral. */
@@ -16,7 +19,7 @@ export const TrofeuStagePage: React.FC = () => {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const isDesktop = useDesktopShell()
-  const { trofeuSeasons, races } = useApp()
+  const { trofeuSeasons, races, isAdminView } = useApp()
   const seasonId = params.get('epoca') || trofeuSeasons.find((s) => s.status === 'open')?.season || '2026/2027'
   const season = trofeuSeasons.find((s) => s.season === seasonId)
   const stageNo = Number(n)
@@ -25,6 +28,15 @@ export const TrofeuStagePage: React.FC = () => {
   const calendar = season?.stages.find((s) => s.stage_number === stageNo)
   const title = race ? raceTitleParts(race).name : calendar?.title || `Prova ${stageNo}`
   const when = race ? `${formatShortDate(race.date)} · ${tidyText(race.location)}` : calendar ? `${formatShortDate(calendar.date)} · ${calendar.location}` : ''
+  // Atualizar à mão (admin): a classificação completa é lida uma vez; depois da recolha volta a montar-se e relê-a
+  const [reloadNonce, setReloadNonce] = useState(0)
+  const canRefresh = canRefreshStageResults({
+    isAdmin: isAdminView,
+    supabase: isSupabaseConfigured,
+    seasonStatus: season?.status,
+    raceDate: race?.date ?? calendar?.date,
+    today: todayISO(),
+  })
   const goBack = () => {
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
     if (idx > 0) navigate(-1)
@@ -53,13 +65,18 @@ export const TrofeuStagePage: React.FC = () => {
               {when}
               {when ? ' · ' : ''}Época {season.season}
             </p>
-            {race && (
-              <button type="button" className="inline-flex items-center gap-1.5 min-h-11 t-small t-strong text-[var(--link)] underline underline-offset-4 cursor-pointer" onClick={() => navigate(`/prova/${race.id}`)}>
-                Ver a prova <Globe className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
+            {(race || canRefresh) && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                {race && (
+                  <button type="button" className="inline-flex items-center gap-1.5 min-h-11 t-small t-strong text-[var(--link)] underline underline-offset-4 cursor-pointer" onClick={() => navigate(`/prova/${race.id}`)}>
+                    Ver a prova <Globe className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                )}
+                {canRefresh && <RefreshStageResultsButton onDone={() => setReloadNonce((n) => n + 1)} />}
+              </div>
             )}
           </section>
-          <StageResultsPanel key={`${season.season}|${stage}`} season={season} stage={stage} isDesktop={isDesktop} />
+          <StageResultsPanel key={`${season.season}|${stage}|${reloadNonce}`} season={season} stage={stage} isDesktop={isDesktop} />
         </>
       )}
     </div>
