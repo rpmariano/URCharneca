@@ -8,8 +8,8 @@ import { raceDisplayTitle, tidyText } from '../utils/display'
 import { ActivityRow, countdownLabel } from '../components/ActivityItems'
 import { useDesktopShell } from '../layout/useDesktopShell'
 import { BP, useMediaQuery } from '../layout/useMediaQuery'
-import { AppHeader, HeaderSegmented } from '../components/AppHeader'
-import { EmptyState, KIND_SINGULAR, KindMark, SectionTitle, Tag, kindOfEvent } from '../components/ui'
+import { AppHeader } from '../components/AppHeader'
+import { EmptyState, KIND_SINGULAR, KindMark, SectionTitle, Segmented, Tag, kindOfEvent } from '../components/ui'
 import { PersonAvatar } from '../components/PersonAvatar'
 
 interface Entry {
@@ -175,7 +175,7 @@ export const RegistrationsPage: React.FC = () => {
     <div className={`${sideBySide ? 'page-wide' : 'page-read'} px-5 pb-28 space-y-7`}>
       <AppHeader title="Minhas inscrições" className="-mx-5">
         {entries.length > 0 && (
-          <div className={`px-5 pt-1 space-y-4 ${people.length > 1 ? 'pb-0' : 'pb-5'} lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6 lg:space-y-0 lg:items-end`}>
+          <div className="px-5 pt-1 pb-5 lg:max-w-[50%]">
             <label className="flex flex-col gap-1.5 min-w-0">
               <span className="t-small t-strong text-[var(--hdr-fg)]">Pesquisar</span>
               <input
@@ -187,12 +187,16 @@ export const RegistrationsPage: React.FC = () => {
                 placeholder="Nome da prova, pessoa ou local"
               />
             </label>
-            {people.length > 1 && (
-              <HeaderSegmented label="Filtrar por pessoa" value={person} onChange={setPerson} options={personOptions} />
-            )}
           </div>
         )}
       </AppHeader>
+
+      {/* Filtro por pessoa: botões retos por baixo do bloco azul, como os submenus do Explorar */}
+      {entries.length > 0 && people.length > 1 && (
+        <div className="-mx-5 !mt-0 px-5 py-3 border-b border-[var(--rule)]">
+          <Segmented label="Filtrar por pessoa" value={person} onChange={setPerson} options={personOptions} />
+        </div>
+      )}
 
       {sideBySide ? (
         <div className="grid grid-cols-2 gap-x-10 items-start">
