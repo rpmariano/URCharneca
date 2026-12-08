@@ -22,6 +22,7 @@ import { openCreateNotice, openCreateRace } from '../utils/appEvents'
 import { isDistanceTbd, raceTime, raceTitleParts, tidyText } from '../utils/display'
 import { buildBibListPdf, buildBibRows } from '../utils/bibList'
 import { saveFile } from '../utils/saveFile'
+import { croquiSchedule, isDocNew } from '../utils/croquiSchedule'
 import {
   STAGE_TEAM_FIRST,
   canRefreshStageResults,
@@ -316,6 +317,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
   const eligibleDelivered = selectedRegs.filter((r) => r.bib_status !== 'delivered').length
 
   const childDistances = race.children_distances?.length ? race.children_distances : race.distances
+  const schedule = useMemo(() => croquiSchedule(race.croqui_starts), [race.croqui_starts])
   const defaultTransport: TransportMode = race.van_available ? 'van_roundtrip' : 'own_transport'
 
   const handleCopyWhatsApp = async () => {
@@ -631,6 +633,25 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
           </dl>
         </section>
 
+        {/* Horários por escalão (lidos do croqui) */}
+        {schedule.length > 0 && (
+          <section className="py-6 space-y-3">
+            <SectionTitle title="Horários" />
+            <ol className="rule-list rule-top m-0 p-0 list-none">
+              {schedule.map((s) => (
+                <li key={`${s.time}-${s.distance}`} className="grid grid-cols-[64px_minmax(0,1fr)] gap-3 py-3">
+                  <span className="num text-[22px] text-[var(--link)] t-num">{s.time}</span>
+                  <span className="min-w-0">
+                    <span className="block t-body t-strong text-[var(--text-1)]">{s.distance}</span>
+                    <span className="block t-small text-[var(--text-2)] break-words">{s.escaloes}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+            <p className="t-small text-[var(--text-3)]">Do croqui oficial da prova.</p>
+          </section>
+        )}
+
         {/* Sobre */}
         {(race.description || isIndividual || race.external_url) && (
           <section className="py-6 space-y-3">
@@ -688,7 +709,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                       </span>
                     </span>
                     <span className="flex items-center gap-2 shrink-0">
-                      {doc.is_new && <Tag tone="danger">Novo</Tag>}
+                      {isDocNew(doc, today) && <Tag tone="danger">Novo</Tag>}
                       <Globe className="w-4 h-4 text-[var(--text-1)]" aria-hidden="true" />
                     </span>
                   </a>

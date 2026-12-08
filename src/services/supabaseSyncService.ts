@@ -239,6 +239,8 @@ const fromRaceRow = (row: Record<string, unknown>): Race => ({
   next_doc_check_at: row.next_doc_check_at ? String(row.next_doc_check_at) : undefined,
   open_to_children: Boolean(row.open_to_children),
   children_distances: Array.isArray(row.children_distances) ? (row.children_distances as string[]) : undefined,
+  // Só leitura: quem grava é a sincronização do Troféu (o upsert da app não envia este campo)
+  croqui_starts: Array.isArray(row.croqui_starts) ? (row.croqui_starts as Race['croqui_starts']) : undefined,
   created_by: String(row.created_by ?? 'ath-rui-mariano'),
   created_by_name: String(row.created_by_name ?? 'Administrador'),
 })
