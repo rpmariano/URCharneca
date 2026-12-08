@@ -47,3 +47,25 @@ export function canRefreshStageResults(opts: {
   const { isAdmin, supabase, seasonStatus, raceDate, today } = opts
   return isAdmin && supabase && seasonStatus === 'open' && Boolean(raceDate) && (raceDate as string) <= today
 }
+
+/**
+ * Frase do resumo da equipa numa etapa, em partes (`strong` a negrito). O número de atletas vai na frase e não ao
+ * lado do título "Classificação", onde se lia como um lugar.
+ */
+export function teamStageSummary(
+  place: { pos: number; points: number; of: number } | undefined,
+  athletes: number
+): { text: string; strong?: boolean }[] {
+  const n = athletes === 1 ? '1 atleta' : `${athletes} atletas`
+  if (place) {
+    return [
+      { text: 'A U.R. Charneca ficou em ' },
+      { text: `${place.pos}.º lugar`, strong: true },
+      { text: ` entre ${place.of} clubes, com ${place.points} pontos` },
+      ...(athletes > 0 ? [{ text: ' e ' }, { text: n, strong: true }] : []),
+      { text: '.' },
+    ]
+  }
+  if (athletes > 0) return [{ text: n, strong: true }, { text: ' da U.R. Charneca nesta prova.' }]
+  return []
+}
