@@ -494,24 +494,6 @@ p {
 }
 .scroll-row::-webkit-scrollbar { display: none; }
 
-/* Botões unidos (separadores, filtros): uma régua partilhada entre eles */
-.joined {
-  display: grid;
-  grid-auto-flow: column;
-  /* Cada aba cabe sempre a palavra inteira: com letra maior no telemóvel (ex.: Samsung S26)
-     as mais curtas encolhem; se mesmo assim não couber, a fila desliza na horizontal. */
-  grid-auto-columns: minmax(max-content, 1fr);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.joined::-webkit-scrollbar {
-  display: none;
-}
-.joined > * + *,
-.joined-row > * + * {
-  border-left-width: 0 !important;
-}
-
 /* Separadores com fundo que desliza (SlidingFill): o fundo do ativo passa a ser a peça que se move */
 .has-fill > :not(.sliding-fill) {
   position: relative;
@@ -779,7 +761,7 @@ textarea:focus-visible {
 .pill {
   min-height: 40px;
   padding: 0 12px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--text-2);
   border-radius: 999px;
   font-size: 14px;
   font-weight: 600;
