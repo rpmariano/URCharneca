@@ -9,6 +9,7 @@ import { PersonAvatar } from '../components/PersonAvatar'
 import { Button, DateBlock, EmptyState, PageHeader, Segmented, Tag } from '../components/ui'
 import { BP, useMediaQuery } from '../layout/useMediaQuery'
 import { raceDisplayTitle, tidyText } from '../utils/display'
+import { groupNoticesByDate, localDay, visibleNotices } from '../utils/noticeGroups'
 
 /** Comunicados da equipa (/comunicados), em lista tipo caixa de entrada. Só administradores publicam. */
 export const NotificationsPage: React.FC = () => {
@@ -25,19 +26,23 @@ export const NotificationsPage: React.FC = () => {
   const location = useLocation()
   const navigate = useNavigate()
   const focusId = (location.state as { focusId?: string } | null)?.focusId
-  const [filter, setFilter] = useState<'all' | 'unread'>('all')
+  const [filter, setFilterState] = useState<'all' | 'unread'>('all')
+  // Abertos enquanto se está em "Por ler": ficam na lista até se sair do separador
+  const [keptIds, setKeptIds] = useState<ReadonlySet<string>>(() => new Set())
+  const setFilter = (f: 'all' | 'unread') => {
+    setFilterState(f)
+    setKeptIds(new Set())
+  }
   const [expanded, setExpanded] = useState<string | null>(focusId || null)
 
   useEffect(() => {
     if (focusId) document.getElementById(`notice-${focusId}`)?.scrollIntoView({ block: 'center' })
   }, [focusId])
 
-  const list = useMemo(
-    () =>
-      [...notifications]
-        .filter((n) => filter === 'all' || !n.read_by.includes(currentUser.id))
-        .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.created_at.localeCompare(a.created_at)),
-    [notifications, filter, currentUser.id]
+  // Agrupados por data (fixados no topo)
+  const groups = useMemo(
+    () => groupNoticesByDate(visibleNotices(notifications, filter, currentUser.id, keptIds)),
+    [notifications, filter, currentUser.id, keptIds]
   )
   const unread = notifications.filter((n) => !n.read_by.includes(currentUser.id)).length
   // Ecrã largo (>= 1024 px): lista à esquerda e o comunicado aberto à direita, em vez de expandir na lista
@@ -87,7 +92,7 @@ export const NotificationsPage: React.FC = () => {
         </Button>
       )}
 
-      {list.length === 0 ? (
+      {groups.length === 0 ? (
         <EmptyState
           title={filter === 'unread' ? 'Está tudo lido' : 'Sem comunicados'}
           text={filter === 'unread' ? 'Não tens comunicados por ler.' : 'Os avisos da equipa vão aparecer aqui.'}
@@ -95,8 +100,13 @@ export const NotificationsPage: React.FC = () => {
           onAction={() => setFilter('all')}
         />
       ) : (
-        <div className="rule-list">
-          {list.map((n) => {
+        groups.map((g, gi) => (
+          <section key={g.label} aria-labelledby={`notice-group-${gi}`} className="space-y-2">
+            <h2 id={`notice-group-${gi}`} className="t-heading text-[var(--text-1)]">
+              {g.label}
+            </h2>
+            <div className="rule-list">
+          {g.items.map((n) => {
             const isUnread = !n.read_by.includes(currentUser.id)
             const isOpen = expanded === n.id
             const actions = !wide && isOpen ? actionsFor(n) : null
@@ -109,13 +119,14 @@ export const NotificationsPage: React.FC = () => {
                   aria-current={wide && isOpen ? 'true' : undefined}
                   onClick={() => {
                     setExpanded(isOpen && !wide ? null : n.id)
+                    if (filter === 'unread' && isUnread) setKeptIds((prev) => new Set(prev).add(n.id))
                     markNotificationRead(n.id)
                   }}
                   className={`row-link w-full py-3 grid grid-cols-[52px_minmax(0,1fr)_auto] gap-3.5 items-start text-left cursor-pointer ${
                     wide ? 'px-3 -mx-3' : ''
                   } ${wide && isOpen ? '!bg-[var(--run)] [--text-1:#ffffff] [--text-2:#ffffff] [--text-3:#dfe8f3] [--link:#ffffff] [--focus:#ffffff]' : ''}`}
                 >
-                  <DateBlock date={n.created_at.slice(0, 10)} color={wide && isOpen ? '#ffffff' : isUnread ? undefined : 'var(--text-1)'} />
+                  <DateBlock date={localDay(n.created_at)} color={wide && isOpen ? '#ffffff' : isUnread ? undefined : 'var(--text-1)'} />
                   <span className="min-w-0 flex-1">
                     <span className={`block text-[16px] leading-snug text-[var(--text-1)] ${isUnread ? 'font-bold' : 'font-semibold'}`}>{tidyText(n.title)}</span>
                     <span
@@ -126,7 +137,7 @@ export const NotificationsPage: React.FC = () => {
                     <span className="flex items-center gap-1.5 t-small text-[var(--text-3)] pt-1">
                       {n.pinned && <span className="shrink-0 t-strong text-[var(--text-1)]">Fixado ·</span>}
                       <span className="truncate">{n.created_by_name}</span>
-                      <span className="sr-only">, {formatShortDate(n.created_at.slice(0, 10))}</span>
+                      <span className="sr-only">, {formatShortDate(localDay(n.created_at))}</span>
                     </span>
                   </span>
                   {isUnread ? <Tag tone="danger">Novo</Tag> : <span aria-hidden="true" />}
@@ -135,7 +146,9 @@ export const NotificationsPage: React.FC = () => {
               </article>
             )
           })}
-        </div>
+            </div>
+          </section>
+        ))
       )}
     </>
   )
@@ -172,7 +185,7 @@ export const NotificationsPage: React.FC = () => {
                       {selected.pinned && <Tag tone="neutral">Fixado</Tag>}
                       <span className="truncate t-strong text-[var(--text-2)]">{selected.created_by_name}</span>
                     </div>
-                    <div>{formatShortDate(selected.created_at.slice(0, 10))}</div>
+                    <div>{formatShortDate(localDay(selected.created_at))}</div>
                   </div>
                 </div>
                 <h2 className="t-title text-[var(--text-1)]">{tidyText(selected.title)}</h2>
