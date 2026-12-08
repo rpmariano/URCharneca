@@ -34,18 +34,18 @@ export function teamFromStage(athletes: TrofeuPublicStageAthlete[]) {
 }
 
 /**
- * Mostrar o botão "Atualizar classificação" numa etapa? Só a administradores com Supabase (a recolha é uma
- * Edge Function só para admins), na época em curso (a única que a recolha atualiza) e a partir do dia da prova.
+ * Mostrar o botão "Atualizar classificação" numa etapa? A qualquer membro com sessão e Supabase (a função
+ * aceita atletas, com intervalo mínimo), na época em curso (a única que a recolha atualiza) e a partir do dia da prova.
  */
 export function canRefreshStageResults(opts: {
-  isAdmin: boolean
+  member: boolean
   supabase: boolean
   seasonStatus: string | undefined
   raceDate: string | undefined
   today: string
 }): boolean {
-  const { isAdmin, supabase, seasonStatus, raceDate, today } = opts
-  return isAdmin && supabase && seasonStatus === 'open' && Boolean(raceDate) && (raceDate as string) <= today
+  const { member, supabase, seasonStatus, raceDate, today } = opts
+  return member && supabase && seasonStatus === 'open' && Boolean(raceDate) && (raceDate as string) <= today
 }
 
 /**

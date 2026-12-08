@@ -23,6 +23,7 @@ import { isDistanceTbd, raceTime, raceTitleParts, tidyText } from '../utils/disp
 import { buildBibListPdf, buildBibRows } from '../utils/bibList'
 import { saveFile } from '../utils/saveFile'
 import { croquiSchedule, isDocNew, unmatchedMaps } from '../utils/croquiSchedule'
+import { bibForName, buildBibIndex } from '../utils/stageSearch'
 import { PhotoSheet } from './PhotoZoom'
 import {
   STAGE_TEAM_FIRST,
@@ -44,6 +45,7 @@ import { Sheet } from './Sheet'
 import { ContextualHint } from './OnboardingCards'
 import { useDesktopShell } from '../layout/useDesktopShell'
 import { PersonAvatar } from './PersonAvatar'
+import { visibleRaceDocuments } from '../utils/raceDocuments'
 import {
   Button,
   Chip,
@@ -183,6 +185,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
     youthAthletes,
     registrations,
     isAdminView,
+    isAuthenticated,
     isSyncingTrofeu,
     checkRaceDocumentsNow,
     registerForRace,
@@ -402,6 +405,18 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
   // Troféu: resultados da equipa nesta etapa (da época já sincronizada)
   const stageCode = race.category === 'trofeu_cascais' && race.trophy_stage_number ? `P${race.trophy_stage_number}` : ''
   const trofeuSeason = stageCode ? trofeuSeasons.find((s) => s.season === seasonOf(race.date)) : undefined
+  const raceDocs = useMemo(() => visibleRaceDocuments(race.documents), [race.documents])
+  // Dorsais da época, para mostrar na classificação (o site não os publica nos resultados)
+  const stageBibs = useMemo(
+    () =>
+      trofeuSeason
+        ? buildBibIndex([
+            ...trofeuSeason.athlete_standings.map((a) => ({ name: a.name, dorsal: a.dorsal })),
+            ...[...profiles, ...youthAthletes].map((p) => ({ name: p.name, dorsal: p.dorsais_trofeu?.[trofeuSeason.season] })),
+          ])
+        : undefined,
+    [trofeuSeason, profiles, youthAthletes]
+  )
   const teamResults = useMemo(() => {
     if (!trofeuSeason || !stageCode) return []
     return trofeuSeason.athlete_standings
@@ -467,9 +482,9 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
     }
     void syncTrofeuResults(true)
   }, [resultsState, isAdminView, seasonOpen, stageKey, syncTrofeuResults])
-  // Atualizar à mão (admin): depois da recolha, o efeito acima volta a ler a classificação
+  // Atualizar à mão (qualquer membro com conta): depois da recolha, o efeito acima volta a ler a classificação
   const canRefreshResults = canRefreshStageResults({
-    isAdmin: isAdminView,
+    member: isAuthenticated,
     supabase: isSupabaseConfigured,
     seasonStatus: trofeuSeason?.status,
     raceDate: race.date,
@@ -709,13 +724,13 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
               )}
             </div>
 
-            {isPast && !docsOpen && (race.documents?.length ?? 0) > 0 ? (
+            {isPast && !docsOpen && raceDocs.length > 0 ? (
               <Button variant="secondary" size="sm" aria-expanded={false} onClick={() => setDocsOpen(true)}>
-                <ChevronDown className="w-4 h-4" aria-hidden="true" /> Ver documentos ({race.documents?.length})
+                <ChevronDown className="w-4 h-4" aria-hidden="true" /> Ver documentos ({raceDocs.length})
               </Button>
-            ) : race.documents && race.documents.length > 0 ? (
+            ) : raceDocs.length > 0 ? (
               <div className="rule-list">
-                {race.documents.map((doc) => (
+                {raceDocs.map((doc) => (
                   <a
                     key={doc.id}
                     href={doc.url}
@@ -807,8 +822,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                     <span className="min-w-0">
                       <span className="block t-body t-strong text-[var(--text-1)] truncate">{a.name}</span>
                       <span className="block t-small text-[var(--text-2)] truncate">
-                        {a.escalao}
-                        {a.time ? ` · ${a.time}` : ''}
+                        {[a.escalao, bibForName(stageBibs, a.name) ? `Dorsal ${bibForName(stageBibs, a.name)}` : '', a.time].filter(Boolean).join(' · ')}
                       </span>
                     </span>
                     <span className="t-small t-strong text-[var(--text-1)] t-num">{a.points} pts</span>

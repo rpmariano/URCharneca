@@ -1890,9 +1890,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }
 
-  /** Lê as classificações oficiais (Edge Function) e volta a carregar as épocas. Só admin e só com Supabase. */
+  /** Lê as classificações oficiais (Edge Function) e volta a carregar as épocas. Qualquer membro com conta (o servidor limita a uma vez a cada 10 minutos). */
   const syncTrofeuResults = async (auto = false): Promise<void> => {
-    if (!isSupabaseConfigured || (!auto && !isAdminView) || resultsSyncingRef.current) return
+    if (!isSupabaseConfigured || (!auto && !isAuthenticated) || resultsSyncingRef.current) return
     resultsSyncingRef.current = true
     setIsSyncingTrofeuResults(true)
     try {

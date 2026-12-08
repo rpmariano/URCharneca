@@ -991,3 +991,25 @@ export function extractPdfJpegs(pdf: Uint8Array, minSide = 400): PdfJpeg[] {
   }
   return out
 }
+
+/**
+ * O que um atleta (não administrador) pode pedir à trofeu-sync: procurar documentos de uma prova e
+ * atualizar a classificação da época em curso. Importar épocas passadas fica para os administradores.
+ */
+export function memberAccess(req: { historyImport: boolean; docs: boolean; raceId: unknown; season: unknown }): { ok: true } | { ok: false; message: string } {
+  if (req.historyImport) return { ok: false, message: 'Só os administradores podem importar épocas passadas.' }
+  if (req.docs && (typeof req.raceId !== 'string' || !req.raceId)) return { ok: false, message: 'Escolhe a prova para procurar documentos.' }
+  if (!req.docs && req.season !== undefined && req.season !== null && req.season !== '') {
+    // A app pede sempre a época aberta; o servidor confirma-o à frente (só épocas com estado open)
+    if (typeof req.season !== 'string') return { ok: false, message: 'Época inválida.' }
+  }
+  return { ok: true }
+}
+
+/** Intervalo entre pedidos de atletas: true se o último pedido (ISO) já foi há mais de `cooldownMs`, ou se não houve. */
+export function memberCooldownOk(lastIso: string | null | undefined, nowMs: number, cooldownMs: number): boolean {
+  if (!lastIso) return true
+  const last = Date.parse(lastIso)
+  if (Number.isNaN(last)) return true
+  return nowMs - last >= cooldownMs
+}

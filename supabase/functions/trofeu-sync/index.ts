@@ -1,7 +1,8 @@
 // Edge Function `trofeu-sync` (Deno).
 // Lê as classificações OFICIAIS de https://trofeuatletismocascais.pt e atualiza `trofeu_seasons`
 // (athlete_standings, club_standings, last_synced_at) da época em curso.
-// Só aceita pedidos de administradores (JWT validado com a RPC `is_admin`).
+// Administradores fazem tudo; os atletas com conta podem atualizar a classificação da época em curso e
+// procurar documentos de uma prova, com 10 min entre pedidos (JWT validado com `is_admin` / `my_profile_id`).
 // Não regista nomes nem dorsais nos logs.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
@@ -29,6 +30,8 @@ import {
   type StageDocument,
   croquiDistances,
   type CroquiStart,
+  memberAccess,
+  memberCooldownOk,
   extractPdfJpegs,
   isPlaceholderDistances,
   parseCroquiStarts,
@@ -87,6 +90,10 @@ function reply(status: number, body: Record<string, unknown>, cors: Record<strin
     headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' },
   })
 }
+
+/** Intervalo mínimo entre atualizações pedidas por atletas (os administradores não têm limite). */
+const MEMBER_COOLDOWN_MS = 10 * 60 * 1000
+const COOLDOWN_MESSAGE = 'Já foi atualizado há poucos minutos. Tenta daqui a um bocado.'
 
 class HttpError extends Error {
   status: number
@@ -570,17 +577,24 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
     throw new HttpError(500, 'Função mal configurada: faltam variáveis de ambiente do Supabase.')
   }
 
-  // 1. Autenticação: só administradores.
+  // 1. Autenticação: administradores fazem tudo; qualquer membro com conta pode atualizar a classificação
+  //    da época em curso e procurar documentos de uma prova (com intervalo mínimo entre pedidos).
   const auth = req.headers.get('Authorization') ?? ''
   const jwt = /^Bearer\s+(.+)$/i.exec(auth)?.[1]
-  if (!jwt) throw new HttpError(401, 'Sem sessão. Inicia sessão como administrador.')
+  if (!jwt) throw new HttpError(401, 'Sem sessão. Inicia sessão para atualizar.')
   const userClient = createClient(supabaseUrl, anonKey, {
     global: { headers: { Authorization: `Bearer ${jwt}` } },
     auth: { persistSession: false, autoRefreshToken: false },
   })
   const { data: isAdmin, error: adminErr } = await userClient.rpc('is_admin')
   if (adminErr) throw new HttpError(401, 'Sessão inválida ou expirada. Volta a iniciar sessão.')
-  if (isAdmin !== true) throw new HttpError(403, 'Apenas administradores podem sincronizar o Troféu.')
+  let member = isAdmin === true
+  if (!member) {
+    // Adultos com login e menores com conta própria (os mesmos que a app trata como autenticados)
+    const { data: myIds } = await userClient.rpc('my_ids')
+    member = Array.isArray(myIds) && myIds.length > 0
+  }
+  if (!member) throw new HttpError(403, 'Só membros da equipa com conta podem atualizar o Troféu.')
 
   // 2. Pedido
   let body: {
@@ -598,13 +612,42 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
   } catch {
     throw new HttpError(400, 'Corpo do pedido inválido: esperava JSON.')
   }
-  const dryRun = body.dry_run === true
-  const scanAhead = Math.min(
-    MAX_SCAN_AHEAD,
-    Math.max(1, typeof body.scan_ahead === 'number' ? Math.floor(body.scan_ahead) : DEFAULT_SCAN_AHEAD),
-  )
+  // Ensaio e procura alargada só para administradores: um ensaio não grava nada e escaparia ao intervalo
+  const dryRun = isAdmin === true && body.dry_run === true
+  const scanAhead =
+    isAdmin === true
+      ? Math.min(MAX_SCAN_AHEAD, Math.max(1, typeof body.scan_ahead === 'number' ? Math.floor(body.scan_ahead) : DEFAULT_SCAN_AHEAD))
+      : DEFAULT_SCAN_AHEAD
 
   const db: Db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
+
+  // Atletas (não administradores): só o que é seguro e com intervalo, para não sobrecarregar o site do Troféu
+  if (isAdmin !== true) {
+    const access = memberAccess({ historyImport: body.history_import === true, docs: body.docs === true, raceId: body.race_id, season: body.season })
+    if (!access.ok) throw new HttpError(403, access.message)
+    // O pedido marca logo a hora, mesmo que o site ainda não tenha nada: o intervalo conta sempre
+    const now = Date.now()
+    const stamp = new Date(now).toISOString()
+    if (body.docs === true) {
+      const raceId = body.race_id as string
+      const { data: r } = await db.from('races').select('last_doc_check_at').eq('id', raceId).eq('category', 'trofeu_cascais').maybeSingle()
+      if (!r) throw new HttpError(404, 'Prova não encontrada.')
+      if (!memberCooldownOk(r.last_doc_check_at, now, MEMBER_COOLDOWN_MS)) throw new HttpError(429, COOLDOWN_MESSAGE)
+      await db.from('races').update({ last_doc_check_at: stamp }).eq('id', raceId)
+    } else {
+      const { data: s } = await db
+        .from('trofeu_seasons')
+        .select('season,last_member_request_at')
+        .eq('status', 'open')
+        .order('season', { ascending: false })
+        .limit(1)
+      const open = s?.[0]
+      if (open) {
+        if (!memberCooldownOk(open.last_member_request_at, now, MEMBER_COOLDOWN_MS)) throw new HttpError(429, COOLDOWN_MESSAGE)
+        await db.from('trofeu_seasons').update({ last_member_request_at: stamp }).eq('season', open.season)
+      }
+    }
+  }
 
   // Época passada: importa a classificação completa (todos os clubes) sem mexer em trofeu_seasons
   if (body.history_import === true) {
@@ -626,6 +669,7 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
   if (seasonErr) throw new HttpError(500, 'Não foi possível ler as épocas do Troféu.')
   const seasonRow = seasonRows?.[0]
   if (!seasonRow) throw new HttpError(404, 'Não existe nenhuma época do Troféu em curso na base de dados.')
+  if (isAdmin !== true && seasonRow.status !== 'open') throw new HttpError(403, 'Só os administradores podem atualizar épocas já fechadas.')
   const season: string = seasonRow.season
   if (seasonStartYear(season) === null) throw new HttpError(500, 'Época com formato inesperado (esperava AAAA/AAAA).')
 

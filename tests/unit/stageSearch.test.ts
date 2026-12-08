@@ -31,3 +31,13 @@ describe('pesquisa numa prova do Troféu', () => {
     expect(r.athletesTotal).toBe(4)
   })
 })
+
+describe('bibForName', () => {
+  it('devolve o dorsal da época pelo nome, sem acentos nem maiúsculas', async () => {
+    const { bibForName, buildBibIndex } = await import('../../src/utils/stageSearch')
+    const bibs = buildBibIndex([{ name: 'João Gonçalves', dorsal: '1234' }, { name: 'Ana Sem', dorsal: null }])
+    expect(bibForName(bibs, 'joao goncalves')).toBe('1234')
+    expect(bibForName(bibs, 'Ana Sem')).toBeUndefined()
+    expect(bibForName(undefined, 'João Gonçalves')).toBeUndefined()
+  })
+})
