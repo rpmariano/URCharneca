@@ -22,7 +22,15 @@ import { openCreateNotice, openCreateRace } from '../utils/appEvents'
 import { isDistanceTbd, raceTime, raceTitleParts, tidyText } from '../utils/display'
 import { buildBibListPdf, buildBibRows } from '../utils/bibList'
 import { saveFile } from '../utils/saveFile'
-import { canRefreshStageResults, stageResultsState, teamFromStage, teamStageSummary } from '../utils/stageResultsState'
+import {
+  STAGE_TEAM_FIRST,
+  canRefreshStageResults,
+  moreStageTeamLabel,
+  nextStageTeamShown,
+  stageResultsState,
+  teamFromStage,
+  teamStageSummary,
+} from '../utils/stageResultsState'
 import { RefreshStageResultsButton } from './RefreshStageResultsButton'
 import { fetchStageResults } from '../services/trofeuResultsService'
 import { isSupabaseConfigured } from '../lib/supabaseClient'
@@ -427,6 +435,10 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
   }, [stageKey, stageCode, race.date, isSyncingTrofeuResults])
   const remoteStage = stageRemote?.key === stageKey ? stageRemote.data : undefined
   const stageTeam = teamResults.length > 0 ? teamResults : teamFromStage(remoteStage?.athletes ?? [])
+  // Os 10 melhores e depois mais 5 de cada vez; volta aos 10 ao mudar de etapa
+  const [teamShown, setTeamShown] = useState(STAGE_TEAM_FIRST)
+  useEffect(() => setTeamShown(STAGE_TEAM_FIRST), [stageKey])
+  const moreLabel = moreStageTeamLabel(teamShown, stageTeam.length)
   // O lugar do clube na etapa também conta como resultado (a época pode ter os pontos do clube sem os atletas)
   const resultsState = stageResultsState({
     raceDate: race.date,
@@ -744,7 +756,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
             )}
             {stageTeam.length > 0 && (
               <ol className="rule-list m-0 p-0 list-none">
-                {stageTeam.slice(0, 8).map((a) => (
+                {stageTeam.slice(0, teamShown).map((a) => (
                   <li key={`${a.escalao}|${a.name}`} className="grid grid-cols-[48px_minmax(0,1fr)_auto] gap-3 items-center min-h-12 py-2">
                     <span className="num text-[26px] text-[var(--link)]">{a.pos ?? '–'}</span>
                     <span className="min-w-0">
@@ -760,9 +772,14 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
               </ol>
             )}
             {stageTeam.length > 0 && (
-              <p className="t-small text-[var(--text-2)]">
-                {stageTeam.length > 8 ? `Os 8 melhores lugares de ${stageTeam.length}. ` : ''}O lugar é dentro do escalão.
+              <p className="t-small text-[var(--text-2)]" aria-live="polite">
+                {stageTeam.length > teamShown ? `Os ${teamShown} melhores lugares de ${stageTeam.length}. ` : ''}O lugar é dentro do escalão.
               </p>
+            )}
+            {moreLabel && (
+              <Button variant="ghost" block onClick={() => setTeamShown((n) => nextStageTeamShown(n, stageTeam.length))}>
+                {moreLabel}
+              </Button>
             )}
             <Button variant="secondary" block onClick={openStageResults}>
               <Trophy className="w-4 h-4" aria-hidden="true" /> Ver classificação completa

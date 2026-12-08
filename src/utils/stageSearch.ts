@@ -8,6 +8,44 @@ export const normalizeSearch = (s: string) =>
     .toLowerCase()
     .trim()
 
+/** Dorsal da época -> nomes (normalizados). As classificações do site não trazem o dorsal: vem da época e dos perfis. */
+export type BibIndex = Map<string, string[]>
+
+export function buildBibIndex(entries: Array<{ name: string; dorsal?: string | null }>): BibIndex {
+  const idx: BibIndex = new Map()
+  for (const e of entries) {
+    const bib = (e.dorsal || '').trim()
+    if (!bib || !e.name) continue
+    const n = normalizeSearch(e.name)
+    const list = idx.get(bib) ?? []
+    if (!list.includes(n)) idx.set(bib, [...list, n])
+  }
+  return idx
+}
+
+/** Só algarismos (com # opcional): é uma pesquisa por dorsal. */
+export const bibQuery = (query: string): string | null => {
+  const m = query.trim().match(/^#?(\d+)$/)
+  return m ? m[1] : null
+}
+
+/**
+ * Atleta corresponde à pesquisa: nome ou clube têm o texto; ou, se for um número, o dorsal da época
+ * começa por ele (ex.: "1077" ou "107").
+ */
+export function matchesAthlete(row: { name: string; club: string }, query: string, bibs?: BibIndex): boolean {
+  const q = normalizeSearch(query)
+  if (!q) return true
+  const bib = bibQuery(query)
+  if (bib) {
+    if (!bibs) return false
+    const n = normalizeSearch(row.name)
+    for (const [b, names] of bibs) if (b.startsWith(bib) && names.includes(n)) return true
+    return false
+  }
+  return normalizeSearch(row.name).includes(q) || normalizeSearch(row.club).includes(q)
+}
+
 export interface StageSearchResult {
   clubs: TrofeuPublicStageClub[]
   athletes: TrofeuPublicStageAthlete[]
@@ -24,13 +62,15 @@ export function searchStage(
   athletes: TrofeuPublicStageAthlete[],
   clubs: TrofeuPublicStageClub[],
   query: string,
-  limit = 30
+  limit = 30,
+  bibs?: BibIndex
 ): StageSearchResult {
   const q = normalizeSearch(query)
   if (q.length < 2) return { clubs: [], athletes: [], athletesTotal: 0 }
-  const clubHits = clubs.filter((c) => normalizeSearch(c.name).includes(q) || (c.sigla && normalizeSearch(c.sigla).includes(q)))
+  const byBib = bibQuery(query) !== null
+  const clubHits = byBib ? [] : clubs.filter((c) => normalizeSearch(c.name).includes(q) || (c.sigla && normalizeSearch(c.sigla).includes(q)))
   const hits = athletes
-    .filter((a) => normalizeSearch(a.name).includes(q) || normalizeSearch(a.club).includes(q))
+    .filter((a) => matchesAthlete(a, query, bibs))
     .sort((a, b) => a.escalao.localeCompare(b.escalao, 'pt') || a.pos - b.pos || a.name.localeCompare(b.name, 'pt'))
   return { clubs: clubHits.slice(0, 5), athletes: hits.slice(0, limit), athletesTotal: hits.length }
 }
