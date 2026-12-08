@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useRaceOpener } from '../layout/useRaceOpener'
-import { CalendarDays, ChevronLeft, ChevronRight, Flag, Plus, SlidersHorizontal, Sparkles, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Flag, Plus, SlidersHorizontal, Sparkles, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import type { ActivityKind, Race, TeamEvent } from '../types'
 import { addDaysISO, formatLongDate, formatShortDate, getUpcomingBirthdays, plural } from '../utils/formatters'
@@ -9,7 +9,7 @@ import { todayISO } from '../utils/dates'
 import { useOpenRaces } from '../utils/openRaces'
 import { useDesktopShell } from '../layout/useDesktopShell'
 import { BP, useMediaQuery } from '../layout/useMediaQuery'
-import { useRetract, useScrollingDown } from '../layout/useScrollRetract'
+import { useScrollingDown } from '../layout/useScrollRetract'
 import { openCreateRace } from '../utils/appEvents'
 import { EventListItem, RaceListItem, TrophyStageRow } from '../components/ActivityItems'
 import { isDistanceTbd, raceDisplayTitle, tidyText } from '../utils/display'
@@ -124,9 +124,7 @@ export const ExplorePage: React.FC = () => {
   const sideCalendar = desktop && wideDesktop
   // Telemóvel: ao descer, a pesquisa, as categorias e o botão do calendário recolhem; voltam ao subir
   const scrollingDown = useScrollingDown(!desktop, 220)
-  const fab = useRetract(scrollingDown)
-  // Computador estreito (1024-1279 px): o calendário abre com um botão na barra de pesquisa.
-  // Telemóvel (e tablet, que é igual): botão flutuante.
+  // O calendário abre com o botão do topo (em todos os ecrãs); de outra página chega-se com ?calendario=1
   const isRaceCategory = category === 'provas' || RACE_KINDS.includes(category as ActivityKind)
   const setCategory = (next: Category) => {
     const p = new URLSearchParams(params)
@@ -141,7 +139,14 @@ export const ExplorePage: React.FC = () => {
   const [to, setTo] = useState(addDaysISO(today, 30))
   const [query, setQuery] = useState('')
   const [selectedDay, setSelectedDay] = useState<string | null>(null)
-  const [calendarOpen, setCalendarOpen] = useState(false)
+  const [calendarOpen, setCalendarOpen] = useState(() => params.get('calendario') === '1')
+  useEffect(() => {
+    if (params.get('calendario') !== '1') return
+    setCalendarOpen(true)
+    const p = new URLSearchParams(params)
+    p.delete('calendario')
+    setParams(p, { replace: true })
+  }, [params, setParams])
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [cursor, setCursor] = useState(() => ({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) - 1 }))
@@ -524,7 +529,12 @@ export const ExplorePage: React.FC = () => {
   return (
     <div className="pb-28">
       {/* Topo fixo: bloco azul com o título, a pesquisa e as categorias */}
-      <AppHeader title="Explorar" collapsible={!desktop} retracted={scrollingDown}>
+      <AppHeader
+        title="Explorar"
+        collapsible={!desktop}
+        retracted={scrollingDown}
+        calendar={sideCalendar ? false : { open: calendarOpen, onToggle: toggleCalendar }}
+      >
         <div className={`on-blue px-5 pt-1 space-y-3 border-b-[3px] border-[var(--hdr-bg)] ${desktop ? 'pb-4' : 'pb-0'}`}>
           <div className="flex items-center gap-2">
             <div className="flex-1 min-w-0">
@@ -542,19 +552,6 @@ export const ExplorePage: React.FC = () => {
               Filtros
               {dateFilterActive && <span className="absolute -top-1.5 -right-1.5 w-3 h-3 bg-[var(--club-yellow)] border-2 border-[#004c94]" aria-hidden="true" />}
             </button>
-            {desktop && !sideCalendar && (
-              <button
-                type="button"
-                aria-expanded={calendarOpen}
-                onClick={toggleCalendar}
-                className={`h-12 px-3.5 border-2 border-[#ffffff] t-small t-strong inline-flex items-center gap-2 shrink-0 pressable ${
-                  calendarOpen ? 'bg-[#ffffff] text-[#004c94]' : 'bg-transparent text-[#ffffff] hover:bg-[#ffffff]/15'
-                }`}
-              >
-                <CalendarDays className="w-4 h-4" aria-hidden="true" />
-                Calendário
-              </button>
-            )}
             {isAdminView && (
               <HeaderButton label="Criar" onClick={() => setCreateOpen(true)} className="!w-12 !h-12">
                 <Plus className="w-6 h-6" aria-hidden="true" />
@@ -562,7 +559,7 @@ export const ExplorePage: React.FC = () => {
             )}
           </div>
           {!desktop && (
-            <div className="explore-tabs" role="tablist" aria-label="Tipo de atividade">
+            <div className="line-tabs" role="tablist" aria-label="Tipo de atividade">
               {CATEGORIES.map((o) => {
                 const active = (isRaceCategory ? 'provas' : category) === o.value
                 return (
@@ -572,7 +569,7 @@ export const ExplorePage: React.FC = () => {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setCategory(o.value === 'provas' && isRaceCategory ? category : o.value)}
-                    className="explore-tab"
+                    className="line-tab"
                   >
                     {o.label}
                   </button>
@@ -585,9 +582,9 @@ export const ExplorePage: React.FC = () => {
 
       {/* Submenu de Provas: pílulas por baixo do bloco azul, ligadas ao separador Provas */}
       {isRaceCategory && !desktop && (
-        <div className="explore-pills" role="group" aria-label="Tipo de prova">
+        <div className="pill-row px-5 py-3 border-b border-[var(--rule)]" role="group" aria-label="Tipo de prova">
           {RACE_SUBMENU.map((o) => (
-            <button key={o.value} type="button" aria-pressed={category === o.value} onClick={() => setCategory(o.value)} className="explore-pill">
+            <button key={o.value} type="button" aria-pressed={category === o.value} onClick={() => setCategory(o.value)} className="pill">
               {o.label}
             </button>
           ))}
@@ -865,27 +862,6 @@ export const ExplorePage: React.FC = () => {
           </div>
         )}
       </div>
-
-      {/* Espaço no fim para o botão do calendário não tapar o último bloco */}
-      {!desktop && <div className="h-16" aria-hidden="true" />}
-
-      {/* Botão flutuante do calendário (expandir / colapsar): só em telemóvel */}
-      {!desktop && (
-      <div
-        {...fab.props}
-        className={`fab fixed right-4 z-20 bottom-[calc(76px+env(safe-area-inset-bottom,0px))] ${fab.hidden ? 'is-retracted' : ''}`}
-      >
-        <button
-          type="button"
-          aria-expanded={calendarOpen}
-          onClick={toggleCalendar}
-          className="min-h-12 px-5 bg-[var(--text-1)] text-[var(--bg-app)] t-small t-strong flex items-center gap-2 pressable border-2 border-[var(--bg-app)]"
-        >
-          {calendarOpen ? <X className="w-4 h-4" aria-hidden="true" /> : <CalendarDays className="w-4 h-4" aria-hidden="true" />}
-          {calendarOpen ? 'Fechar calendário' : 'Calendário'}
-        </button>
-      </div>
-      )}
 
       {/* Filtros por data */}
       {filtersOpen && (

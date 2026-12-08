@@ -230,11 +230,7 @@ export const Chip: React.FC<{
     type="button"
     onClick={onClick}
     aria-pressed={active}
-    className={`shrink-0 inline-flex items-center gap-2 px-4 min-h-11 border-2 t-small t-strong whitespace-nowrap pressable ${
-      active
-        ? 'bg-[var(--run)] text-[var(--on-accent)] border-[var(--run)]'
-        : 'bg-transparent text-[var(--text-1)] border-[var(--text-1)] hover:bg-[var(--surface-raised)]'
-    }`}
+    className="pill shrink-0 inline-flex items-center gap-2"
   >
     {color && <span className="w-2.5 h-2.5 shrink-0" style={{ background: color }} aria-hidden="true" />}
     {children}
@@ -383,7 +379,7 @@ export const SearchPill: React.FC<{
 )
 
 /**
- * Separadores em botões unidos (sobre o bloco azul): o ativo fica preenchido a branco com texto azul.
+ * Separadores sobre o bloco azul: texto com sublinhado dourado no ativo (como no Explorar).
  * `options[].icon` mantém-se por compatibilidade e não é desenhado.
  */
 export const CategoryTabs = <T extends string>({
@@ -397,25 +393,12 @@ export const CategoryTabs = <T extends string>({
   onChange: (v: T) => void
   label?: string
 }) => (
-  <div className="joined" role="tablist" aria-label={label}>
-    {options.map((o) => {
-      const active = value === o.value
-      return (
-        <button
-          key={o.value}
-          type="button"
-          role="tab"
-          aria-selected={active}
-          onClick={() => onChange(o.value)}
-          className={`min-w-0 h-11 px-1 border-2 border-[#ffffff] t-small t-strong whitespace-nowrap cursor-pointer transition-colors ${
-            active ? 'bg-[#ffffff] text-[#004c94]' : 'bg-transparent text-[#ffffff] hover:bg-[#ffffff]/15'
-          }`}
-        >
-          {o.label}
-        </button>
-      )
-    })}
-    <SlidingFill color="#ffffff" />
+  <div className="line-tabs" role="tablist" aria-label={label}>
+    {options.map((o) => (
+      <button key={o.value} type="button" role="tab" aria-selected={value === o.value} onClick={() => onChange(o.value)} className="line-tab">
+        {o.label}
+      </button>
+    ))}
   </div>
 )
 
@@ -589,7 +572,7 @@ export const SheetHeader: React.FC<{ title: string; subtitle?: string; onClose: 
 /** Seletor em botões unidos (2 a 4 opções). Dar-lhe nome com `label` ou pô-lo dentro de um `Field`. */
 /**
  * Fundo do separador ativo que desliza de um separador para o outro, em vez de saltar.
- * Vai como último filho de uma fila de separadores (`.joined`, barra de baixo): mede o separador
+ * Vai como último filho de uma fila de separadores (barra de baixo): mede o separador
  * ativo (aria-selected / aria-pressed / aria-current) e posiciona-se por trás dele só com transform.
  * Na primeira medição aparece já no sítio; depois anima. Com "reduzir movimento" troca sem deslizar.
  */
@@ -658,20 +641,12 @@ export const Segmented = <T extends string>({
   'aria-labelledby'?: string
   'aria-describedby'?: string
 }) => (
-  <div role="group" aria-label={label} {...aria} className="joined">
+  // Pílulas (o mesmo desenho dos submenus do Explorar); se não couberem, a fila desliza na horizontal
+  <div role="group" aria-label={label} {...aria} className="pill-row">
     {options.map((o) => (
-      <button
-        key={o.value}
-        type="button"
-        onClick={() => onChange(o.value)}
-        aria-pressed={value === o.value}
-        className={`min-w-0 px-2 min-h-11 border-2 border-[var(--text-1)] t-small t-strong transition-colors cursor-pointer ${
-          value === o.value ? 'bg-[var(--run)] text-[var(--on-accent)]' : 'bg-transparent text-[var(--text-1)] hover:bg-[var(--surface-raised)]'
-        }`}
-      >
+      <button key={o.value} type="button" onClick={() => onChange(o.value)} aria-pressed={value === o.value} className="pill">
         {o.label}
       </button>
     ))}
-    <SlidingFill color="var(--run)" />
   </div>
 )

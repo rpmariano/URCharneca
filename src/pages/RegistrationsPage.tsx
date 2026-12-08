@@ -175,7 +175,7 @@ export const RegistrationsPage: React.FC = () => {
     <div className={`${sideBySide ? 'page-wide' : 'page-read'} px-5 pb-28 space-y-7`}>
       <AppHeader title="Minhas inscrições" className="-mx-5">
         {entries.length > 0 && (
-          <div className="px-5 pb-5 pt-1 space-y-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6 lg:space-y-0 lg:items-end">
+          <div className={`px-5 pt-1 space-y-4 ${people.length > 1 ? 'pb-0' : 'pb-5'} lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6 lg:space-y-0 lg:items-end`}>
             <label className="flex flex-col gap-1.5 min-w-0">
               <span className="t-small t-strong text-[var(--hdr-fg)]">Pesquisar</span>
               <input

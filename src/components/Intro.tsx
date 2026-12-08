@@ -172,16 +172,14 @@ const Explore: React.FC<SlideProps> = () => {
       text="Provas do Troféu, do clube, treinos e eventos. Escolhe uma categoria: experimenta aqui."
       art={
         <div className="relative w-full px-6 space-y-3">
-          <div className="joined" role="group" aria-label="Experimenta as categorias">
+          <div className="pill-row" role="group" aria-label="Experimenta as categorias">
             {EXPLORE_KINDS.map((x, i) => (
               <button
                 key={x.kind}
                 type="button"
                 aria-pressed={i === pick}
                 onClick={() => setPick(i)}
-                className={`min-w-0 min-h-11 px-1 t-small t-strong border-2 border-[var(--text-1)] pressable ${
-                  i === pick ? 'bg-[var(--run)] text-[var(--on-accent)]' : 'bg-[var(--bg-app)] text-[var(--text-1)]'
-                }`}
+                className="pill"
               >
                 {x.label}
               </button>
@@ -241,7 +239,7 @@ const Register: React.FC<SlideProps> = () => {
               })}
             </div>
           </div>
-          <div className="joined" role="radiogroup" aria-label="Transporte">
+          <div className="pill-row" role="radiogroup" aria-label="Transporte">
             {([['van', 'Carrinha'], ['ride', 'Boleia'], ['own', 'Por mim']] as Array<[Transport, string]>).map(([v, label]) => (
               <button
                 key={v}
@@ -249,9 +247,7 @@ const Register: React.FC<SlideProps> = () => {
                 role="radio"
                 aria-checked={mode === v}
                 onClick={() => setMode(v)}
-                className={`min-w-0 min-h-11 t-small t-strong border-2 border-[var(--text-1)] pressable ${
-                  mode === v ? 'bg-[var(--run)] text-[var(--on-accent)]' : 'bg-[var(--bg-app)] text-[var(--text-1)]'
-                }`}
+                className="pill"
               >
                 {label}
               </button>
