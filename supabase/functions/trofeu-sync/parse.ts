@@ -943,3 +943,51 @@ export function validateHistoryCompetitions(
   }
   return { ok: true, value: out.sort((a, b) => a.stage - b.stage) }
 }
+
+/** Imagem JPEG embebida num PDF (os mapas do croqui), pela ordem em que aparece no ficheiro. */
+export interface PdfJpeg {
+  width: number
+  height: number
+  bytes: Uint8Array
+}
+
+/**
+ * Tira os JPEG (filtro DCTDecode) de um PDF sem os descodificar: o conteúdo do stream já é o ficheiro .jpg.
+ * Só os maiores do que `minSide` px (ignora logótipos e ícones). Os streams de imagem nunca vão dentro de
+ * object streams, por isso basta procurar no ficheiro: cada "/DCTDecode" -> o "obj" antes (início do dicionário)
+ * e o "stream" depois (início dos bytes). Pesquisa linear, sem expressões que recuem no binário.
+ */
+export function extractPdfJpegs(pdf: Uint8Array, minSide = 400): PdfJpeg[] {
+  // latin1: um carácter por byte, para as posições baterem certo
+  let text = ''
+  for (let i = 0; i < pdf.length; i += 0x8000) text += String.fromCharCode(...pdf.subarray(i, i + 0x8000))
+  const out: PdfJpeg[] = []
+  let from = 0
+  for (;;) {
+    const at = text.indexOf('/DCTDecode', from)
+    if (at < 0) break
+    from = at + 10
+    const objAt = text.lastIndexOf(' obj', at)
+    const streamAt = text.indexOf('stream', at)
+    if (objAt < 0 || streamAt < 0 || streamAt - objAt > 4000) continue
+    const dict = text.slice(objAt, streamAt)
+    if (!/\/Subtype\s*\/Image\b/.test(dict)) continue
+    const width = Number(/\/Width\s+(\d+)/.exec(dict)?.[1])
+    const height = Number(/\/Height\s+(\d+)/.exec(dict)?.[1])
+    const lenM = /\/Length\s+(\d+)(\s+\d+\s+R)?/.exec(dict)
+    let start = streamAt + 6
+    if (text[start] === '\r') start++
+    if (text[start] === '\n') start++
+    // Comprimento direto; se for uma referência (/Length 12 0 R), até ao "endstream"
+    let end = lenM && !lenM[2] ? start + Number(lenM[1]) : text.indexOf('endstream', start)
+    // Até ao "endstream": o fim de linha antes dele não faz parte da imagem
+    if (!(lenM && !lenM[2])) while (end > start && (text[end - 1] === '\n' || text[end - 1] === '\r')) end--
+    if (end <= start) continue
+    from = end
+    const bytes = pdf.slice(start, end)
+    if (bytes[0] !== 0xff || bytes[1] !== 0xd8) continue // um JPEG começa por FF D8
+    if (Math.min(width || 0, height || 0) < minSide) continue
+    out.push({ width, height, bytes })
+  }
+  return out
+}
