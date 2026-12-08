@@ -16,6 +16,7 @@ import { ConfirmHost } from './components/ConfirmHost'
 const RegistrationsPage = lazy(() => import('./pages/RegistrationsPage').then((m) => ({ default: m.RegistrationsPage })))
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })))
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })))
+const TeamPage = lazy(() => import('./pages/TeamPage').then((m) => ({ default: m.TeamPage })))
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })))
 const TrofeuPage = lazy(() => import('./pages/TrofeuPage').then((m) => ({ default: m.TrofeuPage })))
 const TrofeuStagePage = lazy(() => import('./pages/TrofeuStagePage').then((m) => ({ default: m.TrofeuStagePage })))
@@ -139,7 +140,7 @@ const AppShell: React.FC = () => {
                 <Route path="/corridas" element={<Navigate to="/?tipo=provas" replace />} />
                 <Route path="/treinos" element={<Navigate to="/?tipo=training" replace />} />
                 <Route path="/avisos" element={<Navigate to="/comunicados" replace />} />
-                <Route path="/equipa" element={<Navigate to="/admin" replace />} />
+                <Route path="/equipa" element={<TeamPage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </Suspense>

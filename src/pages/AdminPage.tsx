@@ -39,6 +39,7 @@ import { Sheet } from '../components/Sheet'
 import { PhotoZoom } from '../components/PhotoZoom'
 import { PushCoverageSection } from '../components/PushCoverageSection'
 import { dorsalsBySeason } from '../utils/trofeuDorsals'
+import { matchesMember } from '../utils/teamDirectory'
 import { useAccessOverview } from '../hooks/useAccessOverview'
 import { accessLabel, accessStatus, formatLastAccess } from '../utils/accessStatus'
 import {
@@ -60,6 +61,9 @@ import {
 } from '../components/ui'
 
 type Tab = 'panel' | 'athletes' | 'children' | 'regs' | 'agenda'
+
+/** Época do Troféu em curso (a pesquisa por dorsal começa por aqui). */
+const TROFEU_SEASON = seasonOf(todayISO())
 
 function formatTrofeuDorsalTag(person: { dorsal_trofeu?: string; dorsais_trofeu?: Record<string, string> }) {
   const cur = person.dorsais_trofeu?.['2026/2027'] || person.dorsal_trofeu
@@ -353,7 +357,8 @@ const AthletesTab: React.FC = () => {
           p.name.toLowerCase().includes(s) ||
           p.escalao.toLowerCase().includes(s) ||
           p.nif.includes(s) ||
-          (p.dorsal_trofeu && p.dorsal_trofeu.toLowerCase().includes(s))
+          // dorsal do Troféu (desta época ou de anteriores): "1129", "#1129" ou o início do número
+          matchesMember({ kind: 'adult', id: p.id, name: '', dorsal_trofeu: p.dorsal_trofeu, dorsais_trofeu: p.dorsais_trofeu }, q, TROFEU_SEASON)
       )
       .sort((a, b) => a.name.localeCompare(b.name))
   }, [profiles, q])
@@ -643,7 +648,7 @@ const AthletesTab: React.FC = () => {
                 className="desk-field desk-field-icon w-full"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Pesquisar nome, escalão, NIF  ( / )"
+                placeholder="Pesquisar nome, escalão, NIF ou dorsal  ( / )"
                 aria-label="Pesquisar atletas"
               />
             </div>
@@ -714,7 +719,7 @@ const AthletesTab: React.FC = () => {
             className={`${inputClass} pl-11`}
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Nome, escalão ou NIF"
+            placeholder="Nome, escalão, NIF ou dorsal"
             aria-label="Pesquisar atletas"
           />
         </div>
@@ -905,7 +910,14 @@ const ChildrenTab: React.FC = () => {
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase()
     return youthAthletes.filter((c) => {
-      if (s && !c.name.toLowerCase().includes(s) && !c.escalao.toLowerCase().includes(s) && !guardiansOf(c).some((g) => g.name.toLowerCase().includes(s))) return false
+      if (
+        s &&
+        !c.name.toLowerCase().includes(s) &&
+        !c.escalao.toLowerCase().includes(s) &&
+        !guardiansOf(c).some((g) => g.name.toLowerCase().includes(s)) &&
+        !matchesMember({ kind: 'child', id: c.id, name: '', dorsal_trofeu: c.dorsal_trofeu, dorsais_trofeu: c.dorsais_trofeu }, q, TROFEU_SEASON)
+      )
+        return false
       if (mode === 'noguardian') return !c.can_self_manage && c.associated_adult_ids.length === 0
       if (mode === 'self') return Boolean(c.can_self_manage)
       if (mode === 'nodorsal') return !formatTrofeuDorsalTag(c)
@@ -1160,7 +1172,7 @@ const ChildrenTab: React.FC = () => {
                 className="desk-field desk-field-icon w-full"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Pesquisar nome, escalão, responsável  ( / )"
+                placeholder="Pesquisar nome, escalão, responsável ou dorsal  ( / )"
                 aria-label="Pesquisar crianças"
               />
             </div>

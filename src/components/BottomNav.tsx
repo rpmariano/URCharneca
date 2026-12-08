@@ -17,7 +17,8 @@ export const BottomNav: React.FC = () => {
     { to: '/', label: 'Explorar', end: true, badge: fresh.length, badgeLabel: plural(fresh.length, 'prova nova', 'provas novas') },
     { to: '/inscricoes', label: 'Inscrições' },
     { to: '/comunicados', label: 'Comunicados', badge: unreadNotificationsCount },
-    ...(isAdminView ? [{ to: '/admin', label: 'Gerir' }] : []),
+    // Gerir para administradores; Equipa (contactos e dorsais) para os restantes
+    isAdminView ? { to: '/admin', label: 'Gerir' } : { to: '/equipa', label: 'Equipa' },
     { to: '/perfil', label: 'Perfil' },
   ]
   const many = items.length > 4
