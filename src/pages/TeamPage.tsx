@@ -36,7 +36,7 @@ export const TeamPage: React.FC = () => {
   // Modo de demonstração (sem servidor): os dados locais
   const local = useMemo<TeamMember[]>(
     () => [
-      ...profiles.map((p) => ({
+      ...profiles.filter((p) => !p.inactive).map((p) => ({
         kind: 'adult' as const,
         id: p.id,
         name: p.name,
@@ -46,7 +46,7 @@ export const TeamPage: React.FC = () => {
         dorsal_trofeu: p.dorsal_trofeu,
         dorsais_trofeu: p.dorsais_trofeu,
       })),
-      ...youthAthletes.map((y) => ({
+      ...youthAthletes.filter((y) => !y.inactive).map((y) => ({
         kind: 'child' as const,
         id: y.id,
         name: y.name,
