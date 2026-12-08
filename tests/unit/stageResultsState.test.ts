@@ -32,11 +32,11 @@ describe('teamFromStage', () => {
 
 describe('canRefreshStageResults', () => {
   const base = { member: true, supabase: true, seasonStatus: 'open', raceDate: '2026-12-06', today: '2026-12-08' }
-  it('admin, com Supabase, época em curso, no dia da prova ou depois: mostra', () => {
+  it('membro com conta, com Supabase, época em curso, no dia da prova ou depois: mostra', () => {
     expect(canRefreshStageResults(base)).toBe(true)
     expect(canRefreshStageResults({ ...base, raceDate: '2026-12-08' })).toBe(true)
   })
-  it('não mostra a quem não é admin nem em modo de demonstração', () => {
+  it('não mostra a quem não tem conta nem em modo de demonstração', () => {
     expect(canRefreshStageResults({ ...base, member: false })).toBe(false)
     expect(canRefreshStageResults({ ...base, supabase: false })).toBe(false)
   })

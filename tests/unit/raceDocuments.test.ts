@@ -36,6 +36,21 @@ describe('visibleRaceDocuments', () => {
     expect(visibleRaceDocuments(docs)).toEqual(docs)
   })
 
+  it('mantém croquis por escalão e adendas, mesmo com a mesma data', () => {
+    const docs = [
+      doc({ id: 'c1', type: 'croqui', title: 'Croqui Sub 12', url: 'https://x.test/1.pdf', detected_at: '2026-12-04T00:00:00Z' }),
+      doc({ id: 'c2', type: 'croqui', title: 'Croqui Adultos', url: 'https://x.test/2.pdf', detected_at: '2026-12-04T00:00:00Z' }),
+      doc({ id: 'r1', type: 'regulamento_prova', title: 'Regulamento', url: 'https://x.test/r.pdf', detected_at: '2026-12-01T00:00:00Z' }),
+      doc({ id: 'r2', type: 'regulamento_prova', title: 'Adenda ao regulamento', url: 'https://x.test/a.pdf', detected_at: '2026-12-05T00:00:00Z' }),
+    ]
+    expect(visibleRaceDocuments(docs).map((d) => d.id)).toEqual(['c1', 'c2', 'r1', 'r2'])
+  })
+
+  it('sem documento a sério, mantém a entrada que aponta para a página da competição', () => {
+    const docs = [doc({ id: 'old', type: 'croqui', title: 'Croqui', url: 'https://trofeuatletismocascais.pt/Competicoes/920' })]
+    expect(visibleRaceDocuments(docs).map((d) => [d.id, d.title])).toEqual([['old', 'Croqui do percurso']])
+  })
+
   it('aceita lista vazia ou ausente', () => {
     expect(visibleRaceDocuments(undefined)).toEqual([])
     expect(visibleRaceDocuments([])).toEqual([])

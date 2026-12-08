@@ -420,19 +420,30 @@ export interface TrofeuResultsResponse {
   message?: string
 }
 
+/** A função devolve a explicação no corpo mesmo quando o pedido falha (ex.: "Já foi atualizado há poucos minutos"). */
+async function functionErrorMessage(error: unknown): Promise<string | undefined> {
+  const ctx = (error as { context?: Response }).context
+  try {
+    const body = ctx && typeof ctx.json === 'function' ? await ctx.json() : null
+    return typeof body?.message === 'string' && body.message ? body.message : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export type TrofeuResultsOutcome =
   | { kind: 'ok'; data: TrofeuResultsResponse }
   | { kind: 'unavailable' }
   | { kind: 'error'; message?: string }
 
-/** Só administradores chamam isto; a função lê o site oficial e atualiza `trofeu_seasons`. */
+/** Qualquer membro com conta (o servidor limita os atletas); a função lê o site oficial e atualiza `trofeu_seasons`. */
 export async function invokeTrofeuResultsSync(season: string): Promise<TrofeuResultsOutcome> {
   try {
     const { data, error } = await supabase.functions.invoke('trofeu-sync', { body: { season } })
     if (error) {
       const status = (error as { context?: { status?: number } }).context?.status
       if (status === 404 || (error as { name?: string }).name === 'FunctionsFetchError') return { kind: 'unavailable' }
-      return { kind: 'error' }
+      return { kind: 'error', message: await functionErrorMessage(error) }
     }
     const res = data as TrofeuResultsResponse | null
     if (!res || typeof res !== 'object') return { kind: 'error' }
@@ -452,7 +463,7 @@ export interface TrofeuDocsResponse {
   message?: string
 }
 
-/** Procura documentos novos no site oficial (croquis, regulamentos) para uma etapa ou para as próximas. Só admin. */
+/** Procura documentos novos no site oficial (croquis, regulamentos) para uma etapa ou para as próximas. Atletas: só uma etapa de cada vez. */
 export async function invokeTrofeuDocsSync(raceId?: string): Promise<
   { kind: 'ok'; data: TrofeuDocsResponse } | { kind: 'unavailable' } | { kind: 'error'; message?: string }
 > {
@@ -461,7 +472,7 @@ export async function invokeTrofeuDocsSync(raceId?: string): Promise<
     if (error) {
       const status = (error as { context?: { status?: number } }).context?.status
       if (status === 404 || (error as { name?: string }).name === 'FunctionsFetchError') return { kind: 'unavailable' }
-      return { kind: 'error' }
+      return { kind: 'error', message: await functionErrorMessage(error) }
     }
     const res = data as TrofeuDocsResponse | null
     if (!res || typeof res !== 'object') return { kind: 'error' }

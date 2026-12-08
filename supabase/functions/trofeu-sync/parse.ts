@@ -1005,3 +1005,11 @@ export function memberAccess(req: { historyImport: boolean; docs: boolean; raceI
   }
   return { ok: true }
 }
+
+/** Intervalo entre pedidos de atletas: true se o último pedido (ISO) já foi há mais de `cooldownMs`, ou se não houve. */
+export function memberCooldownOk(lastIso: string | null | undefined, nowMs: number, cooldownMs: number): boolean {
+  if (!lastIso) return true
+  const last = Date.parse(lastIso)
+  if (Number.isNaN(last)) return true
+  return nowMs - last >= cooldownMs
+}
