@@ -1,4 +1,4 @@
-import type { TrofeuPublicStageClub } from '../types'
+import type { TrofeuClubStanding, TrofeuPublicStageClub } from '../types'
 
 /**
  * Geral oficial do Troféu vs. classificação publicada de cada prova.
@@ -14,7 +14,8 @@ export interface StageClubView {
   athletes: number
   urc: boolean
   gen?: number
-  prova: number
+  /** Pontos na coletiva publicada da prova; ausente se o clube não aparece nela (poucos atletas) */
+  prova?: number
 }
 
 /**
@@ -38,6 +39,53 @@ export function stageClubsView(clubs: TrofeuPublicStageClub[]): StageClubView[] 
     return { pos, name: c.name, athletes: c.athletes, urc: c.urc, gen: c.gen_points, prova: c.points }
   })
   return [...ranked, ...without.map((c) => ({ pos: 0, name: c.name, athletes: c.athletes, urc: c.urc, prova: c.points }))]
+}
+
+/** Nome de clube comparável entre a geral (nome completo) e a coletiva da prova. */
+const clubKey = (name: string) =>
+  name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+
+/**
+ * Clubes de uma prova com todos os clubes da geral oficial. A coletiva publicada não lista os clubes com
+ * poucos atletas, mas esses contam para a geral: vêm da classificação da época (pontos da geral nesta prova).
+ * Só quando a época tem a geral oficial desta prova; senão, os clubes da prova tal como estão.
+ */
+export function stageClubsWithGeneral(remote: TrofeuPublicStageClub[], season: TrofeuClubStanding[], stage: string): StageClubView[] {
+  // (points_per_stage_prova só existe nos clubes que já apareceram numa coletiva: não serve de filtro)
+  const fromGeneral = season.filter((c) => c.points_per_stage[stage] !== undefined)
+  if (fromGeneral.length === 0 || !remote.some((c) => c.gen_points !== undefined)) return stageClubsView(remote)
+  const byKey = new Map(remote.map((c) => [clubKey(c.name), c]))
+  const rows: StageClubView[] = []
+  const used = new Set<TrofeuPublicStageClub>()
+  for (const c of fromGeneral) {
+    const r = byKey.get(clubKey(c.team))
+    if (r) used.add(r)
+    rows.push({
+      pos: 0,
+      name: r?.name ?? c.team,
+      athletes: r?.athletes ?? 0,
+      urc: c.is_urc,
+      gen: c.points_per_stage[stage],
+      prova: r?.points ?? c.points_per_stage_prova?.[stage],
+    })
+  }
+  rows.sort((a, b) => (b.gen as number) - (a.gen as number) || a.name.localeCompare(b.name, 'pt'))
+  let pos = 0
+  rows.forEach((r, i) => {
+    if (i === 0 || rows[i - 1].gen !== r.gen) pos = i + 1
+    r.pos = pos
+  })
+  // Clubes da prova que não contam para o Troféu: no fim, sem lugar
+  const others = remote
+    .filter((c) => !used.has(c))
+    .sort((a, b) => a.pos - b.pos)
+    .map((c) => ({ pos: 0, name: c.name, athletes: c.athletes, urc: c.urc, prova: c.points }))
+  return [...rows, ...others]
 }
 
 /** Texto pequeno com o outro valor ("prova 11", "geral 15"), só quando difere do principal. */

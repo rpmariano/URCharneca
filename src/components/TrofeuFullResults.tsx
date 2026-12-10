@@ -18,7 +18,7 @@ import { EmptyState, Segmented, inputClass } from './ui'
 import { RankBadge, StandingsTable } from './StandingsTable'
 import type { StandingsColumn, StandingsGroup } from './StandingsTable'
 import { escalaoRank } from './TrofeuStandings'
-import { otherValue, stageClubsView, type StageClubView } from '../utils/trofeuGeneral'
+import { otherValue, stageClubsView, stageClubsWithGeneral, type StageClubView } from '../utils/trofeuGeneral'
 
 /** Atleta numa prova; na vista Equipa, `pos`/`points` são os da geral e `provaPos`/`provaPoints` os da prova. */
 type TeamRow = TrofeuPublicStageAthlete & { provaPos?: number; provaPoints?: number; src?: TrofeuPublicStageAthlete }
@@ -199,7 +199,7 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
   // Sem a tabela completa (modo de demonstração, época antiga), usa-se o que a época já tem
   // Clubes: pela geral oficial quando existe, com a coletiva da prova ao lado
   const clubs: StageClubView[] = useMemo(() => {
-    if (full?.clubs.length) return stageClubsView(full.clubs)
+    if (full?.clubs.length) return stageClubsWithGeneral(full.clubs, season.club_standings, stage)
     const fromSeason: TrofeuPublicStageClub[] = season.club_standings
       .filter((c) => c.points_per_stage[stage] !== undefined)
       .map((c) => {
@@ -354,7 +354,8 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
             header: 'Prova',
             title: 'Pontos na classificação coletiva da prova',
             align: 'right' as const,
-            render: (c: StageClubView) => <span className="t-num">{c.prova}</span>,
+            render: (c: StageClubView) =>
+              c.prova !== undefined ? <span className="t-num">{c.prova}</span> : <span className="st-dash" aria-label="não aparece na coletiva da prova">–</span>,
           },
         ]
       : [{ id: 'pts', header: 'Pontos', align: 'right' as const, render: (c: StageClubView) => <span className="st-pts">{c.prova}</span> }]),
@@ -469,7 +470,7 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
             <p className="t-small text-[var(--text-2)]">
               {count(team.length, 'atleta', 'atletas')}
               {urcClub ? `. A equipa ficou em ${urcClub.pos}.º lugar com ${urcClub.gen ?? urcClub.prova} pontos.` : '.'}
-              {urcClub?.gen !== undefined && (urcClub.gen !== urcClub.prova || (urcProvaPos !== undefined && urcProvaPos !== urcClub.pos))
+              {urcClub?.gen !== undefined && urcClub.prova !== undefined && (urcClub.gen !== urcClub.prova || (urcProvaPos !== undefined && urcProvaPos !== urcClub.pos))
                 ? ` Na classificação da prova: ${urcProvaPos ? `${urcProvaPos}.º lugar, ` : ''}${urcClub.prova} pontos.`
                 : ''}{' '}
               {teamHasGeneral
