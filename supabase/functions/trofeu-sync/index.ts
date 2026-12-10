@@ -9,7 +9,16 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import { extractText, getDocumentProxy } from 'npm:unpdf@0.12.1'
 import {
   aggregateAthletes,
+  applyGeneralToStage,
   birthYearFromDate,
+  buildOfficialGeneral,
+  computeGeneralClubStandings,
+  findGeneralPageId,
+  generalClubPoints,
+  matchStageToGeneral,
+  parseGeneralPage,
+  type GeneralMatch,
+  type GeneralPage,
   buildGeneralStandings,
   buildStageAthletes,
   buildStageClubs,
@@ -52,6 +61,7 @@ import {
 const SITE = 'https://trofeuatletismocascais.pt'
 const USER_AGENT = 'URCharneca-TrofeuSync/1.0 (+https://github.com/rpmariano/URCharneca)'
 const FETCH_TIMEOUT_MS = 15_000
+const GENERAL_TIMEOUT_MS = 45_000 // a geral da época tem ~10 MB
 const STAGE_CONCURRENCY = 3 // pedidos em paralelo às etapas
 const SCAN_CONCURRENCY = 6 // máximo pedido: ~6 em paralelo
 const SCAN_PAUSE_MS = 150
@@ -106,13 +116,13 @@ class HttpError extends Error {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** GET com timeout e 1 nova tentativa em erros de rede/5xx. 404 -> null. */
-async function fetchText(url: string): Promise<string | null> {
+async function fetchText(url: string, timeoutMs = FETCH_TIMEOUT_MS): Promise<string | null> {
   let lastErr: unknown
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const res = await fetch(url, {
         headers: { 'User-Agent': USER_AGENT, Accept: 'text/html' },
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       })
       if (res.status === 404) return null
       if (res.status >= 500) throw new Error(`HTTP ${res.status}`)
@@ -124,6 +134,36 @@ async function fetchText(url: string): Promise<string | null> {
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error('falha de rede')
+}
+
+/**
+ * Lê a classificação geral oficial da época em curso (o id vem do menu do site). Devolve null, com aviso,
+ * se não for possível lê-la ou se for de outra época: nesse caso contam os pontos de cada prova.
+ */
+async function fetchGeneral(season: string, warnings: string[]): Promise<GeneralPage | null> {
+  const fallback = 'contam os pontos de cada prova, sem o acerto da geral'
+  try {
+    const home = await fetchText(`${SITE}/`)
+    const id = home ? findGeneralPageId(home) : null
+    if (id == null) {
+      warnings.push(`Não foi encontrada a classificação geral oficial no site do Troféu; ${fallback}.`)
+      return null
+    }
+    const html = await fetchText(`${SITE}/Trofeu/${id}`, GENERAL_TIMEOUT_MS)
+    const page = html ? parseGeneralPage(html) : null
+    if (!page || page.rows.length === 0) {
+      warnings.push(`A classificação geral oficial do Troféu está vazia ou não foi possível lê-la; ${fallback}.`)
+      return null
+    }
+    if (page.season !== season) {
+      warnings.push(`A classificação geral oficial do site é de outra época (${page.season ?? 'desconhecida'}); ${fallback}.`)
+      return null
+    }
+    return page
+  } catch {
+    warnings.push(`Falha de ligação ao ler a classificação geral oficial do Troféu; ${fallback}.`)
+    return null
+  }
 }
 
 async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -774,6 +814,27 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
     }, cors)
   }
 
+  // 6b. Classificação geral oficial: os pontos de cada prova recalculados só com Cascais. Tem prioridade
+  // sobre a classificação da prova; se não for possível lê-la, ficam os pontos da prova (com aviso).
+  const general = await fetchGeneral(season, warnings)
+  const matchesByStage: Record<string, Map<ClassificationRow, GeneralMatch>> = {}
+  if (general) {
+    for (const f of withResults) {
+      const code = `P${f.race.trophy_stage_number}`
+      if (!general.stageCodes.includes(code)) {
+        warnings.push(`Etapa ${code}: ainda não está na classificação geral oficial; contam os pontos da prova.`)
+        continue
+      }
+      const { matches, unmatched } = matchStageToGeneral(code, f.rows, f.clubs, general.rows)
+      matchesByStage[code] = matches
+      if (unmatched.length > 0) {
+        const urc = unmatched.filter((g) => isUrcClub(g.club)).map((g) => g.name)
+        const who = urc.length > 0 ? `, da equipa: ${urc.slice(0, 5).join(', ')}${urc.length > 5 ? '…' : ''}` : ''
+        warnings.push(`Etapa ${code}: ${unmatched.length} atleta(s) da geral sem correspondência na prova${who}. Ficam com os pontos da prova.`)
+      }
+    }
+  }
+
   // 7. Fichas (por dorsal da época, senão por nome)
   const [{ data: profs, error: e1 }, { data: youths, error: e2 }] = await Promise.all([
     db.from('profiles').select('id,name,birth_date,dorsal_trofeu,dorsais_trofeu'),
@@ -783,21 +844,18 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
   const fichas = [...toFichas((profs ?? []) as PersonRow[], season, false), ...toFichas((youths ?? []) as PersonRow[], season, true)]
 
   // 8. Cálculos
-  const stageInputs: StageInput[] = withResults.map((f) => ({
-    code: `P${f.race.trophy_stage_number}`,
-    rows: f.rows,
-    competitionId: f.competitionId,
-    raceId: f.race.id,
-  }))
+  const stageInputs: StageInput[] = withResults.map((f) => {
+    const code = `P${f.race.trophy_stage_number}`
+    const m = matchesByStage[code]
+    return { code, rows: m ? applyGeneralToStage(f.rows, m) : f.rows, competitionId: f.competitionId, raceId: f.race.id }
+  })
   const ranked = rankAthletes(aggregateAthletes(stageInputs))
   const { standings, unmatched } = buildUrcStandings(ranked, { season, totalSeasonStages, fichas })
   const existingById = new Map(existingStandings.map((s) => [s.id, s]))
   const athleteStandings = standings.map((s) => mergeStanding(existingById.get(s.id), s))
 
-  const clubStandings = computeClubStandings(
-    withResults.map((f) => ({ code: `P${f.race.trophy_stage_number}`, rows: f.clubs })),
-    season,
-  )
+  const provaClubs = withResults.map((f) => ({ code: `P${f.race.trophy_stage_number}`, rows: f.clubs }))
+  const clubStandings = general ? computeGeneralClubStandings(general, provaClubs, season) : computeClubStandings(provaClubs, season)
   for (const f of withResults) {
     if (f.clubs.length === 0) warnings.push(`Etapa P${f.race.trophy_stage_number}: sem classificação coletiva no site; clubes incompletos.`)
     const diff = crossCheckUrc(f.rows, f.clubs)
@@ -822,20 +880,28 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
 
     // Classificações completas (todos os clubes): uma linha por etapa e a geral da época.
     // Só se escrevem as etapas lidas agora; as já gravadas que o site deixe de mostrar mantêm-se.
-    const stageRows = withResults.map((f) => ({
-      season,
-      stage: `P${f.race.trophy_stage_number}`,
-      race_id: f.race.id,
-      competition_id: f.competitionId,
-      athletes: buildStageAthletes(f.rows),
-      clubs: buildStageClubs(f.clubs),
-      synced_at: nowIso,
-    }))
+    const stageRows = withResults.map((f) => {
+      const code = `P${f.race.trophy_stage_number}`
+      const m = matchesByStage[code]
+      return {
+        season,
+        stage: code,
+        race_id: f.race.id,
+        competition_id: f.competitionId,
+        athletes: buildStageAthletes(f.rows, m),
+        clubs: buildStageClubs(f.clubs, m && general ? generalClubPoints(general.rows, code) : undefined),
+        synced_at: nowIso,
+      }
+    })
     const { error: stErr } = await db.from('trofeu_stage_results').upsert(stageRows, { onConflict: 'season,stage' })
     if (stErr) warnings.push('Não foi possível gravar as classificações completas de cada prova.')
     const { error: genErr } = await db
       .from('trofeu_general_standings')
-      .upsert({ season, athletes: buildGeneralStandings(ranked), synced_at: nowIso }, { onConflict: 'season' })
+      .upsert({
+        season,
+        athletes: general ? buildOfficialGeneral(general.rows, matchesByStage) : buildGeneralStandings(ranked),
+        synced_at: nowIso,
+      }, { onConflict: 'season' })
     if (genErr) warnings.push('Não foi possível gravar a classificação geral de todos os clubes.')
   }
 
@@ -845,7 +911,7 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
     date: f.race.date,
     urc_athletes: f.rows.filter((r) => isUrcClub(r.club)).length,
   }))
-  console.log(`trofeu-sync: etapas=${withResults.length} atletas=${athleteStandings.length} clubes=${clubStandings.length} dry_run=${dryRun}`)
+  console.log(`trofeu-sync: etapas=${withResults.length} geral_oficial=${general ? general.stageCodes.join('+') : 'nao'} atletas=${athleteStandings.length} clubes=${clubStandings.length} dry_run=${dryRun}`)
   return reply(200, {
     ok: true,
     season,

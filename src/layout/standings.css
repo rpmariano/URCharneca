@@ -360,6 +360,12 @@ span.st-group-btn {
 .st-dash {
   color: var(--text-2);
 }
+/* Valor da classificação da prova, por baixo do da geral oficial do Troféu */
+.st-stage-prova {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-2);
+}
 
 /* Barra de pontos relativa ao 1.º */
 .st-bar {

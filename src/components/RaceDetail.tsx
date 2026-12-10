@@ -31,8 +31,11 @@ import {
   moreStageTeamLabel,
   nextStageTeamShown,
   stageResultsState,
+  stageProvaNote,
   teamFromStage,
+  teamStageProvaLine,
   teamStageSummary,
+  type TeamStageResult,
 } from '../utils/stageResultsState'
 import { RefreshStageResultsButton } from './RefreshStageResultsButton'
 import { fetchStageResults } from '../services/trofeuResultsService'
@@ -417,7 +420,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
         : undefined,
     [trofeuSeason, profiles, youthAthletes]
   )
-  const teamResults = useMemo(() => {
+  const teamResults = useMemo((): TeamStageResult[] => {
     if (!trofeuSeason || !stageCode) return []
     return trofeuSeason.athlete_standings
       .filter((a) => a.stage_results?.[stageCode] || a.points_per_stage[stageCode] !== undefined)
@@ -427,6 +430,8 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
         pos: a.stage_results?.[stageCode]?.pos,
         time: raceTime(a.stage_results?.[stageCode]?.time),
         points: a.stage_results?.[stageCode]?.points ?? a.points_per_stage[stageCode],
+        stagePos: a.stage_results?.[stageCode]?.stage_pos,
+        stagePoints: a.stage_results?.[stageCode]?.stage_points,
       }))
       .sort((a, b) => (a.pos ?? 999) - (b.pos ?? 999) || b.points - a.points || a.name.localeCompare(b.name, 'pt'))
   }, [trofeuSeason, stageCode])
@@ -455,6 +460,17 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
   }, [stageKey, stageCode, race.date, isSyncingTrofeuResults])
   const remoteStage = stageRemote?.key === stageKey ? stageRemote.data : undefined
   const stageTeam = teamResults.length > 0 ? teamResults : teamFromStage(remoteStage?.athletes ?? [])
+  // Geral oficial (só Cascais) com prioridade; a coletiva publicada da prova aparece por baixo quando difere
+  const teamProvaLine = useMemo(() => {
+    const urcClub = remoteStage?.clubs.find((c) => c.urc)
+    if (urcClub) return teamStageProvaLine(teamStagePlace, { pos: urcClub.pos, points: urcClub.points })
+    const c = trofeuSeason?.club_standings.find((x) => x.is_urc)
+    const pts = c?.points_per_stage_prova?.[stageCode]
+    if (!trofeuSeason || pts === undefined) return null
+    const pos = trofeuSeason.club_standings.filter((x) => (x.points_per_stage_prova?.[stageCode] ?? -1) > pts).length + 1
+    return teamStageProvaLine(teamStagePlace, { pos, points: pts })
+  }, [remoteStage, trofeuSeason, stageCode, teamStagePlace])
+  const stageHasGeneral = stageTeam.some((a) => a.stagePoints !== undefined)
   // Os 10 melhores e depois mais 5 de cada vez; volta aos 10 ao mudar de etapa
   const [teamShown, setTeamShown] = useState(STAGE_TEAM_FIRST)
   useEffect(() => setTeamShown(STAGE_TEAM_FIRST), [stageKey])
@@ -812,6 +828,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                 {teamStageSummary(teamStagePlace, stageTeam.length).map((part, i) =>
                   part.strong ? <span key={i} className="t-strong">{part.text}</span> : <React.Fragment key={i}>{part.text}</React.Fragment>
                 )}
+                {teamProvaLine && <span className="block t-small text-[var(--text-2)] mt-1">{teamProvaLine}</span>}
               </p>
             )}
             {stageTeam.length > 0 && (
@@ -825,14 +842,20 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                         {[a.escalao, bibForName(stageBibs, a.name) ? `Dorsal ${bibForName(stageBibs, a.name)}` : '', a.time].filter(Boolean).join(' · ')}
                       </span>
                     </span>
-                    <span className="t-small t-strong text-[var(--text-1)] t-num">{a.points} pts</span>
+                    <span className="text-right">
+                      <span className="block t-small t-strong text-[var(--text-1)] t-num">{a.points} pts</span>
+                      {stageProvaNote(a) && <span className="block t-small text-[var(--text-2)] t-num whitespace-nowrap">{stageProvaNote(a)}</span>}
+                    </span>
                   </li>
                 ))}
               </ol>
             )}
             {stageTeam.length > 0 && (
               <p className="t-small text-[var(--text-2)]" aria-live="polite">
-                {stageTeam.length > teamShown ? `Os ${teamShown} melhores lugares de ${stageTeam.length}. ` : ''}O lugar é dentro do escalão.
+                {stageTeam.length > teamShown ? `Os ${teamShown} melhores lugares de ${stageTeam.length}. ` : ''}
+                {stageHasGeneral
+                  ? 'Lugar e pontos da classificação geral do Troféu, que só conta equipas e individuais de Cascais. Quando a prova dá outro valor, aparece por baixo.'
+                  : 'O lugar é dentro do escalão.'}
               </p>
             )}
             {moreLabel && (

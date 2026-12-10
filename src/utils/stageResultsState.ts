@@ -25,12 +25,48 @@ export function stageResultsState(opts: {
   return 'waiting'
 }
 
-/** Atletas da U.R. Charneca na classificação completa (para quando a época ainda não os tem). */
-export function teamFromStage(athletes: TrofeuPublicStageAthlete[]) {
+/** Resultado de um atleta da equipa numa etapa: lugar e pontos da geral oficial, com os da prova à parte. */
+export interface TeamStageResult {
+  name: string
+  escalao: string
+  pos: number | undefined
+  time?: string
+  points: number
+  /** Lugar e pontos na classificação publicada da prova, quando a geral oficial os corrige */
+  stagePos?: number
+  stagePoints?: number
+}
+
+/**
+ * Atletas da U.R. Charneca na classificação completa (para quando a época ainda não os tem). Usa os valores da
+ * geral oficial quando existem; os da prova ficam em `stagePos`/`stagePoints`.
+ */
+export function teamFromStage(athletes: TrofeuPublicStageAthlete[]): TeamStageResult[] {
   return athletes
     .filter((a) => a.urc)
-    .map((a) => ({ name: a.name, escalao: a.escalao, pos: a.pos as number | undefined, time: a.time, points: a.points }))
+    .map((a) =>
+      a.gen_points !== undefined
+        ? { name: a.name, escalao: a.escalao, pos: a.gen_pos, time: a.time, points: a.gen_points, stagePos: a.pos, stagePoints: a.points }
+        : { name: a.name, escalao: a.escalao, pos: a.pos as number | undefined, time: a.time, points: a.points }
+    )
     .sort((a, b) => (a.pos ?? 999) - (b.pos ?? 999) || b.points - a.points || a.name.localeCompare(b.name, 'pt'))
+}
+
+/** "prova: 3.º · 11 pts" quando a classificação da prova dá outro lugar ou outros pontos; senão null. */
+export function stageProvaNote(r: { pos?: number; points: number; stagePos?: number; stagePoints?: number }): string | null {
+  if (r.stagePoints === undefined) return null
+  if (r.stagePoints === r.points && r.stagePos === r.pos) return null
+  return r.stagePos !== undefined ? `prova: ${r.stagePos}.º · ${r.stagePoints} pts` : `prova: ${r.stagePoints} pts`
+}
+
+/** Lugar do clube na coletiva publicada da prova, quando difere do da geral oficial. */
+export function teamStageProvaLine(
+  general: { pos: number; points: number } | undefined,
+  prova: { pos: number; points: number } | undefined
+): string | null {
+  if (!general || !prova) return null
+  if (general.pos === prova.pos && general.points === prova.points) return null
+  return `Na classificação da prova: ${prova.pos}.º lugar, ${prova.points} pontos.`
 }
 
 /**

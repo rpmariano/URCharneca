@@ -316,15 +316,23 @@ export interface TrofeuClubStanding {
   total: number
   is_urc: boolean
   prize_amount_eur?: number
+  /** Pontos pela classificação coletiva de cada prova (sem o acerto da geral oficial do Troféu) */
+  points_per_stage_prova?: Record<string, number>
+  total_prova?: number
 }
 
-/** Resultado de um atleta numa prova do Troféu; `pos` é o lugar nessa prova dentro do escalão. */
+/**
+ * Resultado de um atleta numa prova do Troféu. `pos`/`points` são os da geral oficial (só Cascais) quando
+ * existe; `stage_pos`/`stage_points` são os da classificação publicada da prova (todos os participantes).
+ */
 export interface TrofeuStageResult {
   pos: number
   points: number
   time?: string
   competition_id?: number
   race_id?: string
+  stage_pos?: number
+  stage_points?: number
 }
 
 export interface TrofeuAthleteStanding {
@@ -493,6 +501,9 @@ export interface TrofeuPublicStageAthlete {
   time?: string
   points: number
   urc: boolean
+  /** Lugar (só entre quem conta para o Troféu) e pontos pela geral oficial; ausentes para quem não conta */
+  gen_pos?: number
+  gen_points?: number
 }
 
 export interface TrofeuPublicStageClub {
@@ -502,6 +513,8 @@ export interface TrofeuPublicStageClub {
   athletes: number
   points: number
   urc: boolean
+  /** Pontos do clube nesta prova pela geral oficial */
+  gen_points?: number
 }
 
 export interface TrofeuStageResults {
@@ -523,4 +536,6 @@ export interface TrofeuPublicGeneralAthlete {
   stages: number
   pts: Record<string, number>
   urc: boolean
+  /** Pontos na classificação da prova, só onde diferem dos da geral */
+  pts_prova?: Record<string, number>
 }
