@@ -63,9 +63,10 @@ describe('stageClubsView (clubes de uma prova)', () => {
 })
 
 describe('stageClubsWithGeneral (todos os clubes da geral, mesmo os que a coletiva não lista)', () => {
+  // Como o servidor grava: sem points_per_stage_prova quando o clube nunca apareceu numa coletiva
   const S = (team: string, gen: number, prova: number | undefined, urc = false): TrofeuClubStanding => ({
     season: '2026/2027', pos: 0, team, points_per_stage: { P2: gen }, total: gen, is_urc: urc,
-    points_per_stage_prova: prova === undefined ? {} : { P2: prova },
+    ...(prova === undefined ? {} : { points_per_stage_prova: { P2: prova } }),
   })
   const remote = [
     C({ pos: 1, name: 'NÚCLEO ATLETISMO ZONA ABÓBODA', points: 518, gen_points: 569, athletes: 60 }),

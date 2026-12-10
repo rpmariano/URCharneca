@@ -56,7 +56,8 @@ const clubKey = (name: string) =>
  * Só quando a época tem a geral oficial desta prova; senão, os clubes da prova tal como estão.
  */
 export function stageClubsWithGeneral(remote: TrofeuPublicStageClub[], season: TrofeuClubStanding[], stage: string): StageClubView[] {
-  const fromGeneral = season.filter((c) => c.points_per_stage[stage] !== undefined && c.points_per_stage_prova !== undefined)
+  // (points_per_stage_prova só existe nos clubes que já apareceram numa coletiva: não serve de filtro)
+  const fromGeneral = season.filter((c) => c.points_per_stage[stage] !== undefined)
   if (fromGeneral.length === 0 || !remote.some((c) => c.gen_points !== undefined)) return stageClubsView(remote)
   const byKey = new Map(remote.map((c) => [clubKey(c.name), c]))
   const rows: StageClubView[] = []

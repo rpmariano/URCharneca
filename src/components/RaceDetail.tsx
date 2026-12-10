@@ -442,7 +442,11 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
       .filter((c) => c.points_per_stage[stageCode] !== undefined)
       .sort((a, b) => b.points_per_stage[stageCode] - a.points_per_stage[stageCode])
     const i = ranked.findIndex((c) => c.is_urc)
-    return i >= 0 ? { pos: i + 1, points: ranked[i].points_per_stage[stageCode], of: ranked.length } : undefined
+    if (i < 0) return undefined
+    const points = ranked[i].points_per_stage[stageCode]
+    // Empates partilham o lugar (como na classificação completa da prova)
+    const pos = ranked.filter((c) => c.points_per_stage[stageCode] > points).length + 1
+    return { pos, points, of: ranked.length }
   }, [trofeuSeason, stageCode])
   // Classificação completa já recolhida (todos os clubes): `undefined` a ler, `null` se ainda não existe.
   // Volta a ler depois de uma atualização das classificações.
@@ -472,8 +476,9 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
     const urc = ranked.find((c) => c.urc)
     return urc ? { pos: urc.pos, points: urc.gen ?? urc.prova ?? 0, of: ranked.length } : undefined
   }, [remoteStage])
-  // O lugar e o número de clubes vêm da época quando já tem a prova (todos os clubes da geral oficial; a
-  // coletiva da prova não lista os clubes com poucos atletas); senão, da classificação completa da prova.
+  // O lugar e o número de clubes vêm da época quando já tem a prova: todos os clubes da geral oficial (a coletiva
+  // da prova não lista os clubes com poucos atletas) ou, enquanto a geral não tem a prova, os clubes de Cascais
+  // com os pontos da coletiva. Antes da primeira recolha, da classificação completa da prova.
   const stagePlace = teamStagePlace ?? remotePlace
   // Geral oficial (só Cascais) com prioridade; a coletiva publicada da prova aparece por baixo quando difere
   const teamProvaLine = useMemo(() => {
