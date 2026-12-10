@@ -2,7 +2,8 @@
 --
 -- Regras (decididas na Edge Function trofeu-sync, planAutoSync em parse.ts):
 -- - dia da prova, do início da primeira prova (races.start_time, normalmente 09:30) até às 13:00
---   (hora de Lisboa): de 5 em 5 minutos, a classificação da prova;
+--   (hora de Lisboa): de 5 em 5 minutos, só a classificação da prova do dia (as tabelas da época
+--   atualizam-se na diária ou no pedido manual);
 -- - depois, uma vez por dia (21:00), tudo com a geral oficial do Troféu, até a geral incluir a prova
 --   ("classificação limpa"), no máximo 14 dias depois da prova;
 -- - a atualização manual (botão "Atualizar classificação") mantém-se e não passa por aqui.
@@ -26,10 +27,11 @@ create table if not exists public.trofeu_sync_auto (
   updated_at timestamptz not null default now()
 );
 alter table public.trofeu_sync_auto enable row level security;
+revoke all on table public.trofeu_sync_auto from anon, authenticated;
 insert into public.trofeu_sync_auto (id) values (true) on conflict (id) do nothing;
 
 create or replace function public.trofeu_auto_tick()
-returns void language plpgsql security definer set search_path = public, extensions as $$
+returns void language plpgsql security definer set search_path = '' as $$
 declare
   s text;
   t text := to_char(now() at time zone 'Europe/Lisbon', 'HH24:MI');
@@ -41,7 +43,8 @@ begin
     exists (
       select 1 from public.races
        where category = 'trofeu_cascais' and date = ds
-         and t >= coalesce(nullif(start_time, ''), '09:30') and t < '13:00'
+         and t >= case when start_time ~ '^\d{2}:\d{2}$' then start_time else '09:30' end
+         and t < '13:00'
     )
     -- atualização diária: a função decide se ainda há provas à espera da geral oficial
     or (

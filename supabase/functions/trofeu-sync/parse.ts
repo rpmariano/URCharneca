@@ -447,7 +447,10 @@ export interface AthleteAggregate {
   thirds: number
   /** lugar acumulado no escalão (preenchido por rankAthletes) */
   pos: number
-  /** lugar na geral oficial da época, quando o atleta lá aparece */
+  /**
+   * lugar na geral oficial da época; só quando todas as provas do atleta estão na geral (senão o lugar
+   * da geral não corresponde ao total, que já soma a prova nova)
+   */
   generalPos?: number
 }
 
@@ -461,6 +464,7 @@ function groupKey(a: { escalao: string; gender: 'M' | 'F' }): string {
  */
 export function aggregateAthletes(stages: StageInput[]): AthleteAggregate[] {
   const byKey = new Map<string, AthleteAggregate>()
+  const stalePos = new Set<AthleteAggregate>()
   const ordered = [...stages].sort((a, b) => stageNumber(a.code) - stageNumber(b.code))
   for (const stage of ordered) {
     const seen = new Set<string>()
@@ -487,6 +491,7 @@ export function aggregateAthletes(stages: StageInput[]): AthleteAggregate[] {
         res.stage_points = r.stagePoints
       }
       if (r.generalPos !== undefined) agg.generalPos = r.generalPos
+      else stalePos.add(agg)
       if (r.time) res.time = r.time
       if (stage.competitionId !== undefined) res.competition_id = stage.competitionId
       if (stage.raceId) res.race_id = stage.raceId
@@ -494,6 +499,7 @@ export function aggregateAthletes(stages: StageInput[]): AthleteAggregate[] {
     }
   }
   const list = [...byKey.values()]
+  for (const a of stalePos) delete a.generalPos
   for (const a of list) {
     const rs = Object.values(a.results)
     a.total = rs.reduce((s, r) => s + r.points, 0)
@@ -901,7 +907,8 @@ export function computeGeneralClubStandings(general: GeneralPage, provaStages: C
     for (const r of st.rows) {
       const k = clubKey(r.name)
       if (k === 'individual') continue
-      const a = inGeneral.has(st.code) ? byKey.get(k) : acc(r.name)
+      // Só os clubes da geral oficial (Cascais); sem geral nenhuma, todos os da coletiva
+      const a = byKey.get(k) ?? (general.rows.length === 0 ? acc(r.name) : undefined)
       if (!a) continue // clube de fora de Cascais: não entra na classificação da época
       a.prova[st.code] = (a.prova[st.code] ?? 0) + r.points
       if (!inGeneral.has(st.code)) a.perStage[st.code] = (a.perStage[st.code] ?? 0) + r.points
@@ -1369,7 +1376,7 @@ export interface AutoRace {
 
 export type AutoPlan =
   | { kind: 'none'; reason: string }
-  /** Dia da prova: classificação da prova, sem descarregar a geral (usa a última geral oficial gravada). */
+  /** Dia da prova: só a classificação da prova do dia (trofeu_stage_results); não mexe na época nem na geral. */
   | { kind: 'stage'; stage: string }
   /** Uma vez por dia: tudo, com a geral oficial (para quando a geral ainda não tem estas provas). */
   | { kind: 'full'; pending: string[] }
@@ -1387,7 +1394,8 @@ function addDays(date: string, days: number): string {
 
 /**
  * Regras acordadas:
- * - dia da prova, do início da primeira prova (normalmente 09:30) até às 13:00: de 5 em 5 minutos, a classificação da prova;
+ * - dia da prova, do início da primeira prova (normalmente 09:30) até às 13:00: de 5 em 5 minutos, a classificação da prova
+ *   (só a prova do dia; as tabelas da época atualizam-se na diária ou no pedido manual);
  * - depois, uma vez por dia (21:00), tudo com a geral oficial, até a geral do Troféu incluir a prova (a "classificação
  *   limpa"), no máximo 14 dias;
  * - a atualização manual mantém-se sempre (não passa por aqui).
@@ -1402,12 +1410,13 @@ export function planAutoSync(opts: {
   lastDaily: string | null
 }): AutoPlan {
   const { today, time, races, generalStages, lastDaily } = opts
+  const inGeneral = new Set(generalStages)
   const raceToday = races.find((r) => r.date === today)
-  if (raceToday) {
+  // Se a geral oficial já tem a prova do dia, a classificação está limpa: não há nada a acompanhar
+  if (raceToday && !inGeneral.has(raceToday.stage)) {
     const start = /^\d{2}:\d{2}$/.test(raceToday.start_time ?? '') ? (raceToday.start_time as string) : DEFAULT_START
     if (time >= start && time < AUTO_RACE_DAY_END) return { kind: 'stage', stage: raceToday.stage }
   }
-  const inGeneral = new Set(generalStages)
   const pending = races
     .filter((r) => r.date <= today && r.date >= addDays(today, -AUTO_MAX_DAYS) && !inGeneral.has(r.stage))
     .filter((r) => r.date < today || time >= AUTO_RACE_DAY_END)
@@ -1418,7 +1427,7 @@ export function planAutoSync(opts: {
   return { kind: 'full', pending }
 }
 
-/** Reconstrói a geral oficial a partir da cópia gravada (para o dia da prova, sem descarregar ~10 MB). */
+/** Reconstrói a geral oficial a partir da cópia gravada (quando o site falha). */
 export function generalFromStored(season: string, stageCodes: string[], athletes: PublicGeneralAthlete[]): GeneralPage {
   return {
     season,

@@ -173,6 +173,15 @@ describe('matchStageToGeneral (regra acordada: escalão, nome, primeiro+último,
     expect(bruno.total).toBe(15)
   })
 
+  it('lugar da geral só quando todas as provas do atleta estão na geral (senão não bate com o total)', () => {
+    const applied = applyGeneralToStage(stage, matches)
+    const p3 = [row(1, 'BRUNO MIGUEL PEREIRA SILVA', URC_SIGLA, 15)] // prova nova, ainda fora da geral
+    const agg = aggregateAthletes([{ code: 'P2', rows: applied }, { code: 'P3', rows: p3 }])
+    const bruno = agg.find((a) => a.name === 'BRUNO MIGUEL PEREIRA SILVA')!
+    expect(bruno.total).toBe(30)
+    expect(bruno.generalPos).toBeUndefined()
+  })
+
   it('buildStageAthletes guarda o lugar e os pontos da geral ao lado dos da prova', () => {
     const out = buildStageAthletes(stage, matches)
     const bruno = out.find((a) => a.name === 'Bruno Miguel Pereira Silva')!
@@ -221,12 +230,14 @@ describe('computeGeneralClubStandings (o total do clube é o da geral oficial)',
     expect(urc.points_per_stage_prova).toEqual({ P1: 24, P2: 13, P3: 7 })
     expect(urc.total_prova).toBe(44)
   })
-  it('clubes de fora de Cascais e individuais não entram; empates partilham o lugar', () => {
+  it('clubes de fora de Cascais e individuais não entram, nem nas provas que a geral ainda não tem; empates partilham o lugar', () => {
     expect(clubs.map((c) => [c.pos, c.team, c.total])).toEqual([
       [1, URC_FULL, 50],
       [2, 'OS GALGOS', 38],
-      [3, 'CLUBE NOVO', 5],
     ])
+    // Sem geral nenhuma (época a começar): ficam todos os clubes da coletiva
+    const semGeral = computeGeneralClubStandings({ season: 'x', stageCodes: [], rows: [] }, prova, 'x')
+    expect(semGeral.map((c) => c.team)).toContain('CLUBE NOVO')
     const tie = computeGeneralClubStandings(
       { season: 'x', stageCodes: ['P1'], rows: [gen(1, 'A A', 'B CLUBE', { P1: 5 }), gen(1, 'C C', 'A CLUBE', { P1: 5 }), gen(1, 'D D', 'C CLUBE', { P1: 5 }), gen(2, 'E E', 'D CLUBE', { P1: 1 })] },
       [],

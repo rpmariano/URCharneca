@@ -37,6 +37,7 @@ import {
   teamStageSummary,
   type TeamStageResult,
 } from '../utils/stageResultsState'
+import { stageClubsView } from '../utils/trofeuGeneral'
 import { RefreshStageResultsButton } from './RefreshStageResultsButton'
 import { fetchStageResults } from '../services/trofeuResultsService'
 import { isSupabaseConfigured } from '../lib/supabaseClient'
@@ -459,17 +460,27 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
     }
   }, [stageKey, stageCode, race.date, isSyncingTrofeuResults])
   const remoteStage = stageRemote?.key === stageKey ? stageRemote.data : undefined
-  const stageTeam = teamResults.length > 0 ? teamResults : teamFromStage(remoteStage?.athletes ?? [])
+  // A classificação completa da prova é a mais recente (no dia da prova atualiza-se de 5 em 5 minutos; a época,
+  // uma vez por dia): tem prioridade sobre a época, que fica como recurso.
+  const remoteTeam = useMemo(() => teamFromStage(remoteStage?.athletes ?? []), [remoteStage])
+  const stageTeam = remoteTeam.length > 0 ? remoteTeam : teamResults
+  const remotePlace = useMemo(() => {
+    const view = stageClubsView(remoteStage?.clubs ?? [])
+    const ranked = view.filter((c) => c.pos > 0)
+    const urc = ranked.find((c) => c.urc)
+    return urc ? { pos: urc.pos, points: urc.gen ?? urc.prova, of: ranked.length } : undefined
+  }, [remoteStage])
+  const stagePlace = remotePlace ?? teamStagePlace
   // Geral oficial (só Cascais) com prioridade; a coletiva publicada da prova aparece por baixo quando difere
   const teamProvaLine = useMemo(() => {
     const urcClub = remoteStage?.clubs.find((c) => c.urc)
-    if (urcClub) return teamStageProvaLine(teamStagePlace, { pos: urcClub.pos, points: urcClub.points })
+    if (urcClub) return teamStageProvaLine(stagePlace, { pos: urcClub.pos, points: urcClub.points })
     const c = trofeuSeason?.club_standings.find((x) => x.is_urc)
     const pts = c?.points_per_stage_prova?.[stageCode]
     if (!trofeuSeason || pts === undefined) return null
     const pos = trofeuSeason.club_standings.filter((x) => (x.points_per_stage_prova?.[stageCode] ?? -1) > pts).length + 1
     return teamStageProvaLine(teamStagePlace, { pos, points: pts })
-  }, [remoteStage, trofeuSeason, stageCode, teamStagePlace])
+  }, [remoteStage, trofeuSeason, stageCode, teamStagePlace, stagePlace])
   const stageHasGeneral = stageTeam.some((a) => a.stagePoints !== undefined)
   // Os 10 melhores e depois mais 5 de cada vez; volta aos 10 ao mudar de etapa
   const [teamShown, setTeamShown] = useState(STAGE_TEAM_FIRST)
@@ -479,7 +490,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
   const resultsState = stageResultsState({
     raceDate: race.date,
     today,
-    teamCount: stageTeam.length + (teamStagePlace ? 1 : 0),
+    teamCount: stageTeam.length + (stagePlace ? 1 : 0),
     remote: remoteStage,
   })
   // Sem resultados depois da prova: um administrador tenta logo recolhê-los do site oficial.
@@ -818,14 +829,14 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                 </p>
               </div>
             )}
-            {resultsState === 'results' && stageTeam.length === 0 && !teamStagePlace && (
+            {resultsState === 'results' && stageTeam.length === 0 && !stagePlace && (
               <p className="t-small text-[var(--text-2)]">
                 Não há resultados da U.R. Charneca nesta prova. Os outros clubes estão na classificação completa.
               </p>
             )}
-            {(teamStagePlace || stageTeam.length > 0) && (
+            {(stagePlace || stageTeam.length > 0) && (
               <p className="t-body text-[var(--text-1)]">
-                {teamStageSummary(teamStagePlace, stageTeam.length).map((part, i) =>
+                {teamStageSummary(stagePlace, stageTeam.length).map((part, i) =>
                   part.strong ? <span key={i} className="t-strong">{part.text}</span> : <React.Fragment key={i}>{part.text}</React.Fragment>
                 )}
                 {teamProvaLine && <span className="block t-small text-[var(--text-2)] mt-1">{teamProvaLine}</span>}

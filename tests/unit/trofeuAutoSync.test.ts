@@ -14,6 +14,9 @@ describe('planAutoSync (regras da atualização automática)', () => {
     expect(plan('2026-12-08', '09:30')).toEqual({ kind: 'stage', stage: 'P2' })
     expect(plan('2026-12-08', '12:55')).toEqual({ kind: 'stage', stage: 'P2' })
   })
+  it('se a geral oficial já tem a prova do dia, não a acompanha', () => {
+    expect(plan('2026-12-08', '10:00', ['P1', 'P2']).kind).toBe('none')
+  })
   it('antes do início e a partir das 13:00, nada de 5 em 5 minutos', () => {
     expect(plan('2026-12-08', '09:25').kind).toBe('none')
     expect(plan('2026-12-08', '13:00').kind).toBe('none')

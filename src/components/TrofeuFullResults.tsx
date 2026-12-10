@@ -577,6 +577,15 @@ export const GeneralStandingsPanel: React.FC<{ season: TrofeuSeasonData; isDeskt
     for (const r of rows) for (const k of Object.keys(r.pts)) set.add(k)
     return [...set].sort((a, b) => stageNumber(a) - stageNumber(b))
   }, [rows, isDesktop])
+  // Provas que a época já tem mas a geral oficial do Troféu ainda não publicou
+  const notYetInGeneral = useMemo(() => {
+    if (!rows.some((r) => r.pts_prova)) return []
+    const inGeneral = new Set<string>()
+    for (const r of rows) for (const k of Object.keys(r.pts)) inGeneral.add(k)
+    const inSeason = new Set<string>()
+    for (const c of season.club_standings) for (const k of Object.keys(c.points_per_stage)) inSeason.add(k)
+    return [...inSeason].filter((k) => !inGeneral.has(k)).sort((a, b) => stageNumber(a) - stageNumber(b))
+  }, [rows, season.club_standings])
 
   if (remote.status === 'error') {
     return (
@@ -646,6 +655,8 @@ export const GeneralStandingsPanel: React.FC<{ season: TrofeuSeasonData; isDeskt
         {rows.some((r) => r.pts_prova)
           ? 'Classificação geral oficial do Troféu: lugar acumulado no escalão, só com equipas e individuais de Cascais. Os da U.R. Charneca aparecem destacados. Por baixo dos pontos de cada prova, os da classificação da prova quando são diferentes.'
           : 'Lugar acumulado no escalão, com atletas de todos os clubes. Os da U.R. Charneca aparecem destacados.'}
+        {notYetInGeneral.length > 0 &&
+          ` ${notYetInGeneral.length === 1 ? 'A prova' : 'As provas'} ${notYetInGeneral.map(stageNumber).join(', ')} ainda não ${notYetInGeneral.length === 1 ? 'está' : 'estão'} na geral oficial: ${notYetInGeneral.length === 1 ? 'entra' : 'entram'} quando o Troféu a publicar.`}
       </p>
       <Filters escaloes={f.escaloes} escalao={f.escalao} onEscalao={f.setEscalao} query={f.query} onQuery={f.setQuery} />
       <Count shown={f.filtered.length} total={rows.length} />

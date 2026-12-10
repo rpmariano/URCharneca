@@ -66,7 +66,7 @@ import {
 const SITE = 'https://trofeuatletismocascais.pt'
 const USER_AGENT = 'URCharneca-TrofeuSync/1.0 (+https://github.com/rpmariano/URCharneca)'
 const FETCH_TIMEOUT_MS = 15_000
-const GENERAL_TIMEOUT_MS = 45_000 // a geral da época tem ~10 MB
+const GENERAL_TIMEOUT_MS = 40_000 // a geral da época tem ~10 MB; uma só tentativa, para caber no tempo da função
 const STAGE_CONCURRENCY = 3 // pedidos em paralelo às etapas
 const SCAN_CONCURRENCY = 6 // máximo pedido: ~6 em paralelo
 const SCAN_PAUSE_MS = 150
@@ -121,9 +121,9 @@ class HttpError extends Error {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** GET com timeout e 1 nova tentativa em erros de rede/5xx. 404 -> null. */
-async function fetchText(url: string, timeoutMs = FETCH_TIMEOUT_MS): Promise<string | null> {
+async function fetchText(url: string, timeoutMs = FETCH_TIMEOUT_MS, attempts = 2): Promise<string | null> {
   let lastErr: unknown
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     try {
       const res = await fetch(url, {
         headers: { 'User-Agent': USER_AGENT, Accept: 'text/html' },
@@ -151,10 +151,10 @@ async function storedGeneral(db: Db, season: string, state: AutoState): Promise<
 
 /**
  * Lê a classificação geral oficial da época em curso (o id vem do menu do site). Devolve null, com aviso,
- * se não for possível lê-la ou se for de outra época: nesse caso contam os pontos de cada prova.
+ * se não for possível lê-la ou se for de outra época.
  */
 async function fetchGeneral(season: string, warnings: string[]): Promise<GeneralPage | null> {
-  const fallback = 'contam os pontos de cada prova, sem o acerto da geral'
+  const fallback = 'fica a última geral oficial gravada (ou, se não houver, os pontos de cada prova)'
   try {
     const home = await fetchText(`${SITE}/`)
     const id = home ? findGeneralPageId(home) : null
@@ -162,7 +162,7 @@ async function fetchGeneral(season: string, warnings: string[]): Promise<General
       warnings.push(`Não foi encontrada a classificação geral oficial no site do Troféu; ${fallback}.`)
       return null
     }
-    const html = await fetchText(`${SITE}/Trofeu/${id}`, GENERAL_TIMEOUT_MS)
+    const html = await fetchText(`${SITE}/Trofeu/${id}`, GENERAL_TIMEOUT_MS, 1)
     const page = html ? parseGeneralPage(html) : null
     if (!page || page.rows.length === 0) {
       warnings.push(`A classificação geral oficial do Troféu está vazia ou não foi possível lê-la; ${fallback}.`)
@@ -674,6 +674,12 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
     if (!member) throw new HttpError(403, 'Só membros da equipa com conta podem atualizar o Troféu.')
   }
   const auto = autoState !== null
+  // Estado da geral oficial gravada (também no pedido manual; a tabela pode ainda não existir)
+  let syncState: AutoState | null = autoState
+  if (!syncState) {
+    const { data } = await db.from('trofeu_sync_auto').select('general_season,general_stages,last_daily_on').eq('id', true).maybeSingle()
+    syncState = data ? ({ hook_secret: '', ...data } as AutoState) : null
+  }
 
   // 2. Pedido
   let body: {
@@ -825,6 +831,48 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
     }
   }
 
+  // 5b. Dia da prova (automático, de 5 em 5 minutos): só a classificação da prova do dia, em
+  //     trofeu_stage_results. Não lê as outras etapas nem a geral, nem mexe na época: isso faz-se na
+  //     atualização diária ou no pedido manual. Poupa o site do Troféu e não arrisca as tabelas da época.
+  if (plan?.kind === 'stage') {
+    const race = pastRaces.find((r) => `P${r.trophy_stage_number}` === plan.stage)
+    const competitionId = race ? idByRace.get(race.id) : undefined
+    if (!race || competitionId === undefined) {
+      return reply(200, { ok: true, auto: plan, season, warnings, message: `Prova ${plan.stage}: competição ainda não encontrada no site.` }, cors)
+    }
+    let indHtml: string | null
+    let colHtml: string | null
+    try {
+      ;[indHtml, colHtml] = await Promise.all([
+        fetchText(`${SITE}/Classificacao/${competitionId}/1`),
+        fetchText(`${SITE}/Coletiva/${competitionId}/1`),
+      ])
+    } catch {
+      throw new HttpError(502, 'Não foi possível ler a classificação da prova no site do Troféu. Nada foi gravado.')
+    }
+    const rows = indHtml ? parseClassificationPage(indHtml) : []
+    const clubs = colHtml ? parseCollectivePage(colHtml) : []
+    if (rows.length === 0) {
+      return reply(200, { ok: true, auto: plan, season, warnings, message: `Prova ${plan.stage}: o site ainda não publicou a classificação.` }, cors)
+    }
+    const { error } = await db.from('trofeu_stage_results').upsert({
+      season,
+      stage: plan.stage,
+      race_id: race.id,
+      competition_id: competitionId,
+      athletes: buildStageAthletes(rows),
+      clubs: buildStageClubs(clubs),
+      synced_at: new Date().toISOString(),
+    }, { onConflict: 'season,stage' })
+    if (error) throw new HttpError(500, 'Não foi possível gravar a classificação da prova.')
+    console.log(`trofeu-sync: auto=stage etapa=${plan.stage} atletas=${rows.length} clubes=${clubs.length}`)
+    return reply(200, {
+      ok: true, auto: plan, season, warnings,
+      stages: [{ stage: plan.stage, competition_id: competitionId, date: race.date, urc_athletes: rows.filter((r) => isUrcClub(r.club)).length }],
+      message: `Classificação da prova ${plan.stage} atualizada (${rows.length} atletas).`,
+    }, cors)
+  }
+
   // 6. Classificações de cada etapa realizada com id conhecido
   const withId = pastRaces.filter((r) => idByRace.has(r.id))
   interface Fetched {
@@ -874,10 +922,14 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
 
   // 6b. Classificação geral oficial: os pontos de cada prova recalculados só com Cascais. Tem prioridade
   // sobre a classificação da prova; se não for possível lê-la, ficam os pontos da prova (com aviso).
-  // No dia da prova (de 5 em 5 minutos) usa-se a última geral oficial gravada, sem descarregar ~10 MB de cada vez
-  const stored = plan?.kind === 'stage' && autoState ? await storedGeneral(db, season, autoState) : null
-  const generalFromSite = stored === null
-  const general = stored ?? (await fetchGeneral(season, warnings))
+  // Se o site falhar, usa-se a última geral oficial gravada. Nunca se grava a versão da prova por cima dela.
+  const fromSite = await fetchGeneral(season, warnings)
+  const generalFromSite = fromSite !== null
+  const hasStoredOfficial = syncState?.general_season === season && (syncState.general_stages?.length ?? 0) > 0
+  const general = fromSite ?? (hasStoredOfficial && syncState ? await storedGeneral(db, season, syncState) : null)
+  if (!general && hasStoredOfficial) {
+    throw new HttpError(503, 'Não foi possível ler a classificação geral oficial do Troféu nem a última cópia gravada. Nada foi alterado; tenta de novo daqui a pouco.')
+  }
   const matchesByStage: Record<string, Map<ClassificationRow, GeneralMatch>> = {}
   if (general) {
     for (const f of withResults) {
