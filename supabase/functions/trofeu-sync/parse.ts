@@ -6,11 +6,16 @@
 // ---------------------------------------------------------------------------
 
 export interface StageResult {
+  /** Lugar no escalão: o da geral oficial (só Cascais) quando existe; senão o da prova */
   pos: number
+  /** Pontos: os da geral oficial quando existe; senão os da prova */
   points: number
   time?: string
   competition_id?: number
   race_id?: string
+  /** Lugar e pontos na classificação publicada da prova (todos os participantes), quando a geral os corrige */
+  stage_pos?: number
+  stage_points?: number
 }
 
 export interface AthleteStanding {
@@ -43,6 +48,9 @@ export interface ClubStanding {
   total: number
   is_urc: boolean
   prize_amount_eur?: number
+  /** Pontos pela classificação coletiva de cada prova (sem o acerto da geral oficial) */
+  points_per_stage_prova?: Record<string, number>
+  total_prova?: number
 }
 
 export interface CompetitionInfo {
@@ -68,6 +76,11 @@ export interface ClassificationRow {
   escalao: string
   time?: string
   points: number
+  /** Preenchidos quando a geral oficial corrige a linha: lugar e pontos originais da prova */
+  stagePos?: number
+  stagePoints?: number
+  /** Lugar do atleta na geral oficial da época (no escalão) */
+  generalPos?: number
 }
 
 export interface ClubRow {
@@ -434,6 +447,11 @@ export interface AthleteAggregate {
   thirds: number
   /** lugar acumulado no escalão (preenchido por rankAthletes) */
   pos: number
+  /**
+   * lugar na geral oficial da época; só quando todas as provas do atleta estão na geral (senão o lugar
+   * da geral não corresponde ao total, que já soma a prova nova)
+   */
+  generalPos?: number
 }
 
 function groupKey(a: { escalao: string; gender: 'M' | 'F' }): string {
@@ -446,6 +464,7 @@ function groupKey(a: { escalao: string; gender: 'M' | 'F' }): string {
  */
 export function aggregateAthletes(stages: StageInput[]): AthleteAggregate[] {
   const byKey = new Map<string, AthleteAggregate>()
+  const stalePos = new Set<AthleteAggregate>()
   const ordered = [...stages].sort((a, b) => stageNumber(a.code) - stageNumber(b.code))
   for (const stage of ordered) {
     const seen = new Set<string>()
@@ -467,6 +486,12 @@ export function aggregateAthletes(stages: StageInput[]): AthleteAggregate[] {
       agg.escalao = r.escalao
       agg.gender = r.gender
       const res: StageResult = { pos: r.pos, points: r.points }
+      if (r.stagePos !== undefined && r.stagePoints !== undefined) {
+        res.stage_pos = r.stagePos
+        res.stage_points = r.stagePoints
+      }
+      if (r.generalPos !== undefined) agg.generalPos = r.generalPos
+      else stalePos.add(agg)
       if (r.time) res.time = r.time
       if (stage.competitionId !== undefined) res.competition_id = stage.competitionId
       if (stage.raceId) res.race_id = stage.raceId
@@ -474,6 +499,7 @@ export function aggregateAthletes(stages: StageInput[]): AthleteAggregate[] {
     }
   }
   const list = [...byKey.values()]
+  for (const a of stalePos) delete a.generalPos
   for (const a of list) {
     const rs = Object.values(a.results)
     a.total = rs.reduce((s, r) => s + r.points, 0)
@@ -577,7 +603,7 @@ export function buildUrcStandings(
       season_status: 'open',
       escalao: a.escalao,
       gender: a.gender,
-      pos: a.pos,
+      pos: a.generalPos ?? a.pos,
       name: titleCaseName(a.name),
       birth_year: birthYear,
       team: opts.teamName ?? URC_TEAM_NAME,
@@ -663,6 +689,256 @@ export function computeClubStandings(stages: ClubStageInput[], season: string): 
   }))
 }
 
+// ---------------------------------------------------------------------------
+// Classificação geral oficial (/Trofeu/<id>). O Troféu recalcula os pontos de cada prova só com as
+// equipas e os individuais de Cascais: os atletas de fora saem e os outros sobem de lugar. É esta a
+// classificação que conta; a de cada prova (/Classificacao/<id>) fica como referência.
+// ---------------------------------------------------------------------------
+
+export interface GeneralRow {
+  /** lugar na geral da época, no escalão */
+  pos: number
+  /** como no site, ex.: "João Ferrão" (só primeiro e último nome) */
+  name: string
+  birthYear: number
+  /** nome completo da equipa; "INDIVIDUAL" para quem corre sem clube */
+  club: string
+  /** rótulo no formato da app: "M35", "Sub-12 (M)" */
+  escalao: string
+  gender: 'M' | 'F'
+  /** pontos por prova ("P1", "P2", ...) */
+  pts: Record<string, number>
+  total: number
+}
+
+export interface GeneralPage {
+  /** época do título da página, ex.: "2026/2027" (null se não estiver no formato esperado) */
+  season: string | null
+  /** provas com coluna na tabela */
+  stageCodes: string[]
+  rows: GeneralRow[]
+}
+
+/** Id da classificação geral da época em curso: o primeiro link /Trofeu/<id> do menu do site. */
+export function findGeneralPageId(homeHtml: string): number | null {
+  const m = /href="?\/Trofeu\/(\d+)/i.exec(homeHtml)
+  return m ? parseInt(m[1], 10) : null
+}
+
+/** /Trofeu/<id>: um bloco por escalão (<h5 ...nome_escalao_N>) com a tabela Pos, Nome, Ano, Equipa, P1.., Total. */
+export function parseGeneralPage(html: string): GeneralPage {
+  const t = /TROF(?:É|&#201;|&Eacute;|E)U DE ATLETISMO DE CASCAIS\s+(\d{4}\/\d{4})/i.exec(html)
+  const rows: GeneralRow[] = []
+  const codes = new Set<string>()
+  const tokenRe = /nome_escalao_\d+"[^>]*>([\s\S]*?)<\/h5>|<table[\s\S]*?<\/table>/gi
+  let block: { base: string; gender: 'M' | 'F' | null } | null = null
+  let m: RegExpExecArray | null
+  while ((m = tokenRe.exec(html)) !== null) {
+    if (m[1] !== undefined) {
+      block = parseBlockHeader(m[1])
+      continue
+    }
+    if (!block?.gender) continue
+    const table = tableRows(m[0])
+    if (table.length < 2) continue
+    const headers = table[0].map(cellText)
+    const iPos = headerIndex(headers, 'pos')
+    const iName = headerIndex(headers, 'nome')
+    const iYear = headerIndex(headers, 'ano')
+    const iClub = headerIndex(headers, 'equipa', 'clube')
+    const iTotal = headerIndex(headers, 'total')
+    if (iPos < 0 || iName < 0 || iClub < 0) continue
+    const stageCols = headers.map((h, i) => ({ h: h.toUpperCase(), i })).filter((c) => /^P\d+$/.test(c.h))
+    for (const c of stageCols) codes.add(c.h)
+    let lastPos = 0
+    for (const cells of table.slice(1)) {
+      const name = cellText(cells[iName] ?? '')
+      if (!name) continue
+      const posRaw = parseInt(cellText(cells[iPos] ?? ''), 10)
+      const pos = Number.isFinite(posRaw) && posRaw > 0 ? posRaw : lastPos
+      lastPos = pos
+      const pts: Record<string, number> = {}
+      for (const c of stageCols) {
+        const v = parseInt(cellText(cells[c.i] ?? ''), 10)
+        if (Number.isFinite(v)) pts[c.h] = v
+      }
+      const sum = Object.values(pts).reduce((a, b) => a + b, 0)
+      const totalRaw = iTotal >= 0 ? parseInt(cellText(cells[iTotal] ?? ''), 10) : NaN
+      const year = iYear >= 0 ? parseInt(cellText(cells[iYear] ?? ''), 10) : NaN
+      rows.push({
+        pos,
+        name,
+        birthYear: Number.isFinite(year) ? year : 0,
+        club: cellText(cells[iClub] ?? ''),
+        escalao: escalaoLabel(block.base, block.gender),
+        gender: block.gender,
+        pts,
+        total: Number.isFinite(totalRaw) ? totalRaw : sum,
+      })
+    }
+  }
+  return {
+    season: t ? t[1] : null,
+    stageCodes: [...codes].sort((a, b) => stageNumber(a) - stageNumber(b)),
+    rows,
+  }
+}
+
+const firstLast = (name: string) => {
+  const parts = normalizeName(name).split(' ').filter(Boolean)
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1]}` : parts[0] ?? ''
+}
+
+/** Equipa comparável entre a geral (nome completo) e a prova (sigla, traduzida pela coletiva da prova). */
+const clubKey = (label: string) => {
+  const n = normalizeName(label).replace(/[^a-z0-9]+/g, ' ').trim()
+  return n === '' || n === 'individual' ? 'individual' : n
+}
+
+export interface GeneralMatch {
+  general: GeneralRow
+  /** pontos da geral nesta prova */
+  points: number
+  /** lugar no escalão só entre os atletas que contam para a geral */
+  cascaisPos: number
+}
+
+/**
+ * Liga cada atleta da geral (que tem pontos nesta prova) à sua linha na classificação da prova.
+ * Regra: mesmo escalão; nome igual, senão primeiro e último nome iguais; se ainda houver mais do que
+ * um, desempata pelo clube. Sem certeza, não liga: o atleta fica em `unmatched` e a linha da prova
+ * mantém os pontos da prova.
+ */
+export function matchStageToGeneral(
+  code: string,
+  stageRows: ClassificationRow[],
+  stageClubs: ClubRow[],
+  general: GeneralRow[],
+): { matches: Map<ClassificationRow, GeneralMatch>; unmatched: GeneralRow[] } {
+  const siglaToName = new Map<string, string>()
+  for (const c of stageClubs) if (c.sigla) siglaToName.set(normalizeName(c.sigla), c.name)
+  const stageClub = (r: ClassificationRow) => clubKey(siglaToName.get(normalizeName(r.club)) ?? r.club)
+  const byEsc = new Map<string, ClassificationRow[]>()
+  for (const r of stageRows) {
+    const list = byEsc.get(r.escalao)
+    if (list) list.push(r)
+    else byEsc.set(r.escalao, [r])
+  }
+  const claims = new Map<ClassificationRow, GeneralRow[]>()
+  const unmatched: GeneralRow[] = []
+  for (const g of general) {
+    if (g.pts[code] === undefined) continue
+    const pool = byEsc.get(g.escalao) ?? []
+    const n = normalizeName(g.name)
+    let cands = pool.filter((r) => normalizeName(r.name) === n)
+    if (cands.length === 0) {
+      const fl = firstLast(g.name)
+      cands = pool.filter((r) => firstLast(r.name) === fl)
+    }
+    if (cands.length > 1) cands = cands.filter((r) => stageClub(r) === clubKey(g.club))
+    if (cands.length !== 1) {
+      unmatched.push(g)
+      continue
+    }
+    const list = claims.get(cands[0])
+    if (list) list.push(g)
+    else claims.set(cands[0], [g])
+  }
+  // Duas pessoas da geral apontam para a mesma linha da prova: nenhuma fica ligada
+  const found = new Map<ClassificationRow, GeneralRow>()
+  for (const [r, gs] of claims) {
+    if (gs.length === 1) found.set(r, gs[0])
+    else unmatched.push(...gs)
+  }
+  // Lugar só entre os que contam para a geral, dentro do escalão
+  const matchedByEsc = new Map<string, number[]>()
+  for (const r of found.keys()) {
+    const list = matchedByEsc.get(r.escalao)
+    if (list) list.push(r.pos)
+    else matchedByEsc.set(r.escalao, [r.pos])
+  }
+  const matches = new Map<ClassificationRow, GeneralMatch>()
+  for (const [r, g] of found) {
+    const cascaisPos = (matchedByEsc.get(r.escalao) ?? []).filter((p) => p < r.pos).length + 1
+    matches.set(r, { general: g, points: g.pts[code], cascaisPos })
+  }
+  return { matches, unmatched }
+}
+
+/** Linhas da prova com o lugar e os pontos da geral (as originais ficam em stagePos/stagePoints). */
+export function applyGeneralToStage(rows: ClassificationRow[], matches: Map<ClassificationRow, GeneralMatch>): ClassificationRow[] {
+  return rows.map((r) => {
+    const m = matches.get(r)
+    if (!m) return r
+    return { ...r, pos: m.cascaisPos, points: m.points, stagePos: r.pos, stagePoints: r.points, generalPos: m.general.pos }
+  })
+}
+
+/**
+ * Clubes da época pela geral oficial: soma dos pontos dos atletas de cada equipa (os individuais não
+ * contam). Para as provas que a geral ainda não tem, usa a coletiva da prova. Guarda também os pontos
+ * da coletiva de cada prova, para mostrar a diferença.
+ */
+export function computeGeneralClubStandings(general: GeneralPage, provaStages: ClubStageInput[], season: string): ClubStanding[] {
+  interface Acc {
+    team: string
+    perStage: Record<string, number>
+    prova: Record<string, number>
+  }
+  const byKey = new Map<string, Acc>()
+  const acc = (team: string) => {
+    const k = clubKey(team)
+    let a = byKey.get(k)
+    if (!a) {
+      a = { team, perStage: {}, prova: {} }
+      byKey.set(k, a)
+    }
+    return a
+  }
+  const inGeneral = new Set(general.stageCodes)
+  for (const g of general.rows) {
+    if (clubKey(g.club) === 'individual') continue
+    for (const [code, p] of Object.entries(g.pts)) {
+      const a = acc(g.club)
+      a.perStage[code] = (a.perStage[code] ?? 0) + p
+    }
+  }
+  for (const st of provaStages) {
+    for (const r of st.rows) {
+      const k = clubKey(r.name)
+      if (k === 'individual') continue
+      // Só os clubes da geral oficial (Cascais); sem geral nenhuma, todos os da coletiva
+      const a = byKey.get(k) ?? (general.rows.length === 0 ? acc(r.name) : undefined)
+      if (!a) continue // clube de fora de Cascais: não entra na classificação da época
+      a.prova[st.code] = (a.prova[st.code] ?? 0) + r.points
+      if (!inGeneral.has(st.code)) a.perStage[st.code] = (a.perStage[st.code] ?? 0) + r.points
+    }
+  }
+  const list = [...byKey.values()].map((a) => ({
+    ...a,
+    total: Object.values(a.perStage).reduce((x, y) => x + y, 0),
+    totalProva: Object.values(a.prova).reduce((x, y) => x + y, 0),
+  }))
+  list.sort((a, b) => b.total - a.total || a.team.localeCompare(b.team, 'pt'))
+  let pos = 0
+  return list.map((a, i) => {
+    if (i === 0 || list[i - 1].total !== a.total) pos = i + 1
+    const out: ClubStanding = {
+      season,
+      pos,
+      team: a.team,
+      points_per_stage: a.perStage,
+      total: a.total,
+      is_urc: isUrcClub(a.team),
+    }
+    if (Object.keys(a.prova).length > 0) {
+      out.points_per_stage_prova = a.prova
+      out.total_prova = a.totalProva
+    }
+    return out
+  })
+}
+
 /** Soma dos pontos individuais por sigla de clube (para validar contra a Coletiva). */
 export function sumPointsByClub(rows: ClassificationRow[]): Record<string, number> {
   const out: Record<string, number> = {}
@@ -695,6 +971,9 @@ export interface PublicStageAthlete {
   time?: string
   points: number
   urc: boolean
+  /** Lugar (só entre os que contam para a geral) e pontos da geral oficial nesta prova */
+  gen_pos?: number
+  gen_points?: number
 }
 
 export interface PublicStageClub {
@@ -704,6 +983,8 @@ export interface PublicStageClub {
   athletes: number
   points: number
   urc: boolean
+  /** Pontos do clube nesta prova pela geral oficial */
+  gen_points?: number
 }
 
 export interface PublicGeneralAthlete {
@@ -716,15 +997,18 @@ export interface PublicGeneralAthlete {
   stages: number
   pts: Record<string, number>
   urc: boolean
+  /** Pontos na classificação de cada prova, quando diferentes dos da geral */
+  pts_prova?: Record<string, number>
 }
 
 const byGroupThenPos = <T extends { gender: 'M' | 'F'; escalao: string; pos: number; name: string }>(a: T, b: T) =>
   a.gender.localeCompare(b.gender) || a.escalao.localeCompare(b.escalao, 'pt') || a.pos - b.pos || a.name.localeCompare(b.name, 'pt')
 
 /** Classificação individual completa de uma prova, por escalão/género e lugar. */
-export function buildStageAthletes(rows: ClassificationRow[]): PublicStageAthlete[] {
+export function buildStageAthletes(rows: ClassificationRow[], matches?: Map<ClassificationRow, GeneralMatch>): PublicStageAthlete[] {
   return rows
     .map((r) => {
+      const m = matches?.get(r)
       const out: PublicStageAthlete = {
         pos: r.pos,
         name: titleCaseName(r.name),
@@ -735,23 +1019,78 @@ export function buildStageAthletes(rows: ClassificationRow[]): PublicStageAthlet
         urc: isUrcClub(r.club),
       }
       if (r.time) out.time = r.time
+      if (m) {
+        out.gen_pos = m.cascaisPos
+        out.gen_points = m.points
+      }
       return out
     })
     .sort(byGroupThenPos)
 }
 
 /** Classificação coletiva de uma prova. */
-export function buildStageClubs(clubs: ClubRow[]): PublicStageClub[] {
+export function buildStageClubs(clubs: ClubRow[], genPoints?: Map<string, number>): PublicStageClub[] {
   return [...clubs]
     .sort((a, b) => a.pos - b.pos)
-    .map((c) => ({
-      pos: c.pos,
-      sigla: c.sigla,
-      name: c.name,
-      athletes: c.athletes,
-      points: c.points,
-      urc: isUrcClub(c.sigla) || isUrcClub(c.name),
-    }))
+    .map((c) => {
+      const out: PublicStageClub = {
+        pos: c.pos,
+        sigla: c.sigla,
+        name: c.name,
+        athletes: c.athletes,
+        points: c.points,
+        urc: isUrcClub(c.sigla) || isUrcClub(c.name),
+      }
+      const g = genPoints?.get(clubKey(c.name))
+      if (g !== undefined) out.gen_points = g
+      return out
+    })
+}
+
+/** Pontos de cada clube numa prova pela geral oficial (chave: clube normalizado). */
+export function generalClubPoints(general: GeneralRow[], code: string): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const g of general) {
+    const p = g.pts[code]
+    const k = clubKey(g.club)
+    if (p === undefined || k === 'individual') continue
+    out.set(k, (out.get(k) ?? 0) + p)
+  }
+  return out
+}
+
+/**
+ * Geral individual da época pela página oficial (só quem conta para o Troféu), com os pontos de cada
+ * prova onde a classificação da prova deu outro valor.
+ */
+export function buildOfficialGeneral(general: GeneralRow[], matchesByStage: Record<string, Map<ClassificationRow, GeneralMatch>>): PublicGeneralAthlete[] {
+  const prova = new Map<GeneralRow, Record<string, number>>()
+  for (const [code, matches] of Object.entries(matchesByStage)) {
+    for (const [r, m] of matches) {
+      if (r.points === m.points) continue
+      const rec = prova.get(m.general) ?? {}
+      rec[code] = r.points
+      prova.set(m.general, rec)
+    }
+  }
+  return general
+    .map((g) => {
+      const out: PublicGeneralAthlete = {
+        pos: g.pos,
+        name: g.name,
+        club: g.club,
+        escalao: g.escalao,
+        gender: g.gender,
+        total: g.total,
+        stages: Object.keys(g.pts).length,
+        pts: g.pts,
+        urc: isUrcClub(g.club),
+      }
+      const p = prova.get(g)
+      if (p) out.pts_prova = p
+      return out
+    })
+    .sort(byGroupThenPos)
 }
 
 /** Classificação geral individual acumulada (todos os clubes), a partir de rankAthletes. */
@@ -1012,4 +1351,96 @@ export function memberCooldownOk(lastIso: string | null | undefined, nowMs: numb
   const last = Date.parse(lastIso)
   if (Number.isNaN(last)) return true
   return nowMs - last >= cooldownMs
+}
+
+// ---------------------------------------------------------------------------
+// Atualização automática (pg_cron chama a função; estas regras decidem o que fazer)
+// ---------------------------------------------------------------------------
+
+/** Hora (Lisboa) em que termina a atualização de 5 em 5 minutos no dia da prova. */
+export const AUTO_RACE_DAY_END = '13:00'
+/** Hora (Lisboa) da atualização diária até a geral oficial incluir a prova. */
+export const AUTO_DAILY_AT = '21:00'
+/** Dias, depois da prova, em que se continua a procurar a geral oficial com a prova. */
+export const AUTO_MAX_DAYS = 14
+const DEFAULT_START = '09:30'
+
+export interface AutoRace {
+  /** AAAA-MM-DD */
+  date: string
+  /** HH:mm (início da primeira prova); vazio = 09:30 */
+  start_time?: string | null
+  /** "P1", "P2", ... */
+  stage: string
+}
+
+export type AutoPlan =
+  | { kind: 'none'; reason: string }
+  /** Dia da prova: só a classificação da prova do dia (trofeu_stage_results); não mexe na época nem na geral. */
+  | { kind: 'stage'; stage: string }
+  /** Uma vez por dia: tudo, com a geral oficial (para quando a geral ainda não tem estas provas). */
+  | { kind: 'full'; pending: string[] }
+
+/** Hora HH:mm em Lisboa. */
+export function timeLisbon(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Lisbon', hour: '2-digit', minute: '2-digit', hour12: false }).format(now)
+}
+
+function addDays(date: string, days: number): string {
+  const d = new Date(`${date}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
+/**
+ * Regras acordadas:
+ * - dia da prova, do início da primeira prova (normalmente 09:30) até às 13:00: de 5 em 5 minutos, a classificação da prova
+ *   (só a prova do dia; as tabelas da época atualizam-se na diária ou no pedido manual);
+ * - depois, uma vez por dia (21:00), tudo com a geral oficial, até a geral do Troféu incluir a prova (a "classificação
+ *   limpa"), no máximo 14 dias;
+ * - a atualização manual mantém-se sempre (não passa por aqui).
+ */
+export function planAutoSync(opts: {
+  today: string
+  time: string
+  races: AutoRace[]
+  /** Provas já incluídas na geral oficial gravada */
+  generalStages: string[]
+  /** Dia (AAAA-MM-DD) da última atualização diária */
+  lastDaily: string | null
+}): AutoPlan {
+  const { today, time, races, generalStages, lastDaily } = opts
+  const inGeneral = new Set(generalStages)
+  const raceToday = races.find((r) => r.date === today)
+  // Se a geral oficial já tem a prova do dia, a classificação está limpa: não há nada a acompanhar
+  if (raceToday && !inGeneral.has(raceToday.stage)) {
+    const start = /^\d{2}:\d{2}$/.test(raceToday.start_time ?? '') ? (raceToday.start_time as string) : DEFAULT_START
+    if (time >= start && time < AUTO_RACE_DAY_END) return { kind: 'stage', stage: raceToday.stage }
+  }
+  const pending = races
+    .filter((r) => r.date <= today && r.date >= addDays(today, -AUTO_MAX_DAYS) && !inGeneral.has(r.stage))
+    .filter((r) => r.date < today || time >= AUTO_RACE_DAY_END)
+    .map((r) => r.stage)
+  if (pending.length === 0) return { kind: 'none', reason: 'sem provas à espera da geral oficial' }
+  if (time < AUTO_DAILY_AT) return { kind: 'none', reason: 'antes da hora da atualização diária' }
+  if (lastDaily === today) return { kind: 'none', reason: 'atualização diária já feita hoje' }
+  return { kind: 'full', pending }
+}
+
+/** Reconstrói a geral oficial a partir da cópia gravada (quando o site falha). */
+export function generalFromStored(season: string, stageCodes: string[], athletes: PublicGeneralAthlete[]): GeneralPage {
+  return {
+    season,
+    stageCodes: [...stageCodes].sort((a, b) => stageNumber(a) - stageNumber(b)),
+    rows: athletes.map((a) => ({
+      pos: a.pos,
+      name: a.name,
+      birthYear: 0,
+      club: a.club,
+      escalao: a.escalao,
+      gender: a.gender,
+      pts: a.pts,
+      total: a.total,
+    })),
+  }
 }

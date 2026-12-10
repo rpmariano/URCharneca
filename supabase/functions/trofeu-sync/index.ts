@@ -9,7 +9,21 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import { extractText, getDocumentProxy } from 'npm:unpdf@0.12.1'
 import {
   aggregateAthletes,
+  applyGeneralToStage,
   birthYearFromDate,
+  buildOfficialGeneral,
+  computeGeneralClubStandings,
+  findGeneralPageId,
+  generalClubPoints,
+  matchStageToGeneral,
+  parseGeneralPage,
+  generalFromStored,
+  planAutoSync,
+  timeLisbon,
+  type AutoPlan,
+  type PublicGeneralAthlete,
+  type GeneralMatch,
+  type GeneralPage,
   buildGeneralStandings,
   buildStageAthletes,
   buildStageClubs,
@@ -52,6 +66,7 @@ import {
 const SITE = 'https://trofeuatletismocascais.pt'
 const USER_AGENT = 'URCharneca-TrofeuSync/1.0 (+https://github.com/rpmariano/URCharneca)'
 const FETCH_TIMEOUT_MS = 15_000
+const GENERAL_TIMEOUT_MS = 40_000 // a geral da época tem ~10 MB; uma só tentativa, para caber no tempo da função
 const STAGE_CONCURRENCY = 3 // pedidos em paralelo às etapas
 const SCAN_CONCURRENCY = 6 // máximo pedido: ~6 em paralelo
 const SCAN_PAUSE_MS = 150
@@ -106,13 +121,13 @@ class HttpError extends Error {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** GET com timeout e 1 nova tentativa em erros de rede/5xx. 404 -> null. */
-async function fetchText(url: string): Promise<string | null> {
+async function fetchText(url: string, timeoutMs = FETCH_TIMEOUT_MS, attempts = 2): Promise<string | null> {
   let lastErr: unknown
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     try {
       const res = await fetch(url, {
         headers: { 'User-Agent': USER_AGENT, Accept: 'text/html' },
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       })
       if (res.status === 404) return null
       if (res.status >= 500) throw new Error(`HTTP ${res.status}`)
@@ -124,6 +139,44 @@ async function fetchText(url: string): Promise<string | null> {
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error('falha de rede')
+}
+
+/** A última geral oficial gravada (para o dia da prova); null se não houver uma desta época. */
+async function storedGeneral(db: Db, season: string, state: AutoState): Promise<GeneralPage | null> {
+  if (state.general_season !== season || !state.general_stages?.length) return null
+  const { data, error } = await db.from('trofeu_general_standings').select('athletes').eq('season', season).maybeSingle()
+  if (error || !Array.isArray(data?.athletes) || data.athletes.length === 0) return null
+  return generalFromStored(season, state.general_stages, data.athletes as PublicGeneralAthlete[])
+}
+
+/**
+ * Lê a classificação geral oficial da época em curso (o id vem do menu do site). Devolve null, com aviso,
+ * se não for possível lê-la ou se for de outra época.
+ */
+async function fetchGeneral(season: string, warnings: string[]): Promise<GeneralPage | null> {
+  const fallback = 'fica a última geral oficial gravada (ou, se não houver, os pontos de cada prova)'
+  try {
+    const home = await fetchText(`${SITE}/`)
+    const id = home ? findGeneralPageId(home) : null
+    if (id == null) {
+      warnings.push(`Não foi encontrada a classificação geral oficial no site do Troféu; ${fallback}.`)
+      return null
+    }
+    const html = await fetchText(`${SITE}/Trofeu/${id}`, GENERAL_TIMEOUT_MS, 1)
+    const page = html ? parseGeneralPage(html) : null
+    if (!page || page.rows.length === 0) {
+      warnings.push(`A classificação geral oficial do Troféu está vazia ou não foi possível lê-la; ${fallback}.`)
+      return null
+    }
+    if (page.season !== season) {
+      warnings.push(`A classificação geral oficial do site é de outra época (${page.season ?? 'desconhecida'}); ${fallback}.`)
+      return null
+    }
+    return page
+  } catch {
+    warnings.push(`Falha de ligação ao ler a classificação geral oficial do Troféu; ${fallback}.`)
+    return null
+  }
 }
 
 async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -144,8 +197,17 @@ interface RaceRow {
   id: string
   title: string
   date: string
+  start_time?: string | null
   trophy_stage_number: number | null
   trofeu_competition_id: number | null
+}
+
+/** Estado da atualização automática (tabela trofeu_sync_auto, uma linha; só o service role a lê). */
+interface AutoState {
+  hook_secret: string
+  general_season: string | null
+  general_stages: string[] | null
+  last_daily_on: string | null
 }
 
 interface PersonRow {
@@ -503,11 +565,16 @@ async function handleHistoryImport(db: Db, seasonRaw: unknown, competitionsRaw: 
   }))
   const { error: stErr } = await db.from('trofeu_stage_results').upsert(stageRows, { onConflict: 'season,stage' })
   if (stErr) throw new HttpError(500, 'Não foi possível gravar as classificações das provas.')
+  // Não substitui uma geral oficial do Troféu já gravada para esta época (a versão da prova é pior)
+  const { data: st } = await db.from('trofeu_sync_auto').select('general_season,general_stages').eq('id', true).maybeSingle()
+  const keepOfficial = st?.general_season === season && Array.isArray(st.general_stages) && st.general_stages.length > 0
   const general = buildGeneralStandings(ranked)
-  const { error: genErr } = await db
-    .from('trofeu_general_standings')
-    .upsert({ season, athletes: general, synced_at: nowIso }, { onConflict: 'season' })
-  if (genErr) throw new HttpError(500, 'As provas foram gravadas, mas não foi possível gravar a classificação geral.')
+  if (!keepOfficial) {
+    const { error: genErr } = await db
+      .from('trofeu_general_standings')
+      .upsert({ season, athletes: general, synced_at: nowIso }, { onConflict: 'season' })
+    if (genErr) throw new HttpError(500, 'As provas foram gravadas, mas não foi possível gravar a classificação geral.')
+  }
 
   // Classificação por clubes e atletas da equipa dessa época: só se a época ainda não os tiver
   // (nunca substitui o que já está guardado, que pode ter sido acertado à mão).
@@ -577,24 +644,47 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
     throw new HttpError(500, 'Função mal configurada: faltam variáveis de ambiente do Supabase.')
   }
 
+  const db: Db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
+
   // 1. Autenticação: administradores fazem tudo; qualquer membro com conta pode atualizar a classificação
   //    da época em curso e procurar documentos de uma prova (com intervalo mínimo entre pedidos).
-  const auth = req.headers.get('Authorization') ?? ''
-  const jwt = /^Bearer\s+(.+)$/i.exec(auth)?.[1]
-  if (!jwt) throw new HttpError(401, 'Sem sessão. Inicia sessão para atualizar.')
-  const userClient = createClient(supabaseUrl, anonKey, {
-    global: { headers: { Authorization: `Bearer ${jwt}` } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  })
-  const { data: isAdmin, error: adminErr } = await userClient.rpc('is_admin')
-  if (adminErr) throw new HttpError(401, 'Sessão inválida ou expirada. Volta a iniciar sessão.')
-  let member = isAdmin === true
-  if (!member) {
-    // Adultos com login e menores com conta própria (os mesmos que a app trata como autenticados)
-    const { data: myIds } = await userClient.rpc('my_ids')
-    member = Array.isArray(myIds) && myIds.length > 0
+  //    A base de dados (pg_cron) chama com o cabeçalho x-trofeu-cron igual a trofeu_sync_auto.hook_secret:
+  //    só a classificação da época em curso, segundo as regras de planAutoSync.
+  let isAdmin = false
+  let autoState: AutoState | null = null
+  const cronSecret = req.headers.get('x-trofeu-cron')
+  if (cronSecret !== null) {
+    const { data: cfg } = await db.from('trofeu_sync_auto').select('hook_secret,general_season,general_stages,last_daily_on').eq('id', true).maybeSingle()
+    if (!cfg?.hook_secret || cronSecret.length !== cfg.hook_secret.length || cronSecret !== cfg.hook_secret) {
+      throw new HttpError(401, 'Chamada automática não autorizada.')
+    }
+    autoState = cfg as AutoState
+  } else {
+    const auth = req.headers.get('Authorization') ?? ''
+    const jwt = /^Bearer\s+(.+)$/i.exec(auth)?.[1]
+    if (!jwt) throw new HttpError(401, 'Sem sessão. Inicia sessão para atualizar.')
+    const userClient = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: `Bearer ${jwt}` } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+    const { data: adminFlag, error: adminErr } = await userClient.rpc('is_admin')
+    if (adminErr) throw new HttpError(401, 'Sessão inválida ou expirada. Volta a iniciar sessão.')
+    isAdmin = adminFlag === true
+    let member = isAdmin
+    if (!member) {
+      // Adultos com login e menores com conta própria (os mesmos que a app trata como autenticados)
+      const { data: myIds } = await userClient.rpc('my_ids')
+      member = Array.isArray(myIds) && myIds.length > 0
+    }
+    if (!member) throw new HttpError(403, 'Só membros da equipa com conta podem atualizar o Troféu.')
   }
-  if (!member) throw new HttpError(403, 'Só membros da equipa com conta podem atualizar o Troféu.')
+  const auto = autoState !== null
+  // Estado da geral oficial gravada (também no pedido manual; a tabela pode ainda não existir)
+  let syncState: AutoState | null = autoState
+  if (!syncState) {
+    const { data } = await db.from('trofeu_sync_auto').select('general_season,general_stages,last_daily_on').eq('id', true).maybeSingle()
+    syncState = data ? ({ hook_secret: '', ...data } as AutoState) : null
+  }
 
   // 2. Pedido
   let body: {
@@ -612,17 +702,16 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
   } catch {
     throw new HttpError(400, 'Corpo do pedido inválido: esperava JSON.')
   }
+  if (auto) body = {} // a chamada automática só atualiza a época em curso, nunca em ensaio
   // Ensaio e procura alargada só para administradores: um ensaio não grava nada e escaparia ao intervalo
-  const dryRun = isAdmin === true && body.dry_run === true
+  const dryRun = isAdmin && body.dry_run === true
   const scanAhead =
-    isAdmin === true
+    isAdmin
       ? Math.min(MAX_SCAN_AHEAD, Math.max(1, typeof body.scan_ahead === 'number' ? Math.floor(body.scan_ahead) : DEFAULT_SCAN_AHEAD))
       : DEFAULT_SCAN_AHEAD
 
-  const db: Db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
-
   // Atletas (não administradores): só o que é seguro e com intervalo, para não sobrecarregar o site do Troféu
-  if (isAdmin !== true) {
+  if (!isAdmin && !auto) {
     const access = memberAccess({ historyImport: body.history_import === true, docs: body.docs === true, raceId: body.race_id, season: body.season })
     if (!access.ok) throw new HttpError(403, access.message)
     // O pedido marca logo a hora, mesmo que o site ainda não tenha nada: o intervalo conta sempre
@@ -669,14 +758,14 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
   if (seasonErr) throw new HttpError(500, 'Não foi possível ler as épocas do Troféu.')
   const seasonRow = seasonRows?.[0]
   if (!seasonRow) throw new HttpError(404, 'Não existe nenhuma época do Troféu em curso na base de dados.')
-  if (isAdmin !== true && seasonRow.status !== 'open') throw new HttpError(403, 'Só os administradores podem atualizar épocas já fechadas.')
+  if (!isAdmin && seasonRow.status !== 'open') throw new HttpError(403, 'Só os administradores podem atualizar épocas já fechadas.')
   const season: string = seasonRow.season
   if (seasonStartYear(season) === null) throw new HttpError(500, 'Época com formato inesperado (esperava AAAA/AAAA).')
 
   // 4. Provas da época
   const { data: allRaces, error: racesErr } = await db
     .from('races')
-    .select('id,title,date,trophy_stage_number,trofeu_competition_id')
+    .select('id,title,date,start_time,trophy_stage_number,trofeu_competition_id')
     .eq('category', 'trofeu_cascais')
   if (racesErr) throw new HttpError(500, 'Não foi possível ler as provas do Troféu.')
   const races = (allRaces ?? []) as RaceRow[]
@@ -685,6 +774,21 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
     .sort((a, b) => a.date.localeCompare(b.date))
   const totalSeasonStages = seasonRaces.length || (Array.isArray(seasonRow.stages) ? seasonRow.stages.length : 0)
   const today = todayLisbon()
+
+  // Chamada automática: as regras decidem se há algo a fazer agora e de que forma
+  let plan: AutoPlan | null = null
+  if (autoState) {
+    plan = planAutoSync({
+      today,
+      time: timeLisbon(),
+      races: seasonRaces.map((r) => ({ date: r.date, start_time: r.start_time, stage: `P${r.trophy_stage_number}` })),
+      generalStages: autoState.general_season === season ? autoState.general_stages ?? [] : [],
+      lastDaily: autoState.last_daily_on,
+    })
+    if (plan.kind === 'none') return reply(200, { ok: true, auto: plan, message: `Nada a fazer: ${plan.reason}.` }, cors)
+    // A diária marca-se logo, para não repetir de 5 em 5 minutos se o site falhar
+    if (plan.kind === 'full') await db.from('trofeu_sync_auto').update({ last_daily_on: today }).eq('id', true)
+  }
   const pastRaces = seasonRaces.filter((r) => r.date <= today)
   if (pastRaces.length === 0) {
     return reply(200, {
@@ -715,6 +819,11 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
         idByRace.set(m.raceId, m.competitionId)
         const race = missing.find((r) => r.id === m.raceId)
         discovered.push({ stage: `P${race?.trophy_stage_number}`, competition_id: m.competitionId })
+        // Grava já o id: no dia da prova a atualização repete-se e não deve voltar a procurá-lo no site
+        if (!dryRun && race) {
+          const { error } = await db.from('races').update({ trofeu_competition_id: m.competitionId }).eq('id', race.id)
+          if (!error) race.trofeu_competition_id = m.competitionId
+        }
       }
       for (const raceId of res.ambiguous) {
         const race = missing.find((r) => r.id === raceId)
@@ -725,6 +834,48 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
         warnings.push(`Etapa P${r.trophy_stage_number}: competição ainda não encontrada no site (procurados ${res.scanned} ids a seguir ao ${anchor}).`)
       }
     }
+  }
+
+  // 5b. Dia da prova (automático, de 5 em 5 minutos): só a classificação da prova do dia, em
+  //     trofeu_stage_results. Não lê as outras etapas nem a geral, nem mexe na época: isso faz-se na
+  //     atualização diária ou no pedido manual. Poupa o site do Troféu e não arrisca as tabelas da época.
+  if (plan?.kind === 'stage') {
+    const race = pastRaces.find((r) => `P${r.trophy_stage_number}` === plan.stage)
+    const competitionId = race ? idByRace.get(race.id) : undefined
+    if (!race || competitionId === undefined) {
+      return reply(200, { ok: true, auto: plan, season, warnings, message: `Prova ${plan.stage}: competição ainda não encontrada no site.` }, cors)
+    }
+    let indHtml: string | null
+    let colHtml: string | null
+    try {
+      ;[indHtml, colHtml] = await Promise.all([
+        fetchText(`${SITE}/Classificacao/${competitionId}/1`),
+        fetchText(`${SITE}/Coletiva/${competitionId}/1`),
+      ])
+    } catch {
+      throw new HttpError(502, 'Não foi possível ler a classificação da prova no site do Troféu. Nada foi gravado.')
+    }
+    const rows = indHtml ? parseClassificationPage(indHtml) : []
+    const clubs = colHtml ? parseCollectivePage(colHtml) : []
+    if (rows.length === 0) {
+      return reply(200, { ok: true, auto: plan, season, warnings, message: `Prova ${plan.stage}: o site ainda não publicou a classificação.` }, cors)
+    }
+    const { error } = await db.from('trofeu_stage_results').upsert({
+      season,
+      stage: plan.stage,
+      race_id: race.id,
+      competition_id: competitionId,
+      athletes: buildStageAthletes(rows),
+      clubs: buildStageClubs(clubs),
+      synced_at: new Date().toISOString(),
+    }, { onConflict: 'season,stage' })
+    if (error) throw new HttpError(500, 'Não foi possível gravar a classificação da prova.')
+    console.log(`trofeu-sync: auto=stage etapa=${plan.stage} atletas=${rows.length} clubes=${clubs.length}`)
+    return reply(200, {
+      ok: true, auto: plan, season, warnings,
+      stages: [{ stage: plan.stage, competition_id: competitionId, date: race.date, urc_athletes: rows.filter((r) => isUrcClub(r.club)).length }],
+      message: `Classificação da prova ${plan.stage} atualizada (${rows.length} atletas).`,
+    }, cors)
   }
 
   // 6. Classificações de cada etapa realizada com id conhecido
@@ -774,6 +925,34 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
     }, cors)
   }
 
+  // 6b. Classificação geral oficial: os pontos de cada prova recalculados só com Cascais. Tem prioridade
+  // sobre a classificação da prova; se não for possível lê-la, ficam os pontos da prova (com aviso).
+  // Se o site falhar, usa-se a última geral oficial gravada. Nunca se grava a versão da prova por cima dela.
+  const fromSite = await fetchGeneral(season, warnings)
+  const generalFromSite = fromSite !== null
+  const hasStoredOfficial = syncState?.general_season === season && (syncState.general_stages?.length ?? 0) > 0
+  const general = fromSite ?? (hasStoredOfficial && syncState ? await storedGeneral(db, season, syncState) : null)
+  if (!general && hasStoredOfficial) {
+    throw new HttpError(503, 'Não foi possível ler a classificação geral oficial do Troféu nem a última cópia gravada. Nada foi alterado; tenta de novo daqui a pouco.')
+  }
+  const matchesByStage: Record<string, Map<ClassificationRow, GeneralMatch>> = {}
+  if (general) {
+    for (const f of withResults) {
+      const code = `P${f.race.trophy_stage_number}`
+      if (!general.stageCodes.includes(code)) {
+        warnings.push(`Etapa ${code}: ainda não está na classificação geral oficial; contam os pontos da prova.`)
+        continue
+      }
+      const { matches, unmatched } = matchStageToGeneral(code, f.rows, f.clubs, general.rows)
+      matchesByStage[code] = matches
+      if (unmatched.length > 0) {
+        const urc = unmatched.filter((g) => isUrcClub(g.club)).map((g) => g.name)
+        const who = urc.length > 0 ? `, da equipa: ${urc.slice(0, 5).join(', ')}${urc.length > 5 ? '…' : ''}` : ''
+        warnings.push(`Etapa ${code}: ${unmatched.length} atleta(s) da geral sem correspondência na prova${who}. Ficam com os pontos da prova.`)
+      }
+    }
+  }
+
   // 7. Fichas (por dorsal da época, senão por nome)
   const [{ data: profs, error: e1 }, { data: youths, error: e2 }] = await Promise.all([
     db.from('profiles').select('id,name,birth_date,dorsal_trofeu,dorsais_trofeu'),
@@ -783,21 +962,18 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
   const fichas = [...toFichas((profs ?? []) as PersonRow[], season, false), ...toFichas((youths ?? []) as PersonRow[], season, true)]
 
   // 8. Cálculos
-  const stageInputs: StageInput[] = withResults.map((f) => ({
-    code: `P${f.race.trophy_stage_number}`,
-    rows: f.rows,
-    competitionId: f.competitionId,
-    raceId: f.race.id,
-  }))
+  const stageInputs: StageInput[] = withResults.map((f) => {
+    const code = `P${f.race.trophy_stage_number}`
+    const m = matchesByStage[code]
+    return { code, rows: m ? applyGeneralToStage(f.rows, m) : f.rows, competitionId: f.competitionId, raceId: f.race.id }
+  })
   const ranked = rankAthletes(aggregateAthletes(stageInputs))
   const { standings, unmatched } = buildUrcStandings(ranked, { season, totalSeasonStages, fichas })
   const existingById = new Map(existingStandings.map((s) => [s.id, s]))
   const athleteStandings = standings.map((s) => mergeStanding(existingById.get(s.id), s))
 
-  const clubStandings = computeClubStandings(
-    withResults.map((f) => ({ code: `P${f.race.trophy_stage_number}`, rows: f.clubs })),
-    season,
-  )
+  const provaClubs = withResults.map((f) => ({ code: `P${f.race.trophy_stage_number}`, rows: f.clubs }))
+  const clubStandings = general ? computeGeneralClubStandings(general, provaClubs, season) : computeClubStandings(provaClubs, season)
   for (const f of withResults) {
     if (f.clubs.length === 0) warnings.push(`Etapa P${f.race.trophy_stage_number}: sem classificação coletiva no site; clubes incompletos.`)
     const diff = crossCheckUrc(f.rows, f.clubs)
@@ -822,21 +998,33 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
 
     // Classificações completas (todos os clubes): uma linha por etapa e a geral da época.
     // Só se escrevem as etapas lidas agora; as já gravadas que o site deixe de mostrar mantêm-se.
-    const stageRows = withResults.map((f) => ({
-      season,
-      stage: `P${f.race.trophy_stage_number}`,
-      race_id: f.race.id,
-      competition_id: f.competitionId,
-      athletes: buildStageAthletes(f.rows),
-      clubs: buildStageClubs(f.clubs),
-      synced_at: nowIso,
-    }))
+    const stageRows = withResults.map((f) => {
+      const code = `P${f.race.trophy_stage_number}`
+      const m = matchesByStage[code]
+      return {
+        season,
+        stage: code,
+        race_id: f.race.id,
+        competition_id: f.competitionId,
+        athletes: buildStageAthletes(f.rows, m),
+        clubs: buildStageClubs(f.clubs, m && general ? generalClubPoints(general.rows, code) : undefined),
+        synced_at: nowIso,
+      }
+    })
     const { error: stErr } = await db.from('trofeu_stage_results').upsert(stageRows, { onConflict: 'season,stage' })
     if (stErr) warnings.push('Não foi possível gravar as classificações completas de cada prova.')
     const { error: genErr } = await db
       .from('trofeu_general_standings')
-      .upsert({ season, athletes: buildGeneralStandings(ranked), synced_at: nowIso }, { onConflict: 'season' })
+      .upsert({
+        season,
+        athletes: general ? buildOfficialGeneral(general.rows, matchesByStage) : buildGeneralStandings(ranked),
+        synced_at: nowIso,
+      }, { onConflict: 'season' })
     if (genErr) warnings.push('Não foi possível gravar a classificação geral de todos os clubes.')
+    // Provas já na geral oficial: é isto que termina a atualização diária automática
+    if (general && generalFromSite && !genErr) {
+      await db.from('trofeu_sync_auto').update({ general_season: season, general_stages: general.stageCodes }).eq('id', true)
+    }
   }
 
   const stagesOut = fetched.map((f) => ({
@@ -845,11 +1033,12 @@ async function handle(req: Request, cors: Record<string, string>): Promise<Respo
     date: f.race.date,
     urc_athletes: f.rows.filter((r) => isUrcClub(r.club)).length,
   }))
-  console.log(`trofeu-sync: etapas=${withResults.length} atletas=${athleteStandings.length} clubes=${clubStandings.length} dry_run=${dryRun}`)
+  console.log(`trofeu-sync: auto=${plan ? plan.kind : 'nao'} etapas=${withResults.length} geral_oficial=${general ? general.stageCodes.join('+') : 'nao'} atletas=${athleteStandings.length} clubes=${clubStandings.length} dry_run=${dryRun}`)
   return reply(200, {
     ok: true,
     season,
     dry_run: dryRun,
+    ...(plan ? { auto: plan } : {}),
     stages: stagesOut,
     athletes_updated: athleteStandings.length,
     clubs_updated: clubStandings.length,

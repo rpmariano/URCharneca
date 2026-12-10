@@ -18,6 +18,10 @@ import { EmptyState, Segmented, inputClass } from './ui'
 import { RankBadge, StandingsTable } from './StandingsTable'
 import type { StandingsColumn, StandingsGroup } from './StandingsTable'
 import { escalaoRank } from './TrofeuStandings'
+import { otherValue, stageClubsView, type StageClubView } from '../utils/trofeuGeneral'
+
+/** Atleta numa prova; na vista Equipa, `pos`/`points` são os da geral e `provaPos`/`provaPoints` os da prova. */
+type TeamRow = TrofeuPublicStageAthlete & { provaPos?: number; provaPoints?: number; src?: TrofeuPublicStageAthlete }
 import { useApp } from '../context/AppContext'
 import { courseDistances, courseInfo, formatKm, type CourseInfo } from '../utils/trofeuCourse'
 import { bibForName, buildBibIndex, matchesAthlete, searchStage, type BibIndex } from '../utils/stageSearch'
@@ -193,29 +197,52 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
   const full = remote.status === 'ready' ? remote.data : null
 
   // Sem a tabela completa (modo de demonstração, época antiga), usa-se o que a época já tem
-  const clubs: TrofeuPublicStageClub[] = useMemo(() => {
-    if (full?.clubs.length) return full.clubs
-    return season.club_standings
+  // Clubes: pela geral oficial quando existe, com a coletiva da prova ao lado
+  const clubs: StageClubView[] = useMemo(() => {
+    if (full?.clubs.length) return stageClubsView(full.clubs)
+    const fromSeason: TrofeuPublicStageClub[] = season.club_standings
       .filter((c) => c.points_per_stage[stage] !== undefined)
-      .sort((a, b) => b.points_per_stage[stage] - a.points_per_stage[stage])
-      .map((c, i) => ({ pos: i + 1, sigla: '', name: c.team, athletes: 0, points: c.points_per_stage[stage], urc: c.is_urc }))
+      .map((c) => {
+        const prova = c.points_per_stage_prova?.[stage]
+        return prova !== undefined
+          ? { pos: 0, sigla: '', name: c.team, athletes: 0, points: prova, gen_points: c.points_per_stage[stage], urc: c.is_urc }
+          : { pos: 0, sigla: '', name: c.team, athletes: 0, points: c.points_per_stage[stage], urc: c.is_urc }
+      })
+      .sort((a, b) => b.points - a.points)
+      .map((c, i) => ({ ...c, pos: i + 1 }))
+    return stageClubsView(fromSeason)
   }, [full, season.club_standings, stage])
+  const clubsHaveGeneral = clubs.some((c) => c.gen !== undefined)
 
-  const team: TrofeuPublicStageAthlete[] = useMemo(() => {
-    if (full?.athletes.length) return full.athletes.filter((a) => a.urc)
+  // Equipa: lugar e pontos da geral oficial à frente; os da prova em provaPos/provaPoints, para a coluna
+  // mostrar a diferença por baixo. `src` é a linha original (o percurso e a média/km indexam-se por ela).
+  const team: TeamRow[] = useMemo(() => {
+    if (full?.athletes.length) {
+      return full.athletes
+        .filter((a) => a.urc)
+        .map((a) =>
+          a.gen_points !== undefined ? { ...a, pos: a.gen_pos ?? a.pos, points: a.gen_points, provaPos: a.pos, provaPoints: a.points, src: a } : a
+        )
+    }
     return season.athlete_standings
       .filter((a) => a.stage_results?.[stage] || a.points_per_stage[stage] !== undefined)
-      .map((a) => ({
-        pos: a.stage_results?.[stage]?.pos ?? 0,
-        name: a.name,
-        club: a.team,
-        escalao: a.escalao,
-        gender: a.gender,
-        time: a.stage_results?.[stage]?.time,
-        points: a.stage_results?.[stage]?.points ?? a.points_per_stage[stage],
-        urc: true,
-      }))
+      .map((a) => {
+        const r = a.stage_results?.[stage]
+        return {
+          pos: r?.pos ?? 0,
+          name: a.name,
+          club: a.team,
+          escalao: a.escalao,
+          gender: a.gender,
+          time: r?.time,
+          points: r?.points ?? a.points_per_stage[stage],
+          urc: true,
+          provaPos: r?.stage_pos,
+          provaPoints: r?.stage_points,
+        }
+      })
   }, [full, season.athlete_standings, stage])
+  const teamHasGeneral = team.some((a) => a.provaPoints !== undefined)
 
   const all = useMemo(() => full?.athletes ?? [], [full])
   const bibs = useSeasonBibs(season)
@@ -235,15 +262,16 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
     ? ''
     : `${count(others.athletesTotal, 'atleta', 'atletas')}, ${count(others.clubs.length, 'clube', 'clubes')}`
   const urcClub = clubs.find((c) => c.urc)
+  const urcProvaPos = full?.clubs.find((c) => c.urc)?.pos
 
-  const athleteColumns = (showClub: boolean): StandingsColumn<TrofeuPublicStageAthlete>[] => [
+  const athleteColumns = (showClub: boolean): StandingsColumn<TeamRow>[] => [
     { id: 'pos', header: 'Lugar', title: 'Lugar no escalão', render: (a) => (a.pos ? <RankBadge pos={a.pos} highlight={a.urc && showClub} /> : '–'), className: 'st-col-pos' },
     {
       id: 'name',
       header: 'Atleta',
       rowHeader: true,
       render: (a) => (
-        <NameCell name={a.name} club={a.club} urc={a.urc && showClub} showClub={showClub} bib={bibForName(bibs, a.name)} extra={isDesktop ? null : courseLine(info.get(a))} />
+        <NameCell name={a.name} club={a.club} urc={a.urc && showClub} showClub={showClub} bib={bibForName(bibs, a.name)} extra={isDesktop ? null : courseLine(info.get(a.src ?? a))} />
       ),
     },
     ...(isDesktop
@@ -253,8 +281,8 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
             header: 'Geral',
             title: 'Lugar entre todos os que fizeram o mesmo percurso',
             align: 'right' as const,
-            render: (a: TrofeuPublicStageAthlete) => {
-              const i = info.get(a)
+            render: (a: TeamRow) => {
+              const i = info.get(a.src ?? a)
               return i?.overall ? (
                 <span className="t-num">
                   {i.overall}.º <span className="text-[var(--text-2)]">de {i.overallOf}</span>
@@ -273,18 +301,32 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
             id: 'pace',
             header: 'Média/km',
             align: 'right' as const,
-            render: (a: TrofeuPublicStageAthlete) => <span className="t-num">{info.get(a)?.pace ?? '–'}</span>,
+            render: (a: TeamRow) => <span className="t-num">{info.get(a.src ?? a)?.pace ?? '–'}</span>,
           },
         ]
       : []),
-    { id: 'pts', header: 'Pontos', align: 'right', render: (a) => <span className="st-pts">{a.points}</span> },
+    {
+      id: 'pts',
+      header: 'Pontos',
+      align: 'right',
+      render: (a) => {
+        // Equipa: geral à frente e prova por baixo. Todos os clubes: a prova à frente e a geral por baixo.
+        const note = showClub ? otherValue('geral', a.gen_points, a.points) : otherValue('prova', a.provaPoints, a.points)
+        return (
+          <span className="st-stage">
+            <span className="st-pts">{a.points}</span>
+            {note && <span className="st-stage-prova t-num">{note}</span>}
+          </span>
+        )
+      },
+    },
   ]
   const courseNote =
     knownKm.length === 2
       ? `Lugar: no escalão. Geral: entre todos os clubes que fizeram o mesmo percurso (${knownKm.map(formatKm).join(' ou ')}, ou o dos jovens).`
       : 'Lugar: no escalão. Geral: entre todos os clubes que fizeram o mesmo percurso. Sem as distâncias da prova não há média por km.'
 
-  const clubColumns: StandingsColumn<TrofeuPublicStageClub>[] = [
+  const clubColumns: StandingsColumn<StageClubView>[] = [
     { id: 'pos', header: 'Lugar', render: (c) => <RankBadge pos={c.pos} highlight={c.urc} />, className: 'st-col-pos' },
     {
       id: 'name',
@@ -297,7 +339,25 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
         </div>
       ),
     },
-    { id: 'pts', header: 'Pontos', align: 'right', render: (c) => <span className="st-pts">{c.points}</span> },
+    ...(clubsHaveGeneral
+      ? [
+          {
+            id: 'gen',
+            header: 'Geral',
+            title: 'Pontos da geral oficial do Troféu (só Cascais)',
+            align: 'right' as const,
+            render: (c: StageClubView) =>
+              c.gen !== undefined ? <span className="st-pts">{c.gen}</span> : <span className="st-dash" aria-label="não conta para o Troféu">–</span>,
+          },
+          {
+            id: 'prova',
+            header: 'Prova',
+            title: 'Pontos na classificação coletiva da prova',
+            align: 'right' as const,
+            render: (c: StageClubView) => <span className="t-num">{c.prova}</span>,
+          },
+        ]
+      : [{ id: 'pts', header: 'Pontos', align: 'right' as const, render: (c: StageClubView) => <span className="st-pts">{c.prova}</span> }]),
   ]
 
   const mode = isDesktop ? 'box' : 'page'
@@ -408,7 +468,13 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
           <div className="space-y-2">
             <p className="t-small text-[var(--text-2)]">
               {count(team.length, 'atleta', 'atletas')}
-              {urcClub ? `. A equipa ficou em ${urcClub.pos}.º lugar com ${urcClub.points} pontos.` : '.'} O lugar é dentro do escalão.
+              {urcClub ? `. A equipa ficou em ${urcClub.pos}.º lugar com ${urcClub.gen ?? urcClub.prova} pontos.` : '.'}
+              {urcClub?.gen !== undefined && (urcClub.gen !== urcClub.prova || (urcProvaPos !== undefined && urcProvaPos !== urcClub.pos))
+                ? ` Na classificação da prova: ${urcProvaPos ? `${urcProvaPos}.º lugar, ` : ''}${urcClub.prova} pontos.`
+                : ''}{' '}
+              {teamHasGeneral
+                ? 'Lugar no escalão e pontos da geral oficial do Troféu, que só conta equipas e individuais de Cascais; por baixo, os da prova quando são diferentes.'
+                : 'O lugar é dentro do escalão.'}
             </p>
             <StandingsTable
               caption={`Atletas da U.R. Charneca na prova ${stageNumber(stage)}, por escalão`}
@@ -427,6 +493,13 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
         (clubs.length === 0 && !loading ? (
           <EmptyState title="Sem classificação de clubes" text="O site oficial ainda não publicou a classificação coletiva desta prova." />
         ) : (
+          <div className="space-y-2">
+          {clubsHaveGeneral && (
+            <p className="t-small text-[var(--text-2)]">
+              Geral: pontos oficiais do Troféu, só com equipas e individuais de Cascais; o lugar e a ordem são os da geral. Prova: classificação
+              coletiva publicada da prova. Clubes sem lugar não contam para o Troféu.
+            </p>
+          )}
           <StandingsTable
             caption={`Classificação por clubes na prova ${stageNumber(stage)}`}
             columns={clubColumns}
@@ -437,6 +510,7 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
             mode={mode}
             loading={loading}
           />
+          </div>
         ))}
 
       {view === 'geral' &&
@@ -458,7 +532,12 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
               query={general.query}
               onQuery={general.setQuery}
             />
-            <p className="t-small text-[var(--text-2)]">{courseNote}</p>
+            <p className="t-small text-[var(--text-2)]">
+              {courseNote}
+              {all.some((a) => a.gen_points !== undefined && a.gen_points !== a.points)
+                ? ' Por baixo dos pontos, os da geral oficial do Troféu, que só conta equipas e individuais de Cascais.'
+                : ''}
+            </p>
             <Count shown={general.filtered.length} total={all.length} />
             <StandingsTable
               caption={`Classificação geral da prova ${stageNumber(stage)}, todos os clubes, por escalão`}
@@ -498,6 +577,15 @@ export const GeneralStandingsPanel: React.FC<{ season: TrofeuSeasonData; isDeskt
     for (const r of rows) for (const k of Object.keys(r.pts)) set.add(k)
     return [...set].sort((a, b) => stageNumber(a) - stageNumber(b))
   }, [rows, isDesktop])
+  // Provas que a época já tem mas a geral oficial do Troféu ainda não publicou
+  const notYetInGeneral = useMemo(() => {
+    if (!rows.some((r) => r.pts_prova)) return []
+    const inGeneral = new Set<string>()
+    for (const r of rows) for (const k of Object.keys(r.pts)) inGeneral.add(k)
+    const inSeason = new Set<string>()
+    for (const c of season.club_standings) for (const k of Object.keys(c.points_per_stage)) inSeason.add(k)
+    return [...inSeason].filter((k) => !inGeneral.has(k)).sort((a, b) => stageNumber(a) - stageNumber(b))
+  }, [rows, season.club_standings])
 
   if (remote.status === 'error') {
     return (
@@ -546,7 +634,16 @@ export const GeneralStandingsPanel: React.FC<{ season: TrofeuSeasonData; isDeskt
       header: <StageHeader code={code} />,
       title: `Etapa ${stageNumber(code)}`,
       align: 'right',
-      render: (a) => (a.pts[code] !== undefined ? <span className="t-num">{a.pts[code]}</span> : <span className="st-dash" aria-label="sem pontos">–</span>),
+      render: (a) => {
+        if (a.pts[code] === undefined) return <span className="st-dash" aria-label="sem pontos">–</span>
+        const note = otherValue('prova', a.pts_prova?.[code], a.pts[code])
+        return (
+          <span className="st-stage">
+            <span className="t-num">{a.pts[code]}</span>
+            {note && <span className="st-stage-prova t-num">{note}</span>}
+          </span>
+        )
+      },
     })),
     { id: 'stages', header: 'Provas', align: 'right', render: (a) => <span className="t-num">{a.stages}</span> },
     { id: 'total', header: 'Pontos', align: 'right', render: (a) => <span className="st-pts">{a.total}</span> },
@@ -555,7 +652,11 @@ export const GeneralStandingsPanel: React.FC<{ season: TrofeuSeasonData; isDeskt
   return (
     <div className="space-y-3">
       <p className="t-small text-[var(--text-2)]">
-        Lugar acumulado no escalão, com atletas de todos os clubes. Os da U.R. Charneca aparecem destacados.
+        {rows.some((r) => r.pts_prova)
+          ? 'Classificação geral oficial do Troféu: lugar acumulado no escalão, só com equipas e individuais de Cascais. Os da U.R. Charneca aparecem destacados. Por baixo dos pontos de cada prova, os da classificação da prova quando são diferentes.'
+          : 'Lugar acumulado no escalão, com atletas de todos os clubes. Os da U.R. Charneca aparecem destacados.'}
+        {notYetInGeneral.length > 0 &&
+          ` ${notYetInGeneral.length === 1 ? 'A prova' : 'As provas'} ${notYetInGeneral.map(stageNumber).join(', ')} ainda não ${notYetInGeneral.length === 1 ? 'está' : 'estão'} na geral oficial: ${notYetInGeneral.length === 1 ? 'entra' : 'entram'} quando o Troféu a publicar.`}
       </p>
       <Filters escaloes={f.escaloes} escalao={f.escalao} onEscalao={f.setEscalao} query={f.query} onQuery={f.setQuery} />
       <Count shown={f.filtered.length} total={rows.length} />
