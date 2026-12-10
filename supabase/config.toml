@@ -4,3 +4,8 @@ project_id = "URCharneca"
 
 [functions.send-push]
 verify_jwt = false
+
+# trofeu-sync valida o JWT do utilizador dentro da função (is_admin / my_ids) e aceita também a chamada
+# automática da base de dados (pg_cron), que traz o segredo x-trofeu-cron em vez de um JWT.
+[functions.trofeu-sync]
+verify_jwt = false

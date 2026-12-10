@@ -1345,3 +1345,93 @@ export function memberCooldownOk(lastIso: string | null | undefined, nowMs: numb
   if (Number.isNaN(last)) return true
   return nowMs - last >= cooldownMs
 }
+
+// ---------------------------------------------------------------------------
+// Atualização automática (pg_cron chama a função; estas regras decidem o que fazer)
+// ---------------------------------------------------------------------------
+
+/** Hora (Lisboa) em que termina a atualização de 5 em 5 minutos no dia da prova. */
+export const AUTO_RACE_DAY_END = '13:00'
+/** Hora (Lisboa) da atualização diária até a geral oficial incluir a prova. */
+export const AUTO_DAILY_AT = '21:00'
+/** Dias, depois da prova, em que se continua a procurar a geral oficial com a prova. */
+export const AUTO_MAX_DAYS = 14
+const DEFAULT_START = '09:30'
+
+export interface AutoRace {
+  /** AAAA-MM-DD */
+  date: string
+  /** HH:mm (início da primeira prova); vazio = 09:30 */
+  start_time?: string | null
+  /** "P1", "P2", ... */
+  stage: string
+}
+
+export type AutoPlan =
+  | { kind: 'none'; reason: string }
+  /** Dia da prova: classificação da prova, sem descarregar a geral (usa a última geral oficial gravada). */
+  | { kind: 'stage'; stage: string }
+  /** Uma vez por dia: tudo, com a geral oficial (para quando a geral ainda não tem estas provas). */
+  | { kind: 'full'; pending: string[] }
+
+/** Hora HH:mm em Lisboa. */
+export function timeLisbon(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Lisbon', hour: '2-digit', minute: '2-digit', hour12: false }).format(now)
+}
+
+function addDays(date: string, days: number): string {
+  const d = new Date(`${date}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
+/**
+ * Regras acordadas:
+ * - dia da prova, do início da primeira prova (normalmente 09:30) até às 13:00: de 5 em 5 minutos, a classificação da prova;
+ * - depois, uma vez por dia (21:00), tudo com a geral oficial, até a geral do Troféu incluir a prova (a "classificação
+ *   limpa"), no máximo 14 dias;
+ * - a atualização manual mantém-se sempre (não passa por aqui).
+ */
+export function planAutoSync(opts: {
+  today: string
+  time: string
+  races: AutoRace[]
+  /** Provas já incluídas na geral oficial gravada */
+  generalStages: string[]
+  /** Dia (AAAA-MM-DD) da última atualização diária */
+  lastDaily: string | null
+}): AutoPlan {
+  const { today, time, races, generalStages, lastDaily } = opts
+  const raceToday = races.find((r) => r.date === today)
+  if (raceToday) {
+    const start = /^\d{2}:\d{2}$/.test(raceToday.start_time ?? '') ? (raceToday.start_time as string) : DEFAULT_START
+    if (time >= start && time < AUTO_RACE_DAY_END) return { kind: 'stage', stage: raceToday.stage }
+  }
+  const inGeneral = new Set(generalStages)
+  const pending = races
+    .filter((r) => r.date <= today && r.date >= addDays(today, -AUTO_MAX_DAYS) && !inGeneral.has(r.stage))
+    .filter((r) => r.date < today || time >= AUTO_RACE_DAY_END)
+    .map((r) => r.stage)
+  if (pending.length === 0) return { kind: 'none', reason: 'sem provas à espera da geral oficial' }
+  if (time < AUTO_DAILY_AT) return { kind: 'none', reason: 'antes da hora da atualização diária' }
+  if (lastDaily === today) return { kind: 'none', reason: 'atualização diária já feita hoje' }
+  return { kind: 'full', pending }
+}
+
+/** Reconstrói a geral oficial a partir da cópia gravada (para o dia da prova, sem descarregar ~10 MB). */
+export function generalFromStored(season: string, stageCodes: string[], athletes: PublicGeneralAthlete[]): GeneralPage {
+  return {
+    season,
+    stageCodes: [...stageCodes].sort((a, b) => stageNumber(a) - stageNumber(b)),
+    rows: athletes.map((a) => ({
+      pos: a.pos,
+      name: a.name,
+      birthYear: 0,
+      club: a.club,
+      escalao: a.escalao,
+      gender: a.gender,
+      pts: a.pts,
+      total: a.total,
+    })),
+  }
+}
