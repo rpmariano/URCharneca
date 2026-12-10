@@ -565,11 +565,16 @@ async function handleHistoryImport(db: Db, seasonRaw: unknown, competitionsRaw: 
   }))
   const { error: stErr } = await db.from('trofeu_stage_results').upsert(stageRows, { onConflict: 'season,stage' })
   if (stErr) throw new HttpError(500, 'Não foi possível gravar as classificações das provas.')
+  // Não substitui uma geral oficial do Troféu já gravada para esta época (a versão da prova é pior)
+  const { data: st } = await db.from('trofeu_sync_auto').select('general_season,general_stages').eq('id', true).maybeSingle()
+  const keepOfficial = st?.general_season === season && Array.isArray(st.general_stages) && st.general_stages.length > 0
   const general = buildGeneralStandings(ranked)
-  const { error: genErr } = await db
-    .from('trofeu_general_standings')
-    .upsert({ season, athletes: general, synced_at: nowIso }, { onConflict: 'season' })
-  if (genErr) throw new HttpError(500, 'As provas foram gravadas, mas não foi possível gravar a classificação geral.')
+  if (!keepOfficial) {
+    const { error: genErr } = await db
+      .from('trofeu_general_standings')
+      .upsert({ season, athletes: general, synced_at: nowIso }, { onConflict: 'season' })
+    if (genErr) throw new HttpError(500, 'As provas foram gravadas, mas não foi possível gravar a classificação geral.')
+  }
 
   // Classificação por clubes e atletas da equipa dessa época: só se a época ainda não os tiver
   // (nunca substitui o que já está guardado, que pode ter sido acertado à mão).

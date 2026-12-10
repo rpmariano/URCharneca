@@ -463,14 +463,16 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
   // A classificação completa da prova é a mais recente (no dia da prova atualiza-se de 5 em 5 minutos; a época,
   // uma vez por dia): tem prioridade sobre a época, que fica como recurso.
   const remoteTeam = useMemo(() => teamFromStage(remoteStage?.athletes ?? []), [remoteStage])
-  const stageTeam = remoteTeam.length > 0 ? remoteTeam : teamResults
+  // Épocas fechadas: a época pode ter sido acertada à mão e prevalece; na época em curso, a da prova é mais recente
+  const preferRemote = trofeuSeason?.status === 'open' || teamResults.length === 0
+  const stageTeam = preferRemote && remoteTeam.length > 0 ? remoteTeam : teamResults
   const remotePlace = useMemo(() => {
     const view = stageClubsView(remoteStage?.clubs ?? [])
     const ranked = view.filter((c) => c.pos > 0)
     const urc = ranked.find((c) => c.urc)
     return urc ? { pos: urc.pos, points: urc.gen ?? urc.prova, of: ranked.length } : undefined
   }, [remoteStage])
-  const stagePlace = remotePlace ?? teamStagePlace
+  const stagePlace = (trofeuSeason?.status === 'open' || !teamStagePlace ? remotePlace : undefined) ?? teamStagePlace
   // Geral oficial (só Cascais) com prioridade; a coletiva publicada da prova aparece por baixo quando difere
   const teamProvaLine = useMemo(() => {
     const urcClub = remoteStage?.clubs.find((c) => c.urc)
