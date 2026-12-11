@@ -172,6 +172,7 @@ create table if not exists public.notifications (
     type in ('race_open', 'deadline', 'bibs_ready', 'transport', 'general', 'individual_share', 'trofeu_sync', 'athlete_detected', 'new_document')
   ),
   related_race_id text references public.races(id) on delete set null,
+  related_event_id text references public.team_events(id) on delete set null,
   created_by_name text not null,
   created_at text not null,
   pinned boolean not null default false,
@@ -219,6 +220,7 @@ create index if not exists idx_race_registrations_race_id on public.race_registr
 create index if not exists idx_race_registrations_athlete_id on public.race_registrations (athlete_id);
 create index if not exists idx_race_registrations_dependent_id on public.race_registrations (dependent_id) where dependent_id is not null;
 create index if not exists idx_notifications_related_race_id on public.notifications (related_race_id) where related_race_id is not null;
+create index if not exists idx_notifications_related_event_id on public.notifications (related_event_id) where related_event_id is not null;
 create index if not exists idx_push_subscriptions_profile_id on public.push_subscriptions (profile_id) where profile_id is not null;
 create index if not exists idx_races_date on public.races (date);
 create index if not exists idx_races_category on public.races (category);

@@ -64,6 +64,7 @@ import { isSupabaseConfigured, supabase } from '../lib/supabaseClient'
 import { TRANSPORT_LABELS } from '../types'
 import { computeVanAllocation, formatShortDate } from '../utils/formatters'
 import { todayISO } from '../utils/dates'
+import { relinkEventNotices, unlinkEventNotices } from '../utils/eventNoticeLinks'
 import { isAdminOnlyNotice } from '../utils/noticeGroups'
 import { canDeleteChild, canRemoveGuardian, linkableChildren, type LinkableChild } from '../utils/childGuardianship'
 
@@ -1711,13 +1712,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const deleteEvent = (eventId: string) => {
     if (!requireAdmin('remover eventos')) return
     const prevEvt = events.find((e) => e.id === eventId)
+    const linkedNoticeIds = notifications.filter((n) => n.related_event_id === eventId).map((n) => n.id)
     setEvents((prev) => prev.filter((e) => e.id !== eventId))
     // Na base de dados a ligação fica a null (on delete set null); aqui faz-se o mesmo
-    setNotifications((prev) => prev.map((n) => (n.related_event_id === eventId ? { ...n, related_event_id: undefined } : n)))
+    setNotifications((prev) => unlinkEventNotices(prev, eventId))
     persist(
       () => deleteEventById(eventId),
       () => {
         if (prevEvt) restoreItem(setEvents, eventId, prevEvt)
+        setNotifications((prev) => relinkEventNotices(prev, eventId, linkedNoticeIds))
       }
     )
     showToast('Evento removido.', 'info')
