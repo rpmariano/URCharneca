@@ -10,13 +10,18 @@ export interface NoticeEvent {
 const LEADING_ISO = /^(\d{4}-\d{2}-\d{2})(?!\d)(?:\s+às(?:\s+(\d{1,2}:\d{2})(?::\d{2})?)?(?![\d:]))?/
 
 /**
- * Prova associada (related_race_id) primeiro; senão, a data com que começam os comunicados de
+ * Evento ligado (related_event_id) ou prova associada (related_race_id) primeiro; senão, a data com que começam os comunicados de
  * treinos e eventos ("2026-12-13 às 09:00 — Quinta da Marinha…"). Sem data: undefined.
  */
 export function noticeEventDate(
-  notice: { message: string; related_race_id?: string },
+  notice: { message: string; related_race_id?: string; related_event_id?: string },
   races: ReadonlyArray<{ id: string; date: string; start_time?: string | null }>,
+  events: ReadonlyArray<{ id: string; date: string; time?: string | null }> = [],
 ): NoticeEvent | undefined {
+  if (notice.related_event_id) {
+    const evt = events.find((e) => e.id === notice.related_event_id)
+    if (evt?.date) return { date: evt.date, ...(evt.time ? { time: evt.time.slice(0, 5) } : {}) }
+  }
   if (notice.related_race_id) {
     const race = races.find((r) => r.id === notice.related_race_id)
     if (race?.date) return { date: race.date, ...(race.start_time ? { time: race.start_time.slice(0, 5) } : {}) }
@@ -40,4 +45,27 @@ export function withoutLeadingDate(message: string): string {
   const m = t.match(LEADING_ISO)
   if (!m) return message
   return t.slice(m[0].length).replace(/^\s*[—–,-]\s*/, '')
+}
+
+/** Prefixos com que a app publica os comunicados de treinos, reuniões e eventos ("Novo treino: …"). */
+const EVENT_TITLE_PREFIX = /^(?:novo treino|treino|reunião|nova reunião|evento|novo evento)\s*:\s*/i
+
+/**
+ * Treino, reunião ou evento de que fala o comunicado: pela ligação gravada, ou, nos comunicados antigos
+ * (sem ligação), pelo título ("Novo treino: X") e pela data no início da mensagem.
+ */
+export function noticeRelatedEvent<E extends { id: string; title: string; date: string }>(
+  notice: { title: string; message: string; related_event_id?: string },
+  events: readonly E[],
+): E | undefined {
+  if (notice.related_event_id) {
+    const byId = events.find((e) => e.id === notice.related_event_id)
+    if (byId) return byId
+  }
+  const m = notice.title.trim().match(EVENT_TITLE_PREFIX)
+  if (!m) return undefined
+  const name = notice.title.trim().slice(m[0].length).trim().toLowerCase()
+  const date = noticeEventDate({ message: notice.message }, [])?.date
+  if (!name || !date) return undefined
+  return events.find((e) => e.date === date && e.title.trim().toLowerCase() === name)
 }

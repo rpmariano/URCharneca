@@ -390,6 +390,8 @@ export interface AppNotification {
   message: string
   type: NotificationType
   related_race_id?: string
+  /** Treino, reunião ou evento de que fala o comunicado (botão para o abrir). */
+  related_event_id?: string
   created_by_name: string
   created_at: string
   pinned?: boolean

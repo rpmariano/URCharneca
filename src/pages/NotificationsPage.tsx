@@ -8,7 +8,7 @@ import { openCreateNotice } from '../utils/appEvents'
 import { PersonAvatar } from '../components/PersonAvatar'
 import { Button, DateBlock, EmptyState, PageHeader, Segmented, Tag } from '../components/ui'
 import { HeaderButton } from '../components/AppHeader'
-import { formatNoticeEvent, noticeEventDate, withoutLeadingDate } from '../utils/noticeEventDate'
+import { formatNoticeEvent, noticeEventDate, noticeRelatedEvent, withoutLeadingDate } from '../utils/noticeEventDate'
 import { BP, useMediaQuery } from '../layout/useMediaQuery'
 import { raceDisplayTitle, tidyText } from '../utils/display'
 import { groupNoticesByDate, localDay, visibleNotices } from '../utils/noticeGroups'
@@ -18,6 +18,7 @@ export const NotificationsPage: React.FC = () => {
   const {
     notifications,
     races,
+    events,
     currentUser,
     isAdminView,
     markNotificationRead,
@@ -50,16 +51,23 @@ export const NotificationsPage: React.FC = () => {
   // Ecrã largo (>= 1024 px): lista à esquerda e o comunicado aberto à direita, em vez de expandir na lista
   const wide = useMediaQuery(BP.lg)
   const selected = wide ? notifications.find((n) => n.id === expanded) : undefined
-  const selectedEv = selected ? noticeEventDate(selected, races) : undefined
+  const selectedEv = selected ? noticeEventDate(selected, races, events) : undefined
 
   const actionsFor = (n: (typeof notifications)[number]) => {
     const related = n.related_race_id ? races.find((r) => r.id === n.related_race_id) : undefined
-    if (!related && !isAdminView) return null
+    // Treinos, reuniões e eventos: botão para o próprio evento, como nas provas
+    const relatedEvent = related ? undefined : noticeRelatedEvent(n, events)
+    if (!related && !relatedEvent && !isAdminView) return null
     return (
       <>
         {related && (
           <Button size="sm" variant="secondary" onClick={() => navigate(`/prova/${related.id}`)} className="max-w-full">
             <span className="truncate">{raceDisplayTitle(related)}</span> <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+          </Button>
+        )}
+        {relatedEvent && (
+          <Button size="sm" variant="secondary" onClick={() => navigate(`/evento/${relatedEvent.id}`)} className="max-w-full">
+            <span className="truncate">{tidyText(relatedEvent.title)}</span> <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />
           </Button>
         )}
         {isAdminView && (
@@ -114,7 +122,7 @@ export const NotificationsPage: React.FC = () => {
             const isOpen = expanded === n.id
             const actions = !wide && isOpen ? actionsFor(n) : null
             // Treino, evento ou prova: em evidência a data do próprio evento, não a do comunicado
-            const ev = noticeEventDate(n, races)
+            const ev = noticeEventDate(n, races, events)
             return (
               <article key={n.id} id={`notice-${n.id}`}>
                 <button

@@ -51,6 +51,7 @@ export const CreateEventModal: React.FC<Props> = ({ event, defaultType = 'traini
           title: `${type === 'training' ? 'Novo treino' : type === 'meeting' ? 'Reunião' : 'Evento'}: ${created.title}`,
           message: `${created.date} às ${created.time} — ${created.location}. ${created.description}`.trim(),
           type: 'general',
+          related_event_id: created.id,
         })
       }
     }
