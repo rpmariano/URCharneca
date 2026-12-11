@@ -6,7 +6,8 @@ export interface NoticeEvent {
   time?: string
 }
 
-const LEADING_ISO = /^(\d{4}-\d{2}-\d{2})(?:\s+às\s+(\d{1,2}:\d{2}))?/
+// Data só com 8 algarismos (nada colado a seguir); "às" e a hora são opcionais; os segundos ignoram-se
+const LEADING_ISO = /^(\d{4}-\d{2}-\d{2})(?!\d)(?:\s+às(?:\s+(\d{1,2}:\d{2})(?::\d{2})?)?(?![\d:]))?/
 
 /**
  * Prova associada (related_race_id) primeiro; senão, a data com que começam os comunicados de
@@ -14,11 +15,11 @@ const LEADING_ISO = /^(\d{4}-\d{2}-\d{2})(?:\s+às\s+(\d{1,2}:\d{2}))?/
  */
 export function noticeEventDate(
   notice: { message: string; related_race_id?: string },
-  races: ReadonlyArray<{ id: string; date: string; time?: string | null }>,
+  races: ReadonlyArray<{ id: string; date: string; start_time?: string | null }>,
 ): NoticeEvent | undefined {
   if (notice.related_race_id) {
     const race = races.find((r) => r.id === notice.related_race_id)
-    if (race?.date) return { date: race.date, ...(race.time ? { time: race.time } : {}) }
+    if (race?.date) return { date: race.date, ...(race.start_time ? { time: race.start_time.slice(0, 5) } : {}) }
   }
   const m = notice.message.trim().match(LEADING_ISO)
   if (!m) return undefined
