@@ -577,14 +577,14 @@ export const ExplorePage: React.FC = () => {
             </button>
             {isAdminView && (
               <HeaderButton
+                accent
                 label="Criar"
                 onClick={() => {
                   closeCalendar()
                   setCreateOpen(true)
                 }}
-                className="!w-12 !h-12"
               >
-                <Plus className="w-6 h-6" aria-hidden="true" />
+                <Plus className="w-7 h-7" strokeWidth={2.75} aria-hidden="true" />
               </HeaderButton>
             )}
           </div>
