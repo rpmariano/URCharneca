@@ -32,3 +32,30 @@ describe('mensagem sem a data repetida', () => {
     expect(withoutLeadingDate('2026-12-13 às  — Quinta.')).toBe('Quinta.')
   })
 })
+
+describe('noticeRelatedEvent (botão para abrir o treino ou evento)', () => {
+  const events = [
+    { id: 'e1', title: 'Treino Longo de Domingo', date: '2026-12-13', time: '09:00' },
+    { id: 'e2', title: 'Treino Longo de Domingo', date: '2026-12-20', time: '09:00' },
+    { id: 'e3', title: 'Jantar de Natal', date: '2026-12-19', time: '20:00' },
+  ]
+  it('pela ligação gravada', async () => {
+    const { noticeRelatedEvent } = await import('../../src/utils/noticeEventDate')
+    expect(noticeRelatedEvent({ title: 'x', message: '', related_event_id: 'e3' }, events)?.id).toBe('e3')
+  })
+  it('comunicado antigo sem ligação: pelo título e pela data', async () => {
+    const { noticeRelatedEvent } = await import('../../src/utils/noticeEventDate')
+    const n = { title: 'Novo treino: Treino Longo de Domingo', message: '2026-12-20 às 09:00 — Quinta da Marinha.' }
+    expect(noticeRelatedEvent(n, events)?.id).toBe('e2')
+    expect(noticeRelatedEvent({ title: 'Evento: Jantar de Natal', message: '2026-12-19 às 20:00 — Sede.' }, events)?.id).toBe('e3')
+  })
+  it('sem correspondência: nenhum botão', async () => {
+    const { noticeRelatedEvent } = await import('../../src/utils/noticeEventDate')
+    expect(noticeRelatedEvent({ title: 'Aviso geral', message: '2026-12-13 às 09:00' }, events)).toBeUndefined()
+    expect(noticeRelatedEvent({ title: 'Novo treino: Outro', message: '2026-12-13 às 09:00' }, events)).toBeUndefined()
+  })
+  it('data do evento ligado tem prioridade', async () => {
+    const { noticeEventDate } = await import('../../src/utils/noticeEventDate')
+    expect(noticeEventDate({ message: '', related_event_id: 'e3' }, [], events)).toEqual({ date: '2026-12-19', time: '20:00' })
+  })
+})

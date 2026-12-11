@@ -1712,6 +1712,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!requireAdmin('remover eventos')) return
     const prevEvt = events.find((e) => e.id === eventId)
     setEvents((prev) => prev.filter((e) => e.id !== eventId))
+    // Na base de dados a ligação fica a null (on delete set null); aqui faz-se o mesmo
+    setNotifications((prev) => prev.map((n) => (n.related_event_id === eventId ? { ...n, related_event_id: undefined } : n)))
     persist(
       () => deleteEventById(eventId),
       () => {
