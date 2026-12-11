@@ -547,6 +547,21 @@ export const ExplorePage: React.FC = () => {
         collapsible={!desktop}
         retracted={scrollingDown}
         calendar={sideCalendar ? false : { open: calendarOpen, onToggle: toggleCalendar }}
+        action={
+          // "+" ao lado do calendário, no topo: as duas ações principais juntas
+          isAdminView ? (
+            <HeaderButton
+              accent
+              label="Criar"
+              onClick={() => {
+                closeCalendar()
+                setCreateOpen(true)
+              }}
+            >
+              <Plus className="w-6 h-6" strokeWidth={2.25} aria-hidden="true" />
+            </HeaderButton>
+          ) : undefined
+        }
       >
         <div className={`on-blue px-5 pt-1 space-y-3 border-b-[3px] border-[var(--hdr-bg)] ${desktop ? 'pb-4' : 'pb-0'}`}>
           <div className="flex items-center gap-2">
@@ -575,18 +590,6 @@ export const ExplorePage: React.FC = () => {
               Filtros
               {dateFilterActive && <span className="absolute -top-1.5 -right-1.5 w-3 h-3 bg-[var(--club-yellow)] border-2 border-[#004c94]" aria-hidden="true" />}
             </button>
-            {isAdminView && (
-              <HeaderButton
-                accent
-                label="Criar"
-                onClick={() => {
-                  closeCalendar()
-                  setCreateOpen(true)
-                }}
-              >
-                <Plus className="w-7 h-7" strokeWidth={2.75} aria-hidden="true" />
-              </HeaderButton>
-            )}
           </div>
           {!desktop && (
             <div className="line-tabs" role="tablist" aria-label="Tipo de atividade">
