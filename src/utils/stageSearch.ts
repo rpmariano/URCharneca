@@ -1,3 +1,4 @@
+import { byOfficialPos } from './trofeuGeneral'
 import type { TrofeuPublicStageAthlete, TrofeuPublicStageClub } from '../types'
 
 /** Sem acentos e em minúsculas, para "joao" encontrar "João". */
@@ -54,9 +55,9 @@ export function matchesAthlete(row: { name: string; club: string }, query: strin
   return normalizeSearch(row.name).includes(q) || normalizeSearch(row.club).includes(q)
 }
 
-export interface StageSearchResult {
+export interface StageSearchResult<A = TrofeuPublicStageAthlete> {
   clubs: TrofeuPublicStageClub[]
-  athletes: TrofeuPublicStageAthlete[]
+  athletes: A[]
   /** Quantos atletas corresponderam (antes do limite). */
   athletesTotal: number
 }
@@ -66,19 +67,20 @@ export interface StageSearchResult {
  * nome ou clube o têm (assim, procurar um clube mostra também os atletas dele).
  * Atletas ordenados por escalão e lugar; no máximo `limit`.
  */
-export function searchStage(
-  athletes: TrofeuPublicStageAthlete[],
+export function searchStage<A extends TrofeuPublicStageAthlete & { provaPos?: number }>(
+  athletes: A[],
   clubs: TrofeuPublicStageClub[],
   query: string,
   limit = 30,
   bibs?: BibIndex
-): StageSearchResult {
+): StageSearchResult<A> {
   const q = normalizeSearch(query)
   if (q.length < 2) return { clubs: [], athletes: [], athletesTotal: 0 }
   const byBib = bibQuery(query) !== null
   const clubHits = byBib ? [] : clubs.filter((c) => normalizeSearch(c.name).includes(q) || (c.sigla && normalizeSearch(c.sigla).includes(q)))
   const hits = athletes
     .filter((a) => matchesAthlete(a, query, bibs))
-    .sort((a, b) => a.escalao.localeCompare(b.escalao, 'pt') || a.pos - b.pos || a.name.localeCompare(b.name, 'pt'))
+    // Pelo lugar à frente (geral oficial quando existe); quem não conta para o Troféu no fim do escalão
+    .sort((a, b) => a.escalao.localeCompare(b.escalao, 'pt') || byOfficialPos(a, b))
   return { clubs: clubHits.slice(0, 5), athletes: hits.slice(0, limit), athletesTotal: hits.length }
 }

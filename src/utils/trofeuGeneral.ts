@@ -92,3 +92,33 @@ export function stageClubsWithGeneral(remote: TrofeuPublicStageClub[], season: T
 export function otherValue(label: 'prova' | 'geral', value: number | undefined, main: number | undefined): string | null {
   return value !== undefined && main !== undefined && value !== main ? `${label} ${value}` : null
 }
+
+/**
+ * Atleta numa prova com a geral oficial em destaque (como nas outras vistas): `pos`/`points` passam a ser os da
+ * geral oficial e os da prova vão para `provaPos`/`provaPoints`, para aparecerem por baixo quando diferem.
+ * Numa prova que tem geral oficial, quem não conta para o Troféu (clubes de fora de Cascais) fica sem lugar nem
+ * pontos (`noOfficial`), com os da prova por baixo. Sem geral oficial na prova, fica tudo como está.
+ */
+export function officialFirst<T extends { pos: number; points: number; gen_pos?: number; gen_points?: number }>(
+  a: T,
+  stageHasGeneral: boolean,
+): T & { provaPos?: number; provaPoints?: number; noOfficial?: boolean; src: T } {
+  if (!stageHasGeneral) return { ...a, src: a }
+  if (a.gen_points !== undefined) {
+    return { ...a, pos: a.gen_pos ?? a.pos, points: a.gen_points, provaPos: a.pos, provaPoints: a.points, src: a }
+  }
+  return { ...a, pos: 0, points: 0, provaPos: a.pos, provaPoints: a.points, noOfficial: true, src: a }
+}
+
+/**
+ * Ordem dentro de um escalão: pelo lugar à frente (o da geral oficial, quando existe), como nas outras vistas;
+ * quem não conta para o Troféu (lugar 0) vai para o fim, pela ordem de chegada na prova.
+ */
+export function byOfficialPos(
+  a: { pos: number; provaPos?: number; name: string },
+  b: { pos: number; provaPos?: number; name: string },
+): number {
+  const main = (x: { pos: number }) => (x.pos > 0 ? x.pos : Number.POSITIVE_INFINITY)
+  const arrival = (x: { pos: number; provaPos?: number }) => x.provaPos ?? x.pos
+  return main(a) - main(b) || arrival(a) - arrival(b) || a.name.localeCompare(b.name, 'pt')
+}
