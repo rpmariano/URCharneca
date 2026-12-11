@@ -109,3 +109,16 @@ export function officialFirst<T extends { pos: number; points: number; gen_pos?:
   }
   return { ...a, pos: 0, points: 0, provaPos: a.pos, provaPoints: a.points, noOfficial: true, src: a }
 }
+
+/**
+ * Ordem dentro de um escalão: pelo lugar à frente (o da geral oficial, quando existe), como nas outras vistas;
+ * quem não conta para o Troféu (lugar 0) vai para o fim, pela ordem de chegada na prova.
+ */
+export function byOfficialPos(
+  a: { pos: number; provaPos?: number; name: string },
+  b: { pos: number; provaPos?: number; name: string },
+): number {
+  const main = (x: { pos: number }) => (x.pos > 0 ? x.pos : Number.POSITIVE_INFINITY)
+  const arrival = (x: { pos: number; provaPos?: number }) => x.provaPos ?? x.pos
+  return main(a) - main(b) || arrival(a) - arrival(b) || a.name.localeCompare(b.name, 'pt')
+}

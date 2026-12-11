@@ -18,7 +18,7 @@ import { EmptyState, Segmented, inputClass } from './ui'
 import { RankBadge, StandingsTable } from './StandingsTable'
 import type { StandingsColumn, StandingsGroup } from './StandingsTable'
 import { escalaoRank } from './TrofeuStandings'
-import { officialFirst, otherValue, stageClubsView, stageClubsWithGeneral, type StageClubView } from '../utils/trofeuGeneral'
+import { byOfficialPos, officialFirst, otherValue, stageClubsView, stageClubsWithGeneral, type StageClubView } from '../utils/trofeuGeneral'
 
 /** Atleta numa prova; na vista Equipa, `pos`/`points` são os da geral e `provaPos`/`provaPoints` os da prova. */
 type TeamRow = TrofeuPublicStageAthlete & { provaPos?: number; provaPoints?: number; noOfficial?: boolean; src?: TrofeuPublicStageAthlete }
@@ -48,7 +48,7 @@ function useRemote<T>(key: string, load: () => Promise<T | null>): Load<T> {
 }
 
 /** Ordena por escalão (ordem do regulamento) e agrupa; dentro do grupo por lugar. */
-function groupByEscalao<T extends { escalao: string; pos: number; name: string }>(rows: T[]): StandingsGroup<T>[] {
+function groupByEscalao<T extends { escalao: string; pos: number; provaPos?: number; name: string }>(rows: T[]): StandingsGroup<T>[] {
   const map = new Map<string, T[]>()
   for (const r of rows) {
     const list = map.get(r.escalao)
@@ -61,7 +61,7 @@ function groupByEscalao<T extends { escalao: string; pos: number; name: string }
       id: escalao,
       label: escalao,
       meta: count(list.length, 'atleta', 'atletas'),
-      rows: [...list].sort((a, b) => a.pos - b.pos || a.name.localeCompare(b.name, 'pt')),
+      rows: [...list].sort(byOfficialPos),
     }))
 }
 

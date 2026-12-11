@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { officialFirst } from '../../src/utils/trofeuGeneral'
+import { byOfficialPos, officialFirst } from '../../src/utils/trofeuGeneral'
 import { searchStage } from '../../src/utils/stageSearch'
 
 const ath = (name: string, club: string, pos: number, points: number, gen?: { pos: number; points: number }) => ({
@@ -25,11 +25,14 @@ describe('officialFirst (geral oficial em destaque em todas as vistas)', () => {
     expect(r.provaPos).toBeUndefined()
   })
 
-  it('pesquisa mantém a ordem de chegada na prova', () => {
+  it('ordem no escalão: pelo lugar oficial; quem não conta vai para o fim, por ordem de chegada', () => {
     const rows = [
-      officialFirst(ath('Rui Mariano', 'U.R. Charneca', 28, 2, { pos: 23, points: 2 }), true),
-      officialFirst(ath('Jemex Mariano', 'Clube de Fora', 27, 3), true),
+      officialFirst(ath('Fora A Silva', 'Clube de Fora', 1, 15), true),
+      officialFirst(ath('Rui Silva', 'U.R. Charneca', 28, 2, { pos: 23, points: 2 }), true),
+      officialFirst(ath('Primeiro Silva', 'GD Cascais', 2, 13, { pos: 1, points: 15 }), true),
+      officialFirst(ath('Fora B Silva', 'Clube de Fora', 27, 3), true),
     ]
-    expect(searchStage(rows, [], 'Mariano').athletes.map((a) => a.name)).toEqual(['Jemex Mariano', 'Rui Mariano'])
+    expect([...rows].sort(byOfficialPos).map((a) => a.name)).toEqual(['Primeiro Silva', 'Rui Silva', 'Fora A Silva', 'Fora B Silva'])
+    expect(searchStage(rows, [], 'Silva').athletes.map((a) => a.name)).toEqual(['Primeiro Silva', 'Rui Silva', 'Fora A Silva', 'Fora B Silva'])
   })
 })

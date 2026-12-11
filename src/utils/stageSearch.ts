@@ -1,3 +1,4 @@
+import { byOfficialPos } from './trofeuGeneral'
 import type { TrofeuPublicStageAthlete, TrofeuPublicStageClub } from '../types'
 
 /** Sem acentos e em minúsculas, para "joao" encontrar "João". */
@@ -79,7 +80,7 @@ export function searchStage<A extends TrofeuPublicStageAthlete & { provaPos?: nu
   const clubHits = byBib ? [] : clubs.filter((c) => normalizeSearch(c.name).includes(q) || (c.sigla && normalizeSearch(c.sigla).includes(q)))
   const hits = athletes
     .filter((a) => matchesAthlete(a, query, bibs))
-    // Ordem de chegada na prova (`provaPos` quando o lugar à frente é o da geral oficial)
-    .sort((a, b) => a.escalao.localeCompare(b.escalao, 'pt') || (a.provaPos ?? a.pos) - (b.provaPos ?? b.pos) || a.name.localeCompare(b.name, 'pt'))
+    // Pelo lugar à frente (geral oficial quando existe); quem não conta para o Troféu no fim do escalão
+    .sort((a, b) => a.escalao.localeCompare(b.escalao, 'pt') || byOfficialPos(a, b))
   return { clubs: clubHits.slice(0, 5), athletes: hits.slice(0, limit), athletesTotal: hits.length }
 }
