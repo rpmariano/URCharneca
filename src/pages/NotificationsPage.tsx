@@ -7,6 +7,8 @@ import { formatShortDate } from '../utils/formatters'
 import { openCreateNotice } from '../utils/appEvents'
 import { PersonAvatar } from '../components/PersonAvatar'
 import { Button, DateBlock, EmptyState, PageHeader, Segmented, Tag } from '../components/ui'
+import { HeaderButton } from '../components/AppHeader'
+import { formatNoticeEvent, noticeEventDate, withoutLeadingDate } from '../utils/noticeEventDate'
 import { BP, useMediaQuery } from '../layout/useMediaQuery'
 import { raceDisplayTitle, tidyText } from '../utils/display'
 import { groupNoticesByDate, localDay, visibleNotices } from '../utils/noticeGroups'
@@ -48,6 +50,7 @@ export const NotificationsPage: React.FC = () => {
   // Ecrã largo (>= 1024 px): lista à esquerda e o comunicado aberto à direita, em vez de expandir na lista
   const wide = useMediaQuery(BP.lg)
   const selected = wide ? notifications.find((n) => n.id === expanded) : undefined
+  const selectedEv = selected ? noticeEventDate(selected, races) : undefined
 
   const actionsFor = (n: (typeof notifications)[number]) => {
     const related = n.related_race_id ? races.find((r) => r.id === n.related_race_id) : undefined
@@ -110,6 +113,8 @@ export const NotificationsPage: React.FC = () => {
             const isUnread = !n.read_by.includes(currentUser.id)
             const isOpen = expanded === n.id
             const actions = !wide && isOpen ? actionsFor(n) : null
+            // Treino, evento ou prova: em evidência a data do próprio evento, não a do comunicado
+            const ev = noticeEventDate(n, races)
             return (
               <article key={n.id} id={`notice-${n.id}`}>
                 <button
@@ -126,18 +131,23 @@ export const NotificationsPage: React.FC = () => {
                     wide ? 'px-3 -mx-3' : ''
                   } ${wide && isOpen ? '!bg-[var(--run)] [--text-1:#ffffff] [--text-2:#ffffff] [--text-3:#dfe8f3] [--link:#ffffff] [--focus:#ffffff]' : ''}`}
                 >
-                  <DateBlock date={localDay(n.created_at)} color={wide && isOpen ? '#ffffff' : isUnread ? undefined : 'var(--text-1)'} />
+                  <DateBlock date={ev?.date ?? localDay(n.created_at)} color={wide && isOpen ? '#ffffff' : isUnread ? undefined : 'var(--text-1)'} />
                   <span className="min-w-0 flex-1">
                     <span className={`block text-[16px] leading-snug text-[var(--text-1)] ${isUnread ? 'font-bold' : 'font-semibold'}`}>{tidyText(n.title)}</span>
+                    {ev && <span className="block t-small t-strong text-[var(--text-1)]">{formatNoticeEvent(ev)}</span>}
                     <span
                       className={`t-small text-[var(--text-2)] whitespace-pre-line ${isOpen && !wide ? 'block pt-1' : 'line-clamp-2'}`}
                     >
-                      {tidyText(n.message)}
+                      {tidyText(ev ? withoutLeadingDate(n.message) : n.message)}
                     </span>
-                    <span className="flex items-center gap-1.5 t-small text-[var(--text-3)] pt-1">
+                    <span className="flex flex-wrap items-center gap-x-1.5 t-small text-[var(--text-3)] pt-1">
                       {n.pinned && <span className="shrink-0 t-strong text-[var(--text-1)]">Fixado ·</span>}
-                      <span className="truncate">{n.created_by_name}</span>
-                      <span className="sr-only">, {formatShortDate(localDay(n.created_at))}</span>
+                      {/* Com data de evento, a data de publicação fica visível mas discreta, para não se confundir */}
+                      <span className="min-w-0 break-words">
+                        {n.created_by_name}
+                        {ev ? ` · publicado ${formatShortDate(localDay(n.created_at))}` : ''}
+                      </span>
+                      {!ev && <span className="sr-only">, {formatShortDate(localDay(n.created_at))}</span>}
                     </span>
                   </span>
                   {isUnread ? <Tag tone="danger">Novo</Tag> : <span aria-hidden="true" />}
@@ -160,9 +170,9 @@ export const NotificationsPage: React.FC = () => {
         title="Comunicados"
         action={
           isAdminView ? (
-            <Button size="sm" variant="inverse" onClick={() => openCreateNotice()}>
-              <Plus className="w-4 h-4" aria-hidden="true" /> Novo
-            </Button>
+            <HeaderButton accent label="Novo comunicado" onClick={() => openCreateNotice()}>
+              <Plus className="w-7 h-7" strokeWidth={2.75} aria-hidden="true" />
+            </HeaderButton>
           ) : undefined
         }
       />
@@ -185,11 +195,17 @@ export const NotificationsPage: React.FC = () => {
                       {selected.pinned && <Tag tone="neutral">Fixado</Tag>}
                       <span className="truncate t-strong text-[var(--text-2)]">{selected.created_by_name}</span>
                     </div>
-                    <div>{formatShortDate(localDay(selected.created_at))}</div>
+                    <div>Publicado {formatShortDate(localDay(selected.created_at))}</div>
                   </div>
                 </div>
                 <h2 className="t-title text-[var(--text-1)]">{tidyText(selected.title)}</h2>
-                <p className="t-body text-[var(--text-1)] whitespace-pre-line max-w-[65ch]">{tidyText(selected.message)}</p>
+                {selectedEv && (
+                  <div className="flex items-center gap-3">
+                    <DateBlock date={selectedEv.date} />
+                    <span className="t-body t-strong text-[var(--text-1)]">{formatNoticeEvent(selectedEv)}</span>
+                  </div>
+                )}
+                <p className="t-body text-[var(--text-1)] whitespace-pre-line max-w-[65ch]">{tidyText(selectedEv ? withoutLeadingDate(selected.message) : selected.message)}</p>
                 {actionsFor(selected) && <div className="flex flex-wrap gap-2 pt-2">{actionsFor(selected)}</div>}
               </>
             ) : (
