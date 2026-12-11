@@ -41,7 +41,7 @@ export const HeaderSegmented = <T extends string>({
 
 /**
  * Botão quadrado para usar sobre o bloco azul (alvo de 44 px, foco branco).
- * `accent`: amarelo do clube, maior, para as ações principais (calendário e criar), que têm de saltar à vista.
+ * `accent`: amarelo vivo, liso e maior, para as ações principais (calendário e criar), lado a lado no topo.
  */
 export const HeaderButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string; accent?: boolean }> = ({
   label,
@@ -58,7 +58,7 @@ export const HeaderButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement
     {...rest}
     className={`flex items-center justify-center shrink-0 pressable ${
       accent
-        ? 'w-12 h-12 bg-[var(--club-yellow)] text-[#0d1726] hover:bg-[#e6c92f] shadow-[0_3px_0_#00305f]'
+        ? 'w-12 h-12 bg-[#ffe014] text-[#0d1726] hover:bg-[#fff06a] active:bg-[#f5d400]'
         : 'w-11 h-11 bg-[#ffffff] text-[#004c94] hover:bg-[#dfe8f3]'
     } ${className}`}
   >
@@ -83,7 +83,7 @@ export const CalendarButton: React.FC<{ calendar?: HeaderCalendar }> = ({ calend
       aria-expanded={calendar ? open : undefined}
       onClick={() => (calendar ? calendar.onToggle() : navigate('/?calendario=1'))}
     >
-      {open ? <X className="w-6 h-6" strokeWidth={2.5} aria-hidden="true" /> : <CalendarDays className="w-6 h-6" strokeWidth={2.25} aria-hidden="true" />}
+      {open ? <X className="w-6 h-6" strokeWidth={2.25} aria-hidden="true" /> : <CalendarDays className="w-6 h-6" strokeWidth={2} aria-hidden="true" />}
     </HeaderButton>
   )
 }
