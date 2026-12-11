@@ -30,6 +30,15 @@ const stageTitle = (season: TrofeuSeasonData, code: string) => {
 
 const pts = (n: number) => `${n} ${n === 1 ? 'pt' : 'pts'}`
 
+/** Valor da classificação da prova, pequeno, por baixo do da geral oficial (só quando é diferente). */
+const ProvaValue: React.FC<{ value: number | undefined; main: number | undefined }> = ({ value, main }) =>
+  value !== undefined && value !== main ? (
+    <span className="st-stage-prova t-num" title="Na classificação da prova">
+      <span className="sr-only">na prova: </span>
+      {value}
+    </span>
+  ) : null
+
 /** Cabeçalho de coluna de uma etapa: "Etapa" por cima do número (em vez de "P1"). */
 export const StageHeader: React.FC<{ code: string }> = ({ code }) => (
   <span className="inline-flex flex-col items-end leading-none">
@@ -59,6 +68,8 @@ export const ClubStandingsView: React.FC<{ season: TrofeuSeasonData; isDesktop: 
   const urc = urcIndex >= 0 ? clubs[urcIndex] : undefined
   const leader = clubs[0]?.total || 1
   const stageCodes = useMemo(() => (isDesktop ? stageCodesFor(season, clubs.map((c) => c.points_per_stage)) : []), [isDesktop, season, clubs])
+  // Geral oficial com acerto: os pontos das classificações das provas aparecem por baixo
+  const hasProva = clubs.some((c) => c.total_prova !== undefined && c.total_prova !== c.total)
 
   const top = showAll ? clubs : clubs.slice(0, TOP_N)
   const trailing = !showAll && urc && urcIndex >= TOP_N ? [urc] : []
@@ -98,13 +109,25 @@ export const ClubStandingsView: React.FC<{ season: TrofeuSeasonData; isDesktop: 
       title: stageTitle(season, code),
       align: 'right',
       render: (c) =>
-        c.points_per_stage[code] !== undefined ? <span className="t-num">{c.points_per_stage[code]}</span> : <span className="st-dash" aria-label="sem pontos">–</span>,
+        c.points_per_stage[code] !== undefined ? (
+          <span className="st-stage">
+            <span className="t-num">{c.points_per_stage[code]}</span>
+            <ProvaValue value={c.points_per_stage_prova?.[code]} main={c.points_per_stage[code]} />
+          </span>
+        ) : (
+          <span className="st-dash" aria-label="sem pontos">–</span>
+        ),
     })),
     {
       id: 'total',
       header: 'Pontos',
       align: 'right',
-      render: (c) => <span className="st-pts">{c.total}</span>,
+      render: (c) => (
+        <span className="st-stage">
+          <span className="st-pts">{c.total}</span>
+          <ProvaValue value={c.total_prova} main={c.total} />
+        </span>
+      ),
     },
   ]
 
@@ -112,6 +135,12 @@ export const ClubStandingsView: React.FC<{ season: TrofeuSeasonData; isDesktop: 
 
   return (
     <div className="space-y-3">
+      {hasProva && (
+        <p className="t-small text-[var(--text-2)]">
+          Pontos da geral oficial do Troféu, que só conta equipas e individuais de Cascais. Por baixo, mais pequenos, os pontos
+          das classificações das provas{urc?.total_prova !== undefined ? `, que para a U.R. Charneca somam ${urc.total_prova}` : ''}.
+        </p>
+      )}
       <div>
         <StandingsTable
           caption={`Classificação por clubes, época ${season.season}${showAll ? '' : `, top ${TOP_N} e U.R. Charneca`}`}
@@ -339,6 +368,7 @@ export const AthleteStandingsView: React.FC<{
           <span className="st-stage">
             <span className="t-num">{p}</span>
             {r && r.pos > 0 && <span className="st-stage-pos t-num">{r.pos}.º</span>}
+            {r && <ProvaValue value={r.stage_points} main={r.points} />}
           </span>
         )
       },
@@ -392,6 +422,9 @@ export const AthleteStandingsView: React.FC<{
                 <span className="flex-1 min-w-0 text-[var(--text-2)]">
                   {r.pos > 0 ? `${r.pos}.º no escalão` : 'Sem lugar'}
                   {r.time ? ` · ${raceTime(r.time)}` : ''}
+                  {r.stage_points !== undefined && (r.stage_points !== r.points || r.stage_pos !== r.pos)
+                    ? ` (na prova: ${r.stage_pos ? `${r.stage_pos}.º, ` : ''}${pts(r.stage_points)})`
+                    : ''}
                 </span>
                 <span className="t-strong text-[var(--text-1)] shrink-0">{pts(r.points)}</span>
               </li>
