@@ -330,7 +330,7 @@ const fromEventRow = (row: Record<string, unknown>): TeamEvent => ({
   attendees: Array.isArray(row.attendees) ? (row.attendees as TeamEvent['attendees']) : [],
 })
 
-const toNotificationRow = (n: AppNotification) => ({
+export const toNotificationRow = (n: AppNotification) => ({
   id: n.id,
   title: n.title,
   message: n.message,
@@ -344,7 +344,7 @@ const toNotificationRow = (n: AppNotification) => ({
   push: n.push !== false,
 })
 
-const fromNotificationRow = (row: Record<string, unknown>): AppNotification => ({
+export const fromNotificationRow = (row: Record<string, unknown>): AppNotification => ({
   id: String(row.id),
   title: String(row.title ?? ''),
   message: String(row.message ?? ''),

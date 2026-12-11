@@ -415,12 +415,13 @@ export const TrofeuPage: React.FC = () => {
                   const { stage, name } = raceTitleParts(r)
                   const n = stage ?? r.trophy_stage_number ?? index + 1
                   return (
-                    <div key={r.id} className="grid grid-cols-[52px_minmax(0,1fr)] gap-3.5 py-3">
-                      <DateBlock date={r.date} color={isPast ? 'var(--text-1)' : undefined} />
+                    // Separação forte entre provas: régua grossa, mais espaço e a data alinhada com o nome
+                    <div key={r.id} className="grid grid-cols-[52px_minmax(0,1fr)] gap-3.5 py-5 !border-b-[3px] !border-[var(--rule-strong)]">
+                      <DateBlock date={r.date} color={isPast ? 'var(--text-1)' : undefined} className="self-start pt-1" />
                       <div className="min-w-0 space-y-2">
                         <button type="button" onClick={() => openRace(r.id)} className="w-full text-left cursor-pointer space-y-1 hover:underline underline-offset-4">
-                          <span className="block t-small t-strong text-[var(--link)]">Etapa {n}</span>
-                          <h3 className="t-item text-[var(--text-1)]">{name}</h3>
+                          <span className="inline-block px-2 py-0.5 bg-[var(--hdr-bg)] text-[#ffffff] text-[13px] font-bold uppercase tracking-[0.06em]">Etapa {n}</span>
+                          <h3 className="t-heading text-[var(--text-1)]">{name}</h3>
                           <span className="block t-small text-[var(--text-2)]">
                             {formatShortDate(r.date)} · {tidyText(r.location)}
                           </span>

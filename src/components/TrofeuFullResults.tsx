@@ -265,7 +265,23 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
   const urcProvaPos = full?.clubs.find((c) => c.urc)?.pos
 
   const athleteColumns = (showClub: boolean): StandingsColumn<TeamRow>[] => [
-    { id: 'pos', header: 'Lugar', title: 'Lugar no escalão', render: (a) => (a.pos ? <RankBadge pos={a.pos} highlight={a.urc && showClub} /> : '–'), className: 'st-col-pos' },
+    {
+      id: 'pos',
+      header: 'Lugar',
+      title: 'Lugar no escalão',
+      render: (a) => {
+        if (!a.pos) return '–'
+        // Como nos pontos: Equipa mostra o lugar da geral à frente e o da prova por baixo; todos os clubes, o inverso
+        const note = showClub ? otherValue('geral', a.gen_pos, a.pos) : otherValue('prova', a.provaPos, a.pos)
+        return (
+          <span className="inline-flex flex-col items-center leading-tight">
+            <RankBadge pos={a.pos} highlight={a.urc && showClub} />
+            {note && <span className="st-stage-prova t-num whitespace-nowrap">{note}</span>}
+          </span>
+        )
+      },
+      className: 'st-col-pos',
+    },
     {
       id: 'name',
       header: 'Atleta',

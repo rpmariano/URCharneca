@@ -179,7 +179,7 @@ export const NotificationsPage: React.FC = () => {
         action={
           isAdminView ? (
             <HeaderButton accent label="Novo comunicado" onClick={() => openCreateNotice()}>
-              <Plus className="w-7 h-7" strokeWidth={2.75} aria-hidden="true" />
+              <Plus className="w-6 h-6" strokeWidth={2.25} aria-hidden="true" />
             </HeaderButton>
           ) : undefined
         }
