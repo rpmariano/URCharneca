@@ -69,3 +69,14 @@ export function noticeRelatedEvent<E extends { id: string; title: string; date: 
   if (!name || !date) return undefined
   return events.find((e) => e.date === date && e.title.trim().toLowerCase() === name)
 }
+
+/**
+ * O evento do comunicado já aconteceu? Com hora, conta a hora (em hora local); sem hora, o fim desse dia.
+ * Comunicados sem data de evento nunca ficam "passados" por esta regra.
+ */
+export function isNoticeEventPast(ev: NoticeEvent | undefined, now: Date): boolean {
+  if (!ev) return false
+  const [y, m, d] = ev.date.split('-').map(Number)
+  const [hh, mm] = ev.time ? ev.time.split(':').map(Number) : [23, 59]
+  return new Date(y, m - 1, d, hh, mm).getTime() < now.getTime()
+}
