@@ -6,6 +6,8 @@ import { useApp } from '../context/AppContext'
 import type { ActivityKind, Race, TeamEvent } from '../types'
 import { addDaysISO, formatLongDate, formatShortDate, getUpcomingBirthdays, plural } from '../utils/formatters'
 import { todayISO } from '../utils/dates'
+import { formatNoticeEvent, isNoticeEventPast, noticeEventDate, withoutLeadingDate } from '../utils/noticeEventDate'
+import { localDay } from '../utils/noticeGroups'
 import { useOpenRaces } from '../utils/openRaces'
 import { useDesktopShell } from '../layout/useDesktopShell'
 import { BP, useMediaQuery } from '../layout/useMediaQuery'
@@ -307,16 +309,20 @@ export const ExplorePage: React.FC = () => {
   const nextEvent = upcomingEvents.find((e) => e.type !== 'training') || null
   const nextTrainings = upcomingEvents.filter((e) => e.type === 'training').slice(0, 3)
 
+  // Comunicados de treinos, eventos e provas que já aconteceram saem daqui (ficam no histórico, em Comunicados)
   const topNotice = useMemo(
     () =>
-      [...notifications].sort(
+      notifications
+        .filter((n) => !isNoticeEventPast(noticeEventDate(n, races, events), new Date()))
+        .sort(
         (a, b) =>
           Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) ||
           Number(!b.read_by.includes(currentUser.id)) - Number(!a.read_by.includes(currentUser.id)) ||
           b.created_at.localeCompare(a.created_at)
       )[0] || null,
-    [notifications, currentUser.id]
+    [notifications, currentUser.id, races, events]
   )
+  const topNoticeEvent = topNotice ? noticeEventDate(topNotice, races, events) : undefined
 
   // Atletas (com a base de dados ligada) não recebem datas de nascimento de terceiros: esconde-se
   const birthdays = useMemo(
@@ -712,16 +718,21 @@ export const ExplorePage: React.FC = () => {
                   }}
                   className="row-link rule-top w-full py-3 text-left grid grid-cols-[52px_minmax(0,1fr)] gap-3.5 items-start border-b border-[var(--rule)]"
                 >
-                  <DateBlock date={topNotice.created_at.slice(0, 10)} />
+                  {/* Como em Comunicados: em evidência o dia do treino, evento ou prova; sem ele, o da publicação */}
+                  <DateBlock date={topNoticeEvent?.date ?? localDay(topNotice.created_at)} />
                   <span className="min-w-0">
                     <span className="flex items-start gap-2">
                       <span className="text-[16px] font-bold leading-snug text-[var(--text-1)] line-clamp-2 flex-1">{tidyText(topNotice.title)}</span>
                       {!topNotice.read_by.includes(currentUser.id) && <Tag tone="danger">Novo</Tag>}
                     </span>
-                    <span className="t-small text-[var(--text-2)] line-clamp-2 mt-0.5">{tidyText(topNotice.message)}</span>
+                    {topNoticeEvent && <span className="block t-small t-strong text-[var(--text-1)] mt-0.5">{formatNoticeEvent(topNoticeEvent)}</span>}
+                    <span className="t-small text-[var(--text-2)] line-clamp-2 mt-0.5">
+                      {tidyText(topNoticeEvent ? withoutLeadingDate(topNotice.message) : topNotice.message)}
+                    </span>
                     <span className="block t-small text-[var(--text-2)] mt-1.5">
                       {topNotice.pinned ? 'Fixado · ' : ''}
                       {topNotice.created_by_name}
+                      {topNoticeEvent ? ` · publicado ${formatShortDate(localDay(topNotice.created_at))}` : ''}
                     </span>
                   </span>
                 </button>

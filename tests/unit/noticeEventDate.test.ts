@@ -59,3 +59,18 @@ describe('noticeRelatedEvent (botão para abrir o treino ou evento)', () => {
     expect(noticeEventDate({ message: '', related_event_id: 'e3' }, [], events)).toEqual({ date: '2026-12-19', time: '20:00' })
   })
 })
+
+describe('isNoticeEventPast (comunicados de eventos passados saem do Explorar)', () => {
+  it('treino de 3.ª feira 15/12 às 18:00: ainda não passou às 17:59, passou às 18:01', async () => {
+    const { isNoticeEventPast } = await import('../../src/utils/noticeEventDate')
+    const ev = { date: '2026-12-15', time: '18:00' }
+    expect(isNoticeEventPast(ev, new Date(2026, 11, 15, 17, 59))).toBe(false)
+    expect(isNoticeEventPast(ev, new Date(2026, 11, 15, 18, 1))).toBe(true)
+  })
+  it('sem hora conta o dia todo; sem data de evento nunca passa', async () => {
+    const { isNoticeEventPast } = await import('../../src/utils/noticeEventDate')
+    expect(isNoticeEventPast({ date: '2026-12-15' }, new Date(2026, 11, 15, 22, 0))).toBe(false)
+    expect(isNoticeEventPast({ date: '2026-12-15' }, new Date(2026, 11, 16, 0, 1))).toBe(true)
+    expect(isNoticeEventPast(undefined, new Date(2030, 0, 1))).toBe(false)
+  })
+})
