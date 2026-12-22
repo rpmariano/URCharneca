@@ -11,15 +11,17 @@ export function localDay(iso: string): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-/** Título do grupo de um dia: Hoje, Ontem, Últimos 7 dias, ou o mês (com o ano se não for o de hoje). */
+/**
+ * Título do grupo de um dia. Diz "Publicados", porque a data em grande de cada comunicado é a do evento:
+ * "Ontem" por cima de um treino da semana que vem enganava.
+ */
 export function dayGroupLabel(day: string, today = todayISO()): string {
   const diff = getDaysFromReference(day, today)
-  if (diff >= 0) return 'Hoje'
-  if (diff === -1) return 'Ontem'
-  if (diff >= -7) return 'Últimos 7 dias'
+  if (diff >= 0) return 'Publicados hoje'
+  if (diff === -1) return 'Publicados ontem'
+  if (diff >= -7) return 'Publicados nos últimos 7 dias'
   const [y, m] = day.split('-').map(Number)
-  const month = MESES[m - 1]
-  return y === Number(today.slice(0, 4)) ? month[0].toUpperCase() + month.slice(1) : `${month[0].toUpperCase()}${month.slice(1)} de ${y}`
+  return `Publicados em ${MESES[m - 1]}${y === Number(today.slice(0, 4)) ? '' : ` de ${y}`}`
 }
 
 export interface NoticeGroup<T> {

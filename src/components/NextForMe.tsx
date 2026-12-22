@@ -62,7 +62,7 @@ export const NextForMe: React.FC<{ first: NextItem; then?: NextItem; desktop: bo
             </strong>
             . {placeOf(first)}
           </p>
-          {myStart && <p className={`${text} font-bold text-[var(--hdr-fg)]`}>{inDoubt(first) ? `Atenção: ${startDoubt(myStart, first.time)}` : `A tua partida é às ${myStart}.`}</p>}
+          {myStart && <p className={`${text} font-bold text-[var(--hdr-fg)]`}>{first.kind === 'race' && inDoubt(first) ? `A tua partida: ${startDoubt(myStart, first.race)}` : `A tua partida é às ${myStart}.`}</p>}
           {first.kind === 'race' && (
             <span className="flex flex-wrap gap-1.5">
               {regLabels(first, currentUser.id).map((l, n) => (

@@ -26,7 +26,7 @@ export const TrofeuStagePage: React.FC = () => {
   const stage = `P${stageNo}`
   const race = races.find((r) => r.category === 'trofeu_cascais' && r.trophy_stage_number === stageNo && seasonOf(r.date) === seasonId)
   const calendar = season?.stages.find((s) => s.stage_number === stageNo)
-  const title = race ? raceTitleParts(race).name : calendar?.title || `Prova ${stageNo}`
+  const title = race ? raceTitleParts(race).name : calendar?.title || `Etapa ${stageNo}`
   const when = race ? `${formatShortDate(race.date)} · ${tidyText(race.location)}` : calendar ? `${formatShortDate(calendar.date)} · ${calendar.location}` : ''
   // Atualizar à mão (qualquer membro): a classificação completa é lida uma vez; depois da recolha volta a montar-se e relê-a
   const [reloadNonce, setReloadNonce] = useState(0)
@@ -47,7 +47,7 @@ export const TrofeuStagePage: React.FC = () => {
     <div className="page-read px-5 pb-28 space-y-5" style={{ '--read-max': '1200px' } as React.CSSProperties}>
       <AppHeader
         className="-mx-5"
-        title={`Prova ${stageNo}`}
+        title={`Etapa ${stageNo}`}
         emblem={false}
         leading={
           <HeaderButton label="Voltar" onClick={goBack}>
@@ -56,7 +56,7 @@ export const TrofeuStagePage: React.FC = () => {
         }
       />
       {!season || !Number.isFinite(stageNo) || stageNo <= 0 ? (
-        <EmptyState title="Prova não encontrada" text="O link pode estar incompleto." action="Abrir o Troféu" onAction={() => navigate('/trofeu', { replace: true })} />
+        <EmptyState title="Etapa não encontrada" text="O link pode estar incompleto." action="Abrir o Troféu" onAction={() => navigate('/trofeu', { replace: true })} />
       ) : (
         <>
           <section className="space-y-1">

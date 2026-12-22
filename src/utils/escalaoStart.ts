@@ -103,8 +103,12 @@ export function croquiTimesHold(race: { start_time?: string | null; croqui_start
 }
 
 /** Croqui e app com horas diferentes: mostra as duas e pede confirmação, sem dizer que uma delas está errada. */
-export const startDoubt = (croquiTime: string, raceTime: string): string =>
-  `o croqui diz ${croquiTime}, mas na app a prova está às ${raceTime.slice(0, 5)}. Confirma a hora com o clube.`
+export const startDoubt = (own: string, race: { start_time: string; croqui_starts?: CroquiStart[] | null }): string => {
+  const first = (race.croqui_starts ?? []).map((s) => s.time).sort()[0] ?? own
+  // As horas a comparar são as da primeira partida; a da pessoa pode ser uma hora mais tarde sem haver erro nenhum
+  const croqui = own === first ? `o croqui diz ${own}` : `às ${own} pelo croqui, que começa às ${first}`
+  return `${croqui}, mas na app a prova está às ${race.start_time.slice(0, 5)}. Confirma a hora com o clube.`
+}
 
 /** Partida de uma inscrição: a da distância inscrita; se ainda não se sabe qual é, a do escalão. */
 export function startOfRegistration<S extends CroquiStart>(

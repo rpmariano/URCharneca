@@ -21,7 +21,7 @@ function useOpenFicha(): [string | null, (id: string | null) => void] {
   }
   return [openId, setOpenId]
 }
-import { AlertTriangle, Check, ClipboardCheck, Download, LogIn, Pencil, Plus, RefreshCw, Search, ShieldCheck, Ticket, UserPlus, X } from 'lucide-react'
+import { AlertTriangle, Check, ClipboardCheck, Download, LogIn, Pencil, Plus, RefreshCw, Search, ShieldCheck, Ticket, UserPlus, Users, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import type { AthleteProfile, RaceRegistration, TransportMode, YouthAthlete } from '../types'
 import { BIB_STATUS_LABELS, EVENT_TYPE_LABELS, REG_STATUS_LABELS, TRANSPORT_LABELS } from '../types'
@@ -60,6 +60,7 @@ import {
   Tag,
   inputClass,
   kindOfEvent,
+  ListRow,
 } from '../components/ui'
 
 type Tab = 'panel' | 'athletes' | 'children' | 'regs' | 'agenda'
@@ -188,10 +189,52 @@ const PanelTab: React.FC<{ onTab: (t: Tab) => void }> = ({ onTab }) => {
 
       {/* Em ecrã largo (>= 1280 px) as duas secções do painel ficam lado a lado */}
       <div className="space-y-8 xl:space-y-0 xl:grid xl:grid-cols-2 xl:gap-8 xl:items-start">
-      {/* Troféu de Cascais — Sincronização & Gestão de Dorsais */}
+      {/* Primeiro o que espera por uma pessoa: pedidos e dorsais */}
+      <section className="space-y-2 min-w-0">
+        <SectionTitle title="Inscrições e dorsais" />
+        {work.length === 0 ? (
+          <EmptyState title="Tudo em dia" text="Não há inscrições nem dorsais pendentes nas próximas provas." />
+        ) : (
+          <div className="rule-list">
+            {work.map(({ race, total, pending, bibs }) => (
+              <div key={race.id} className="py-3 space-y-3">
+                <button type="button" className="row-link w-full grid grid-cols-[52px_minmax(0,1fr)] gap-3.5 items-center text-left" onClick={() => openRace(race.id)}>
+                  <DateBlock date={race.date} />
+                  <span className="min-w-0 flex-1">
+                    <span className="t-item text-[var(--text-1)] line-clamp-2">{raceDisplayTitle(race)}</span>
+                    <span className="block t-small text-[var(--text-3)]">
+                      {formatShortDate(race.date)} · {total} {total === 1 ? 'inscrito' : 'inscritos'}
+                    </span>
+                  </span>
+                </button>
+                <div className="flex flex-wrap gap-1.5">
+                  {pending > 0 ? <Tag tone="warn">{pending} por confirmar</Tag> : <Tag tone="ok">Inscrições confirmadas</Tag>}
+                  {bibs > 0 && <Tag>{bibs} sem dorsal no clube</Tag>}
+                </div>
+                {(pending > 0 || bibs > 0) && (
+                  <div className="flex gap-2">
+                    {pending > 0 && (
+                      <Button size="sm" className="flex-1" onClick={() => confirmAllPendingForRace(race.id)}>
+                        Confirmar {pending}
+                      </Button>
+                    )}
+                    {bibs > 0 && (
+                      <Button size="sm" variant="secondary" className="flex-1" onClick={() => markAllBibsAtClubForRace(race.id, currentUser.name)}>
+                        Dorsais no clube
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Troféu de Cascais: dados do site e dorsais em falta */}
       <section className="space-y-3 min-w-0">
         <SectionTitle
-          title="Troféu de Cascais · Sincronização"
+          title="Dados do Troféu"
           action="Abrir Troféu"
           onAction={() => navigate('/trofeu')}
         />
@@ -200,12 +243,12 @@ const PanelTab: React.FC<{ onTab: (t: Tab) => void }> = ({ onTab }) => {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="t-body t-strong text-[var(--text-1)]">
-                  {trofeuStageCount} {plural(trofeuStageCount, 'etapa sincronizada', 'etapas sincronizadas')} ({openSeason})
+                  {trofeuStageCount} {plural(trofeuStageCount, 'etapa', 'etapas')} ({openSeason})
                 </span>
               </div>
               <p className="t-small text-[var(--text-3)] mt-1">
                 {lastLog
-                  ? `Última sincronização: ${new Date(lastLog.timestamp).toLocaleDateString('pt-PT')}. ${lastLog.summary}`
+                  ? `Última atualização: ${new Date(lastLog.timestamp).toLocaleDateString('pt-PT')}. ${lastLog.summary}`
                   : 'Ligação automática ao site trofeuatletismocascais.pt ativa (procura de documentos 2 vezes por semana).'}
               </p>
             </div>
@@ -216,7 +259,7 @@ const PanelTab: React.FC<{ onTab: (t: Tab) => void }> = ({ onTab }) => {
               onClick={() => void syncTrofeuCascais('manual_admin')}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isSyncingTrofeu ? 'animate-spin' : ''}`} aria-hidden="true" />
-              Sincronizar
+              {isSyncingTrofeu ? 'A atualizar…' : 'Atualizar'}
             </Button>
           </div>
 
@@ -277,52 +320,14 @@ const PanelTab: React.FC<{ onTab: (t: Tab) => void }> = ({ onTab }) => {
           )}
         </div>
       </section>
-
-      <section className="space-y-2 min-w-0">
-        <SectionTitle title="Inscrições e dorsais" />
-        {work.length === 0 ? (
-          <EmptyState title="Tudo em dia" text="Não há inscrições nem dorsais pendentes nas próximas provas." />
-        ) : (
-          <div className="rule-list">
-            {work.map(({ race, total, pending, bibs }) => (
-              <div key={race.id} className="py-3 space-y-3">
-                <button type="button" className="row-link w-full grid grid-cols-[52px_minmax(0,1fr)] gap-3.5 items-center text-left" onClick={() => openRace(race.id)}>
-                  <DateBlock date={race.date} />
-                  <span className="min-w-0 flex-1">
-                    <span className="t-item text-[var(--text-1)] line-clamp-2">{raceDisplayTitle(race)}</span>
-                    <span className="block t-small text-[var(--text-3)]">
-                      {formatShortDate(race.date)} · {total} {total === 1 ? 'inscrito' : 'inscritos'}
-                    </span>
-                  </span>
-                </button>
-                <div className="flex flex-wrap gap-1.5">
-                  {pending > 0 ? <Tag tone="warn">{pending} por confirmar</Tag> : <Tag tone="ok">Inscrições confirmadas</Tag>}
-                  {bibs > 0 && <Tag>{bibs} sem dorsal no clube</Tag>}
-                </div>
-                {(pending > 0 || bibs > 0) && (
-                  <div className="flex gap-2">
-                    {pending > 0 && (
-                      <Button size="sm" className="flex-1" onClick={() => confirmAllPendingForRace(race.id)}>
-                        Confirmar {pending}
-                      </Button>
-                    )}
-                    {bibs > 0 && (
-                      <Button size="sm" variant="secondary" className="flex-1" onClick={() => markAllBibsAtClubForRace(race.id, currentUser.name)}>
-                        Dorsais no clube
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
       </div>
       <div className="grid grid-cols-3 gap-x-4 lg:gap-x-8">
         <StatTile value={profiles.length} label="Atletas" onClick={() => onTab('athletes')} />
         <StatTile value={youthAthletes.length} label="Crianças" onClick={() => onTab('children')} />
         <StatTile value={races.filter((r) => r.date >= today).length} label="Provas futuras" onClick={() => onTab('agenda')} />
+      </div>
+      <div className="rule-list rule-top">
+        <ListRow icon={Users} title="Ver a equipa" description="Telefones e dorsais de todos, como os atletas os veem" onClick={() => navigate('/equipa')} />
       </div>
       <PushCoverageSection />
     </div>

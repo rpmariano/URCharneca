@@ -13,8 +13,9 @@ import { cancelNotice } from '../utils/changeNotice'
 import { DetailBar } from './AppHeader'
 import { RsvpButtons, countdownLabel } from './ActivityItems'
 import { DetailHero, FactRow, shareLink } from './RaceDetail'
+import { PlaceLink } from './PlaceLink'
 import { PersonAvatar } from './PersonAvatar'
-import { Button, FactStrip, HeroTag, KindMark, SectionTitle, kindOfEvent } from './ui'
+import { Button, FactStrip, HeroTag, SectionTitle } from './ui'
 
 /**
  * Detalhe de um treino/evento/reunião em página inteira: bloco azul com a data, faixa de factos, plano de treino,
@@ -22,7 +23,6 @@ import { Button, FactStrip, HeroTag, KindMark, SectionTitle, kindOfEvent } from 
  */
 export const EventDetail: React.FC<{ event: TeamEvent; onBack: () => void }> = ({ event, onBack }) => {
   const { isAdminView, deleteEvent, showToast } = useApp()
-  const kind = kindOfEvent(event)
   const going = event.attendees.filter((a) => a.status === 'going')
   const maybe = event.attendees.filter((a) => a.status === 'maybe')
   const past = event.date < todayISO()
@@ -49,27 +49,21 @@ export const EventDetail: React.FC<{ event: TeamEvent; onBack: () => void }> = (
         className={desktop ? 'px-10' : ''}
         items={[
           { label: 'Tipo', value: typeLabel },
-          { label: 'Local', value: tidyText(event.location) },
+          { label: 'Local', value: <PlaceLink place={event.location} /> },
           { label: 'Vão', value: String(going.length), accent: going.length > 0 },
         ]}
       />
 
       <div className={desktop ? 'desk-detail-grid pt-4' : 'detail-body'}>
       <div className="desk-detail-col min-w-0">
-        <section className="pt-6 pb-2">
+        {/* O tipo, a data e o local já estão no topo: aqui só o que lá não cabe */}
+        {(event.workout_plan || event.requires_official_kit) && <section className="pt-6 pb-2">
           <SectionTitle title="Informação" />
           <dl className="rule-list m-0">
-            <FactRow label="Tipo" title={<span className="inline-flex items-center gap-2"><KindMark kind={kind} />{EVENT_TYPE_LABELS[event.type].label}</span>} />
-            <FactRow
-              label="Quando"
-              title={<span className="first-letter:uppercase inline-block">{formatLongDate(event.date)}</span>}
-              detail={`Às ${event.time}`}
-            />
-            <FactRow label="Local" title={tidyText(event.location)} />
             {event.workout_plan && <FactRow label="Plano" title="Plano de treino" detail={<span className="whitespace-pre-line">{tidyText(event.workout_plan)}</span>} />}
             {event.requires_official_kit && <FactRow label="Equipamento" title="Levar o equipamento oficial" />}
           </dl>
-        </section>
+        </section>}
 
         {(event.description || event.created_by_name) && (
           <section className="py-6">

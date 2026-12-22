@@ -12,7 +12,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronRight } from 'luci
 export interface StandingsColumn<T> {
   id: string
   header: React.ReactNode
-  /** Nome lido pelos leitores de ecrã quando `header` é abreviado (ex.: "P1" → "Prova 1"). */
+  /** Nome lido pelos leitores de ecrã quando `header` é abreviado (ex.: "P1" → "Etapa 1"). */
   title?: string
   render: (row: T) => React.ReactNode
   /** Coluna do nome: `<th scope="row">`, fixa à esquerda em `box`; tem o botão de expandir. */

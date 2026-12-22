@@ -1,19 +1,20 @@
 import React, { useMemo } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { CircleUserRound, Keyboard, Megaphone, Search, ShieldCheck, Ticket, Users } from 'lucide-react'
+import { CircleUserRound, Keyboard, Megaphone, Search, ShieldCheck, Ticket, Trophy, Users } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { useOpenRaces } from '../utils/openRaces'
 import { plural } from '../utils/formatters'
 
 /** `icon` serve os atalhos de teclado (ajuda); a barra lateral mostra só texto. */
-export const SIDEBAR_ITEMS: Array<{ to: string; label: string; icon: LucideIcon; end?: boolean; key: string; adminOnly?: boolean; memberOnly?: boolean }> = [
+export const SIDEBAR_ITEMS: Array<{ to: string; label: string; icon: LucideIcon; end?: boolean; key: string; adminOnly?: boolean }> = [
   { to: '/', label: 'Explorar', icon: Search, end: true, key: 'e' },
   { to: '/inscricoes', label: 'Inscrições', icon: Ticket, key: 'i' },
   { to: '/comunicados', label: 'Comunicados', icon: Megaphone, key: 'c' },
   { to: '/admin', label: 'Gerir', icon: ShieldCheck, key: 'g', adminOnly: true },
-  // Atletas sem gestão: a lista da equipa (os administradores têm-na em Gerir)
-  { to: '/equipa', label: 'Equipa', icon: Users, key: 't', memberOnly: true },
+  { to: '/trofeu', label: 'Troféu', icon: Trophy, key: 'r' },
+  // Contactos e dorsais, para todos (no telemóvel os administradores abrem-na a partir de Gerir)
+  { to: '/equipa', label: 'Equipa', icon: Users, key: 't' },
   { to: '/perfil', label: 'Perfil', icon: CircleUserRound, key: 'p' },
 ]
 
@@ -29,10 +30,10 @@ const EXPLORE_SUB: Array<{ tipo: string; label: string; level: 1 | 2 }> = [
 ]
 const RACE_TIPOS = ['provas', 'trofeu_cascais', 'equipa', 'individual']
 
-/** Itens da barra lateral para o papel ativo: "Gerir" só para administradores, "Equipa" só para os restantes. */
+/** Itens da barra lateral para o papel ativo: "Gerir" só para administradores. */
 export const useSidebarItems = () => {
   const { isAdminView } = useApp()
-  return useMemo(() => SIDEBAR_ITEMS.filter((i) => (i.adminOnly ? isAdminView : i.memberOnly ? !isAdminView : true)), [isAdminView])
+  return useMemo(() => SIDEBAR_ITEMS.filter((i) => !i.adminOnly || isAdminView), [isAdminView])
 }
 
 /** Barra lateral fixa do shell de computador (todos os utilizadores, >= 1024 px; "Gerir" só para administradores). */

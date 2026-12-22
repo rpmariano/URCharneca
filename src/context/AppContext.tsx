@@ -62,7 +62,8 @@ import {
 import { clearTrofeuResultsCache } from '../services/trofeuResultsService'
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient'
 import { TRANSPORT_LABELS } from '../types'
-import { computeVanAllocation, formatShortDate } from '../utils/formatters'
+import { docsRefresh } from '../utils/trofeuRefresh'
+import { computeVanAllocation, formatShortDate, plural } from '../utils/formatters'
 import { todayISO } from '../utils/dates'
 import { relinkEventNotices, unlinkEventNotices } from '../utils/eventNoticeLinks'
 import type { TeamNotice } from '../utils/changeNotice'
@@ -227,6 +228,8 @@ interface AppContextValue {
   isSyncingTrofeuResults: boolean
   assignTrofeuDorsal: (personId: string, isYouth: boolean, dorsal: string, season?: string) => void
   checkRaceDocumentsNow: (raceId: string) => Promise<void>
+  /** "Atualizar" da página do Troféu: documentos e classificações de uma vez */
+  refreshTrofeu: () => Promise<void>
   resetDemoData: () => void
   themeMode: ThemeMode
   setThemeMode: (mode: ThemeMode) => void
@@ -1611,7 +1614,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // Sem comunicado à equipa: cada atleta inscrito recebe o seu próprio alerta "Inscrição confirmada" (servidor)
       () => undefined
     )
-    showToast(`${count} inscrição(ões) confirmada(s).`)
+    showToast(`${count} ${plural(count, 'inscrição confirmada', 'inscrições confirmadas')}.`)
   }
 
   const applyToRegistrations = (raceId: string, regIds: string[], action: RegistrationBulkAction) => {
@@ -1656,11 +1659,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       notice
     )
     if (action === 'confirm') {
-      showToast(`${eligible.length} inscrição(ões) confirmada(s).`)
+      showToast(`${eligible.length} ${plural(eligible.length, 'inscrição confirmada', 'inscrições confirmadas')}.`)
     } else if (action === 'bib_at_club') {
-      showToast(`${eligible.length} dorsal(ais) marcado(s) como no clube.`)
+      showToast(`${eligible.length} ${plural(eligible.length, 'dorsal marcado', 'dorsais marcados')} como no clube.`)
     } else {
-      showToast(`${eligible.length} dorsal(ais) marcado(s) como entregue(s).`)
+      showToast(`${eligible.length} ${plural(eligible.length, 'dorsal marcado como entregue', 'dorsais marcados como entregues')}.`)
     }
   }
 
@@ -1898,7 +1901,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       if (trigger === 'manual_admin') {
-        showToast(`Troféu sincronizado: ${result.log.summary}`)
+        showToast(`Troféu atualizado: ${result.log.summary}`)
       }
       // Documentos: a lista local é só de arranque; os verdadeiros vêm do site oficial
       if (isSupabaseConfigured && isAdminView) await syncDocsFromSite()
@@ -2121,6 +2124,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }
 
+  const refreshTrofeu = async () => {
+    if (isSyncingTrofeu || isSyncingTrofeuResults) return
+    try {
+      const docs = docsRefresh({ admin: isAdminView, supabase: isSupabaseConfigured, races, today: todayISO() })
+      if (docs.from === 'demo') await syncTrofeuCascais('manual_admin')
+      else if (docs.from === 'server' && 'raceId' in docs) await checkRaceDocumentsNow(docs.raceId)
+      else if (docs.from === 'server') {
+        setIsSyncingTrofeu(true)
+        try {
+          await syncDocsFromSite()
+        } finally {
+          setIsSyncingTrofeu(false)
+        }
+      }
+    } finally {
+      // Uma falha nos documentos não deixa a classificação por atualizar
+      await syncTrofeuResults()
+    }
+  }
+
   const resetDemoData = () => {
     if (configured) {
       // Nunca apaga a base de dados real a partir da app
@@ -2219,6 +2242,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         isSyncingTrofeuResults,
         assignTrofeuDorsal,
         checkRaceDocumentsNow,
+        refreshTrofeu,
         resetDemoData,
         themeMode,
         setThemeMode,

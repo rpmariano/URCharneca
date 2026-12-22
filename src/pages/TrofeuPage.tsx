@@ -48,10 +48,8 @@ export const TrofeuPage: React.FC = () => {
     trofeuSyncLogs,
     isSyncingTrofeu,
     pendingDorsalAthletesCount,
-    syncTrofeuCascais,
-    syncTrofeuResults,
+    refreshTrofeu,
     isSyncingTrofeuResults,
-    checkRaceDocumentsNow,
     currentUser,
     youthAthletes,
     showToast,
@@ -135,17 +133,9 @@ export const TrofeuPage: React.FC = () => {
   const view: TrofeuTab = tab === 'regulamento' && !isOpen ? 'geral' : tab
 
   const syncedAt = activeSeason ? formatSyncedAt(activeSeason.results_synced_at || activeSeason.last_synced_at) : ''
-  const syncInfo = (syncedAt || (isAdminView && isOpen && isSupabaseConfigured)) && (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      {syncedAt && <p className="t-small text-[var(--text-2)]">Dados oficiais atualizados em {syncedAt}</p>}
-      {isAdminView && isOpen && isSupabaseConfigured && (
-        <Button size="sm" variant="secondary" disabled={isSyncingTrofeuResults} onClick={() => void syncTrofeuResults()} aria-busy={isSyncingTrofeuResults}>
-          <RefreshCw className={`w-4 h-4 ${isSyncingTrofeuResults ? 'animate-spin' : ''}`} aria-hidden="true" />
-          {isSyncingTrofeuResults ? 'A atualizar…' : 'Atualizar classificações'}
-        </Button>
-      )}
-    </div>
-  )
+  const syncInfo = syncedAt && <p className="t-small text-[var(--text-2)]">Dados oficiais atualizados em {syncedAt}</p>
+  // Um só "Atualizar" na página, para todos: documentos e classificações
+  const syncing = isSyncingTrofeu || isSyncingTrofeuResults
 
   if (!activeSeason) {
     return (
@@ -184,9 +174,9 @@ export const TrofeuPage: React.FC = () => {
             >
               <Globe className="w-5 h-5" aria-hidden="true" />
             </a>
-            {isAdminView && (
-              <HeaderButton label={isSyncingTrofeu ? 'A atualizar' : 'Atualizar dados do site'} disabled={isSyncingTrofeu} onClick={() => void syncTrofeuCascais('manual_admin')}>
-                <RefreshCw className={`w-5 h-5 ${isSyncingTrofeu ? 'animate-spin' : ''}`} aria-hidden="true" />
+            {(isOpen || isAdminView) && (
+              <HeaderButton label={syncing ? 'A atualizar' : 'Atualizar'} disabled={syncing} onClick={() => void refreshTrofeu()}>
+                <RefreshCw className={`w-5 h-5 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
               </HeaderButton>
             )}
           </>
@@ -461,11 +451,6 @@ export const TrofeuPage: React.FC = () => {
                           <Button size="sm" variant="secondary" onClick={() => navigate(`/prova/${r.id}`)}>
                             Ver prova
                           </Button>
-                          {!isPast && (
-                            <Button size="sm" variant="ghost" onClick={() => void checkRaceDocumentsNow(r.id)}>
-                              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> Procurar documentos
-                            </Button>
-                          )}
                         </div>
                       </div>
                     </div>

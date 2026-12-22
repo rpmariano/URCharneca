@@ -25,7 +25,7 @@ const stageCodesFor = (season: TrofeuSeasonData, pointsMaps: Array<Record<string
 
 const stageTitle = (season: TrofeuSeasonData, code: string) => {
   const s = season.stages.find((x) => x.code === code)
-  return s ? `Prova ${s.stage_number}: ${s.location}` : `Prova ${stageNumber(code)}`
+  return s ? `Etapa ${s.stage_number}: ${s.location}` : `Etapa ${stageNumber(code)}`
 }
 
 const pts = (n: number) => `${n} ${n === 1 ? 'pt' : 'pts'}`
