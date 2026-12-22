@@ -578,6 +578,24 @@ export async function saveRegistration(
   return { ok: true, data: res.data[0] ? fromRegistrationRow(res.data[0]) : r }
 }
 
+/**
+ * Alteração do administrador numa inscrição. Se o atleta a cancelou entretanto, fica cancelada: devolve-a como está.
+ * `null`: já não existe.
+ */
+export async function saveRegistrationByAdmin(r: RaceRegistration, before: RaceRegistration): Promise<DbResult<RaceRegistration | null>> {
+  const patch = omit(changedColumns(toRegistrationRow(before), toRegistrationRow(r)), ['id'])
+  if (Object.keys(patch).length === 0) return { ok: true, data: r }
+  const res = await exec(supabase.from('race_registrations').update(patch).eq('id', r.id).neq('status', 'cancelled').select(), { allowEmpty: true })
+  if (!res.ok) return res
+  if (res.data[0]) return { ok: true, data: fromRegistrationRow(res.data[0]) }
+  const now = await exec(supabase.from('race_registrations').select('*').eq('id', r.id), { allowEmpty: true })
+  if (!now.ok) return now
+  if (!now.data[0]) return { ok: true, data: null }
+  const current = fromRegistrationRow(now.data[0])
+  // Continua ativa e nada mudou: o servidor recusou em silêncio
+  return current.status === 'cancelled' ? { ok: true, data: current } : fail('permission', 'Nenhuma linha afetada')
+}
+
 export interface RegistrationActionResult {
   /** Inscrições alteradas, tal como ficaram */
   applied: RaceRegistration[]

@@ -57,6 +57,7 @@ import {
   type TrofeuSyncData,
   saveYouth,
   saveYouthGuardian,
+  saveRegistrationByAdmin,
   type DbResult,
   type HydratedSupabaseData,
 } from '../services/supabaseSyncService'
@@ -1598,9 +1599,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const updated = { ...target, ...patch }
     setRegistrations((prev) => prev.map((r) => (r.id === regId ? updated : r)))
     persist(
-      () => saveRegistration(updated, { create: false, asAdmin: true, before: target }),
+      () => saveRegistrationByAdmin(updated, target),
       () => restoreItem(setRegistrations, regId, target),
-      (saved) => setRegistrations((prev) => prev.map((r) => (r.id === saved.id ? saved : r)))
+      (saved) => {
+        setRegistrations((prev) => prev.flatMap((r) => (r.id === regId ? saved ?? [] : r)))
+        if (!saved) showToast(`A inscrição de ${target.athlete_name} foi apagada entretanto.`, 'warning')
+        else if (saved.status === 'cancelled') showToast(`A inscrição de ${target.athlete_name} foi cancelada entretanto e ficou cancelada.`, 'warning')
+      }
     )
   }
 
