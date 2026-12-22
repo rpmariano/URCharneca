@@ -23,7 +23,7 @@ import { isDistanceTbd, raceTime, raceTitleParts, tidyText } from '../utils/disp
 import { buildBibListPdf, buildBibRows } from '../utils/bibList'
 import { saveFile } from '../utils/saveFile'
 import { croquiSchedule, formatMeters, isDocNew, unmatchedMaps } from '../utils/croquiSchedule'
-import { croquiTimesHold, distanceOptions, startForEscalao, startOfRegistration, suggestDistance } from '../utils/escalaoStart'
+import { croquiTimesHold, distanceOptions, startDoubt, startForEscalao, startOfRegistration, suggestDistance } from '../utils/escalaoStart'
 import { cancelNotice, raceChangeNotice } from '../utils/changeNotice'
 import { bibForName, buildBibIndex } from '../utils/stageSearch'
 import { PhotoSheet } from './PhotoZoom'
@@ -111,7 +111,7 @@ const registrationSteps = (race: Race, reg: RaceRegistration, van: ReturnType<ty
   if (start && !croquiTimesHold(race)) {
     steps.push({
       label: 'Partida',
-      text: `a prova é às ${race.start_time.slice(0, 5)}. O croqui diz ${start.time} para a tua distância, mas é anterior à mudança de hora.`,
+      text: startDoubt(start.time, race.start_time),
       done: false,
     })
   } else if (start) steps.push({ label: 'Partida', text: `às ${start.time}.`, done: true })

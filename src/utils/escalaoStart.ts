@@ -93,14 +93,18 @@ export function suggestDistance(
 }
 
 /**
- * O croqui ainda diz a hora certa? Se o clube mudou a hora da prova depois do croqui, as horas por escalão deixam
- * de se poder afirmar.
+ * A primeira partida do croqui é a hora da prova na app? Se não for, não se sabe qual das duas está certa: o clube pode
+ * ter mudado a hora depois do croqui, ou a prova ainda ter a hora por omissão (as etapas nascem às 09:30).
  */
 export function croquiTimesHold(race: { start_time?: string | null; croqui_starts?: CroquiStart[] | null }): boolean {
   const first = (race.croqui_starts ?? []).map((s) => s.time).sort()[0]
   const time = (race.start_time ?? '').slice(0, 5)
   return !first || !time || first === time
 }
+
+/** Croqui e app com horas diferentes: mostra as duas e pede confirmação, sem dizer que uma delas está errada. */
+export const startDoubt = (croquiTime: string, raceTime: string): string =>
+  `o croqui diz ${croquiTime} para ti, mas na app a prova está às ${raceTime.slice(0, 5)}. Confirma a hora com o clube.`
 
 /** Partida de uma inscrição: a da distância inscrita; se ainda não se sabe qual é, a do escalão. */
 export function startOfRegistration<S extends CroquiStart>(
