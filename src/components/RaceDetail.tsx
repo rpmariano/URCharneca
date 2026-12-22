@@ -117,7 +117,13 @@ const registrationSteps = (race: Race, reg: RaceRegistration, van: ReturnType<ty
   else if (race.start_time) {
     // Com várias partidas no croqui e sem saber qual é a da pessoa, a hora da prova é só a da primeira
     const many = (race.croqui_starts?.length ?? 0) > 1
-    steps.push({ label: many ? 'Primeira partida' : 'Partida', text: `às ${race.start_time.slice(0, 5)}.`, done: true })
+    const first = (race.croqui_starts ?? []).map((s) => s.time).sort()[0]
+    const sure = croquiTimesHold(race)
+    steps.push({
+      label: many ? 'Primeira partida' : 'Partida',
+      text: sure ? `às ${race.start_time.slice(0, 5)}.` : startDoubt(first, race.start_time),
+      done: sure,
+    })
   }
   if (reg.transport_mode === 'meeting_point' && race.meeting_point) {
     steps.push({
