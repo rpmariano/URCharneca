@@ -4,8 +4,8 @@ import { useApp } from '../context/AppContext'
 import { Button } from './ui'
 
 /**
- * Volta a recolher as classificações do site oficial do Troféu (a mesma ação de "Atualizar classificações"
- * na página do Troféu). Quem o mostra decide a visibilidade com `canRefreshStageResults`.
+ * Volta a recolher as classificações do site oficial do Troféu (incluída no "Atualizar" da
+ * página do Troféu). Quem o mostra decide a visibilidade com `canRefreshStageResults`.
  * `onDone` corre depois da recolha, para quem precisa de voltar a ler a classificação.
  */
 export const RefreshStageResultsButton: React.FC<{ onDone?: () => void; block?: boolean }> = ({ onDone, block }) => {
@@ -15,9 +15,9 @@ export const RefreshStageResultsButton: React.FC<{ onDone?: () => void; block?: 
     onDone?.()
   }
   return (
-    <Button size="sm" variant="secondary" block={block} disabled={isSyncingTrofeuResults} aria-busy={isSyncingTrofeuResults} onClick={() => void refresh()}>
+    <Button size="sm" variant="secondary" block={block} disabled={isSyncingTrofeuResults} aria-busy={isSyncingTrofeuResults} aria-label={isSyncingTrofeuResults ? undefined : 'Atualizar a classificação'} onClick={() => void refresh()}>
       <RefreshCw className={`w-4 h-4 ${isSyncingTrofeuResults ? 'animate-spin' : ''}`} aria-hidden="true" />
-      {isSyncingTrofeuResults ? 'A atualizar…' : 'Atualizar classificação'}
+      {isSyncingTrofeuResults ? 'A atualizar…' : 'Atualizar'}
     </Button>
   )
 }

@@ -42,15 +42,16 @@ export const resetOnboarding = () => write([])
 
 /** Estado de um guia ou dica: `visible` até ser dispensado; `dismiss()` guarda a escolha. */
 export const useOnboardingItem = (id: string) => {
-  const [dismissed, setDismissed] = useState(() => read().includes(id))
+  // Guarda a lista e não a resposta para este `id`: ao mudar de utilizador o `id` muda e a resposta tem de mudar com ele
+  const [ids, setIds] = useState(read)
   useEffect(() => {
-    const sync = () => setDismissed(read().includes(id))
+    const sync = () => setIds(read())
     window.addEventListener(EVENT, sync)
     return () => window.removeEventListener(EVENT, sync)
-  }, [id])
+  }, [])
   const dismiss = useCallback(() => {
-    const ids = read()
-    if (!ids.includes(id)) write([...ids, id])
+    const saved = read()
+    write(saved.includes(id) ? saved : [...saved, id])
   }, [id])
-  return { visible: !dismissed, dismiss }
+  return { visible: !ids.includes(id), dismiss }
 }

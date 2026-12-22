@@ -49,6 +49,7 @@ import { ActivityPhoto, countdownLabel } from './ActivityItems'
 import { RaceVehiclesEditor, createEmptyVehicle, normalizeRaceVehiclesInput } from './RaceVehiclesEditor'
 import { Sheet } from './Sheet'
 import { ContextualHint } from './OnboardingCards'
+import { PlaceLink } from './PlaceLink'
 import { DistanceField } from './DistanceField'
 import { NotifyTeamToggle } from './NotifyTeamToggle'
 import { useDesktopShell } from '../layout/useDesktopShell'
@@ -359,6 +360,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
     applyToRegistrations(race.id, [...selected], action)
     setSelected(new Set())
   }
+  const confirmPending = canManage && pendingCount > 0
   const eligibleConfirm = selectedRegs.filter((r) => r.status === 'interested').length
   const eligibleAtClub = selectedRegs.filter((r) => r.bib_status === 'pending').length
   const eligibleDelivered = selectedRegs.filter((r) => r.bib_status !== 'delivered').length
@@ -587,6 +589,12 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
   const shareRace = () => shareLink(race.title, `prova/${race.id}`, showToast)
   const { stage, name: raceName } = raceTitleParts(race)
   const bar = <DetailBar title={raceName} onBack={onBack} onShare={shareRace} />
+  // Distâncias das crianças: com croqui já estão em Horários
+  const childrenFact =
+    race.open_to_children && race.children_distances?.length && !isDistanceTbd(race.children_distances) && schedule.length === 0
+      ? race.children_distances.join(' · ')
+      : ''
+  const hasFacts = !stage || Boolean(race.meeting_point) || distancesTbd || Boolean(childrenFact) || deadlinePassed || Boolean(race.bib_pickup_info)
   const regState = isPast
     ? 'Realizada'
     : !registrationOpen
@@ -675,6 +683,77 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
     </>
   )
 
+  // Troféu: classificação desta etapa (a equipa aqui; os outros clubes na classificação completa). Antes da prova ou sem
+  // resultados publicados, diz porquê. Depois da prova passa para cima: é o que se vem ver.
+  const resultsFirst = isPast || resultsState === 'results'
+  const resultsBlock = stageCode ? (
+          <section className="py-6 space-y-3" aria-busy={resultsState === 'loading' || isSyncingTrofeuResults}>
+            <SectionTitle title="Classificação" />
+            {resultsState === 'upcoming' && (
+              <p className="t-small text-[var(--text-2)]">A classificação desta etapa aparece aqui depois da prova, a {formatShortDate(race.date)}.</p>
+            )}
+            {resultsState === 'loading' && <p className="t-small text-[var(--text-2)]">A procurar resultados…</p>}
+            {resultsState === 'waiting' && (
+              <div role="status" className="border-2 border-[var(--text-1)] bg-[var(--surface-raised)] p-3.5 space-y-1">
+                <p className="t-body t-strong text-[var(--text-1)]">Ainda não há resultados desta etapa</p>
+                <p className="t-small text-[var(--text-1)]">
+                  {isSyncingTrofeuResults
+                    ? 'A procurar no site do Troféu…'
+                    : 'O site do Troféu ainda não os publicou. A app volta a procurar e mostra-os aqui assim que existirem.'}
+                </p>
+              </div>
+            )}
+            {resultsState === 'results' && stageTeam.length === 0 && !stagePlace && (
+              <p className="t-small text-[var(--text-2)]">
+                Não há resultados da U.R. Charneca nesta prova. Os outros clubes estão na classificação completa.
+              </p>
+            )}
+            {(stagePlace || stageTeam.length > 0) && (
+              <p className="t-body text-[var(--text-1)]">
+                {teamStageSummary(stagePlace, stageTeam.length).map((part, i) =>
+                  part.strong ? <span key={i} className="t-strong">{part.text}</span> : <React.Fragment key={i}>{part.text}</React.Fragment>
+                )}
+                {teamProvaLine && <span className="block t-small text-[var(--text-2)] mt-1">{teamProvaLine}</span>}
+              </p>
+            )}
+            {stageTeam.length > 0 && (
+              <ol className="rule-list m-0 p-0 list-none">
+                {stageTeam.slice(0, teamShown).map((a) => (
+                  <li key={`${a.escalao}|${a.name}`} className="grid grid-cols-[48px_minmax(0,1fr)_auto] gap-3 items-center min-h-12 py-2">
+                    <span className="num text-[26px] text-[var(--link)]">{a.pos ?? '–'}</span>
+                    <span className="min-w-0">
+                      <span className="block t-body t-strong text-[var(--text-1)] truncate">{a.name}</span>
+                      {/* Quebra em vez de cortar: o tempo nunca desaparece em ecrãs estreitos */}
+                      <span className="block t-small text-[var(--text-2)] break-words">
+                        {[a.escalao, bibForName(stageBibs, a.name) ? `Dorsal ${bibForName(stageBibs, a.name)}` : '', a.time].filter(Boolean).join(' · ')}
+                      </span>
+                      {stageProvaNote(a) && <span className="block t-small text-[var(--text-2)] t-num">{stageProvaNote(a)}</span>}
+                    </span>
+                    <span className="t-small t-strong text-[var(--text-1)] t-num">{a.points} pts</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {stageTeam.length > 0 && (
+              <p className="t-small text-[var(--text-2)]" aria-live="polite">
+                {stageTeam.length > teamShown ? `Os ${teamShown} melhores lugares de ${stageTeam.length}. ` : ''}
+                {stageHasGeneral
+                  ? 'Lugar e pontos da classificação geral do Troféu, que só conta equipas e individuais de Cascais. Quando a prova dá outro valor, aparece por baixo.'
+                  : 'O lugar é dentro do escalão.'}
+              </p>
+            )}
+            {moreLabel && (
+              <Button variant="ghost" block onClick={() => setTeamShown((n) => nextStageTeamShown(n, stageTeam.length))}>
+                {moreLabel}
+              </Button>
+            )}
+            <Button variant="secondary" block onClick={openStageResults}>
+              <Trophy className="w-4 h-4" aria-hidden="true" /> Ver classificação completa
+            </Button>
+            {canRefreshResults && <RefreshStageResultsButton block />}
+          </section>
+  ) : null
+
   return (
     <>
     {bar}
@@ -702,13 +781,14 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
           ...(race.distances.length > 0
             ? [{ label: race.distances.length > 1 ? 'Distâncias' : 'Distância', value: distancesTbd ? 'Por confirmar' : race.distances.join(' · ') }]
             : []),
-          { label: 'Local', value: tidyText(race.location) },
+          { label: 'Local', value: <PlaceLink place={race.location} /> },
           { label: 'Inscrições', value: regState, accent: regState === 'Abertas' || regState.startsWith('Até') },
         ]}
       />
 
       <div className={desktop ? 'desk-detail-grid pt-4' : 'detail-body detail-grid'}>
        <div className="desk-detail-col min-w-0">
+        {resultsFirst && resultsBlock}
         {/* A minha inscrição, antes de tudo: estado, hora da partida e transporte */}
         {myRegs.length > 0 && (
           <section className="pt-6 pb-2">
@@ -754,34 +834,22 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
           </section>
         )}
 
-        {/* Factos */}
-        <section className="pt-6 pb-2">
+        {/* Factos que não estão no topo (a etapa, as distâncias, o local e o prazo já lá estão) */}
+        {hasFacts && <section className="pt-6 pb-2">
           <SectionTitle title="Informação" />
           <dl className="rule-list m-0">
-            <FactRow label="Tipo" title={<span className="inline-flex items-center gap-2"><KindMark kind={race.category} />{KIND_SINGULAR[race.category]}</span>} detail={CATEGORIA_LABELS[race.category].desc} />
+            {!stage && <FactRow label="Tipo" title={<span className="inline-flex items-center gap-2"><KindMark kind={race.category} />{KIND_SINGULAR[race.category]}</span>} detail={CATEGORIA_LABELS[race.category].desc} />}
             {race.meeting_point && (
               <FactRow label="Encontro" title={race.meeting_time ? `Às ${race.meeting_time}` : 'Hora a definir'} detail={tidyText(race.meeting_point)} />
             )}
-            {race.distances.length > 0 &&
-              (distancesTbd ? (
-                <FactRow label="Distâncias" title="Por confirmar" detail="Saem no croqui da prova, que ainda não foi publicado." />
-              ) : (
-                <FactRow
-                  label="Distâncias"
-                  title={race.distances.join(' · ')}
-                  detail={
-                    race.open_to_children && race.children_distances?.length && !isDistanceTbd(race.children_distances)
-                      ? `Crianças: ${race.children_distances.join(' · ')}`
-                      : undefined
-                  }
-                />
-              ))}
+            {distancesTbd && <FactRow label="Distâncias" title="Saem no croqui da prova" detail="Ainda não foi publicado." />}
+            {childrenFact && <FactRow label="Crianças" title={childrenFact} />}
             {deadlinePassed && race.registration_deadline && (
               <FactRow label="Prazo" title="Inscrições fechadas" detail={`O prazo terminou a ${formatShortDate(race.registration_deadline)}`} />
             )}
             {race.bib_pickup_info && <FactRow label="Dorsais" title={<span className="font-normal">{tidyText(race.bib_pickup_info)}</span>} />}
           </dl>
-        </section>
+        </section>}
 
         {/* Horários por escalão (lidos do croqui) */}
         {schedule.length > 0 && (
@@ -910,15 +978,17 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                   : 'Verificação automática 2 vezes por semana até à data da prova (procura croquis e regulamentos).'}
               </div>
               <div className="flex flex-wrap gap-2">
-                {!isPast && (
+                {/* Um só "Atualizar" por página: no dia da prova é o da classificação */}
+                {!isPast && !canRefreshResults && (
                   <Button
                     size="sm"
                     variant="secondary"
+                    aria-label={isSyncingTrofeu ? undefined : 'Atualizar os documentos'}
                     disabled={isSyncingTrofeu}
                     onClick={() => void checkRaceDocumentsNow(race.id)}
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${isSyncingTrofeu ? 'animate-spin' : ''}`} aria-hidden="true" />
-                    Procurar novos documentos
+                    {isSyncingTrofeu ? 'A atualizar…' : 'Atualizar'}
                   </Button>
                 )}
               </div>
@@ -926,75 +996,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
           </section>
         )}
 
-        {/* Troféu: classificação desta etapa (a equipa aqui; os outros clubes na classificação completa).
-            Igual em todas as etapas; antes da prova ou sem resultados publicados, diz porquê. */}
-        {stageCode && (
-          <section className="py-6 space-y-3" aria-busy={resultsState === 'loading' || isSyncingTrofeuResults}>
-            <SectionTitle title="Classificação" />
-            {resultsState === 'upcoming' && (
-              <p className="t-small text-[var(--text-2)]">A classificação desta etapa aparece aqui depois da prova, a {formatShortDate(race.date)}.</p>
-            )}
-            {resultsState === 'loading' && <p className="t-small text-[var(--text-2)]">A procurar resultados…</p>}
-            {resultsState === 'waiting' && (
-              <div role="status" className="border-2 border-[var(--text-1)] bg-[var(--surface-raised)] p-3.5 space-y-1">
-                <p className="t-body t-strong text-[var(--text-1)]">Ainda não há resultados desta etapa</p>
-                <p className="t-small text-[var(--text-1)]">
-                  {isSyncingTrofeuResults
-                    ? 'A procurar no site do Troféu…'
-                    : 'O site do Troféu ainda não os publicou. A app volta a procurar e mostra-os aqui assim que existirem.'}
-                </p>
-              </div>
-            )}
-            {resultsState === 'results' && stageTeam.length === 0 && !stagePlace && (
-              <p className="t-small text-[var(--text-2)]">
-                Não há resultados da U.R. Charneca nesta prova. Os outros clubes estão na classificação completa.
-              </p>
-            )}
-            {(stagePlace || stageTeam.length > 0) && (
-              <p className="t-body text-[var(--text-1)]">
-                {teamStageSummary(stagePlace, stageTeam.length).map((part, i) =>
-                  part.strong ? <span key={i} className="t-strong">{part.text}</span> : <React.Fragment key={i}>{part.text}</React.Fragment>
-                )}
-                {teamProvaLine && <span className="block t-small text-[var(--text-2)] mt-1">{teamProvaLine}</span>}
-              </p>
-            )}
-            {stageTeam.length > 0 && (
-              <ol className="rule-list m-0 p-0 list-none">
-                {stageTeam.slice(0, teamShown).map((a) => (
-                  <li key={`${a.escalao}|${a.name}`} className="grid grid-cols-[48px_minmax(0,1fr)_auto] gap-3 items-center min-h-12 py-2">
-                    <span className="num text-[26px] text-[var(--link)]">{a.pos ?? '–'}</span>
-                    <span className="min-w-0">
-                      <span className="block t-body t-strong text-[var(--text-1)] truncate">{a.name}</span>
-                      {/* Quebra em vez de cortar: o tempo nunca desaparece em ecrãs estreitos */}
-                      <span className="block t-small text-[var(--text-2)] break-words">
-                        {[a.escalao, bibForName(stageBibs, a.name) ? `Dorsal ${bibForName(stageBibs, a.name)}` : '', a.time].filter(Boolean).join(' · ')}
-                      </span>
-                      {stageProvaNote(a) && <span className="block t-small text-[var(--text-2)] t-num">{stageProvaNote(a)}</span>}
-                    </span>
-                    <span className="t-small t-strong text-[var(--text-1)] t-num">{a.points} pts</span>
-                  </li>
-                ))}
-              </ol>
-            )}
-            {stageTeam.length > 0 && (
-              <p className="t-small text-[var(--text-2)]" aria-live="polite">
-                {stageTeam.length > teamShown ? `Os ${teamShown} melhores lugares de ${stageTeam.length}. ` : ''}
-                {stageHasGeneral
-                  ? 'Lugar e pontos da classificação geral do Troféu, que só conta equipas e individuais de Cascais. Quando a prova dá outro valor, aparece por baixo.'
-                  : 'O lugar é dentro do escalão.'}
-              </p>
-            )}
-            {moreLabel && (
-              <Button variant="ghost" block onClick={() => setTeamShown((n) => nextStageTeamShown(n, stageTeam.length))}>
-                {moreLabel}
-              </Button>
-            )}
-            <Button variant="secondary" block onClick={openStageResults}>
-              <Trophy className="w-4 h-4" aria-hidden="true" /> Ver classificação completa
-            </Button>
-            {canRefreshResults && <RefreshStageResultsButton block />}
-          </section>
-        )}
+        {!resultsFirst && resultsBlock}
 
         {desktop && adminBlock}
        </div>
@@ -1192,7 +1194,8 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
 
       <StickyActionBar
         summary={
-          <>
+          // Telemóvel, com pedidos por confirmar: os dois botões ocupam a barra toda (a data está no topo da página)
+          confirmPending && !desktop ? null : <>
             <div className="t-body t-strong text-[var(--text-1)] truncate">
               {formatShortDate(race.date)} · {race.start_time}
             </div>
@@ -1210,14 +1213,16 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
           </>
         }
       >
-        {/* Admin com pedidos por confirmar: a ação principal da página é confirmá-los */}
-        {canManage && pendingCount > 0 ? (
-          <Button className="min-w-[44%] lg:min-w-0 lg:w-[332px] lg:min-h-[54px] lg:text-[17px]" onClick={() => confirmAllPendingForRace(race.id)}>
-            <CheckCheck className="w-4 h-4" aria-hidden="true" /> Confirmar {pendingCount} {pendingCount === 1 ? 'pendente' : 'pendentes'}
+        {/* Admin com pedidos por confirmar: confirmá-los é a ação principal, ao lado da sua própria inscrição */}
+        {confirmPending && (
+          <Button className="flex-1 lg:flex-none lg:w-[240px] lg:min-h-[54px] lg:text-[17px]" aria-label={`Confirmar ${pendingCount} ${pendingCount === 1 ? 'pendente' : 'pendentes'}`} onClick={() => confirmAllPendingForRace(race.id)}>
+            <CheckCheck className="w-4 h-4" aria-hidden="true" /> Confirmar {pendingCount}
+            {desktop && (pendingCount === 1 ? ' pendente' : ' pendentes')}
           </Button>
-        ) : /* Prova realizada: sem botão para quem não estava inscrito; quem estava só vê a inscrição */
-        (!isPast || myRegs.length > 0) && (
-          <Button className="min-w-[44%] lg:min-w-0 lg:w-[332px] lg:min-h-[54px] lg:text-[17px]" disabled={!canRegisterSomeone} variant={myRegs.length > 0 ? 'secondary' : 'primary'} onClick={() => setSheetOpen(true)}>
+        )}
+        {/* Prova realizada: sem botão para quem não estava inscrito; quem estava só vê a inscrição */}
+        {(!isPast || myRegs.length > 0) && (
+          <Button className={`${confirmPending ? 'flex-1 lg:flex-none lg:w-[240px]' : 'min-w-[44%] lg:w-[332px]'} lg:min-w-0 lg:min-h-[54px] lg:text-[17px]`} disabled={!canRegisterSomeone} variant={myRegs.length > 0 || confirmPending ? 'secondary' : 'primary'} onClick={() => setSheetOpen(true)}>
             {ctaLabel}
           </Button>
         )}

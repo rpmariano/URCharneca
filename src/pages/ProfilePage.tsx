@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react'
 import { confirmAction } from '../components/ConfirmHost'
 import { useNavigate } from 'react-router-dom'
 import { BookOpen, Check, CircleHelp, IdCard, Link2, LogOut, Moon, Pencil, Plus, RotateCcw, ShieldCheck, Sun, Trophy, Unlink, UsersRound } from 'lucide-react'
+import { isSupabaseConfigured } from '../lib/supabaseClient'
 import { useApp } from '../context/AppContext'
 import { calculateAge } from '../utils/formatters'
 import { canCreateChild, canDeleteChild, leaveGuardianshipDetails, type LinkableChild } from '../utils/childGuardianship'
@@ -359,10 +360,10 @@ export const ProfilePage: React.FC = () => {
         />
       </section>
 
-      {/* Administração & Demonstração */}
-      {currentUser.role === 'admin' && (
+      {/* Só na demonstração: com a base de dados da equipa, nenhuma das duas faz nada */}
+      {currentUser.role === 'admin' && !isSupabaseConfigured && (
         <section className="space-y-1">
-          <SectionTitle title="Administração de Sessão" />
+          <SectionTitle title="Demonstração" />
           <div className="rule-list">
             <ListRow
               icon={UsersRound}

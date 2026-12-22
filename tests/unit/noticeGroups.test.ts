@@ -5,14 +5,14 @@ const TODAY = '2026-12-07'
 
 describe('dayGroupLabel', () => {
   it('hoje, ontem e últimos 7 dias', () => {
-    expect(dayGroupLabel('2026-12-07', TODAY)).toBe('Hoje')
-    expect(dayGroupLabel('2026-12-06', TODAY)).toBe('Ontem')
-    expect(dayGroupLabel('2026-12-01', TODAY)).toBe('Últimos 7 dias')
+    expect(dayGroupLabel('2026-12-07', TODAY)).toBe('Publicados hoje')
+    expect(dayGroupLabel('2026-12-06', TODAY)).toBe('Publicados ontem')
+    expect(dayGroupLabel('2026-12-01', TODAY)).toBe('Publicados nos últimos 7 dias')
   })
   it('mais antigos agrupam por mês; o ano só aparece se não for o atual', () => {
-    expect(dayGroupLabel('2026-11-20', TODAY)).toBe('Novembro')
-    expect(dayGroupLabel('2026-12-02', '2026-12-31')).toBe('Dezembro')
-    expect(dayGroupLabel('2025-12-20', TODAY)).toBe('Dezembro de 2025')
+    expect(dayGroupLabel('2026-11-20', TODAY)).toBe('Publicados em novembro')
+    expect(dayGroupLabel('2026-12-02', '2026-12-31')).toBe('Publicados em dezembro')
+    expect(dayGroupLabel('2025-12-20', TODAY)).toBe('Publicados em dezembro de 2025')
   })
 })
 
@@ -25,9 +25,9 @@ describe('groupNoticesByDate', () => {
     )
     expect(groups.map((g) => [g.label, g.items.map((i) => i.id)])).toEqual([
       ['Fixados', ['d']],
-      ['Hoje', ['b', 'e']],
-      ['Ontem', ['c']],
-      ['Novembro', ['f', 'a']],
+      ['Publicados hoje', ['b', 'e']],
+      ['Publicados ontem', ['c']],
+      ['Publicados em novembro', ['f', 'a']],
     ])
   })
   it('lista vazia não tem grupos', () => {

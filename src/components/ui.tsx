@@ -438,7 +438,8 @@ export const StickyActionBar: React.FC<{ children: React.ReactNode; summary?: Re
     className="fixed-bar fixed-bar-pad pt-2 lg:pt-3 flex items-center justify-between gap-4 border-t-[3px] border-[var(--rule-strong)]"
     style={{ background: 'var(--bg-nav)', paddingBottom: 'max(10px, env(safe-area-inset-bottom, 0px))' }}
   >
-    <div className="min-w-0 flex-1">{summary}</div>
+    {/* `null`: os botões ocupam a barra toda */}
+    {summary !== null && <div className="min-w-0 flex-1">{summary}</div>}
     {children}
   </div>
 )

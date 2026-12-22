@@ -696,6 +696,9 @@ export const ExplorePage: React.FC = () => {
               </button>
             )}
 
+            {/* Classificação do Troféu: no telemóvel não está no menu, por isso vem logo em cima */}
+            {!sideCalendar && trofeuBand}
+
             {/* Provas com inscrições abertas (do clube e da comunidade), mesmo que sejam daqui a meses */}
             {otherOpenRaces.length > 0 && (
               <section aria-labelledby="explore-open-h">
@@ -718,7 +721,7 @@ export const ExplorePage: React.FC = () => {
               </section>
             )}
 
-            {/* Etapas do Troféu e a classificação da equipa */}
+            {/* Etapas do Troféu */}
             <section aria-labelledby="explore-stages-h">
               <div id="explore-stages-h">
                 <SectionTitle title="A seguir no Troféu" action="Ver todas" onAction={() => setCategory('trofeu_cascais')} />
@@ -732,7 +735,6 @@ export const ExplorePage: React.FC = () => {
               ) : (
                 <p className="rule-top pt-3 t-body text-[var(--text-2)]">Não há etapas marcadas.</p>
               )}
-              {!sideCalendar && <div className="mt-4">{trofeuBand}</div>}
             </section>
 
             {/* Comunicados (sem nenhum, a secção não aparece) */}
