@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { INITIAL_TROFEU_SEASONS, buildTrofeuRaces2026_2027 } from '../../src/data/trofeuData'
-import type { AthleteProfile, TrofeuSyncLog } from '../../src/types'
+import type { AthleteProfile, RaceRegistration, TeamEvent, TrofeuSyncLog, YouthAthlete } from '../../src/types'
 
-type Call = { table: string; op: 'select' | 'update' | 'upsert' | 'insert'; payload?: unknown; opts?: unknown; key?: string }
-const db = vi.hoisted(() => ({ calls: [] as unknown[], rows: {} as Record<string, unknown[]> }))
+type Call = { table: string; op: 'select' | 'update' | 'upsert' | 'insert'; payload?: unknown; opts?: unknown; key?: string; filters?: string[] }
+const db = vi.hoisted(() => ({ calls: [] as unknown[], rows: {} as Record<string, unknown[]>, updated: null as unknown[] | null }))
 const calls = db.calls as Call[]
 
 // Cliente falso: regista o que seria gravado e devolve as linhas pedidas
@@ -12,16 +12,19 @@ vi.mock('../../src/lib/supabaseClient', () => ({
   isSupabaseConfigured: true,
   supabase: {
     from: (table: string) => {
-      const call: Record<string, unknown> = { table, op: 'select' }
+      const filters: string[] = []
+      const call: Record<string, unknown> = { table, op: 'select', filters }
       const q: Record<string, unknown> = {
         select: () => q,
         update: (payload: unknown) => (Object.assign(call, { op: 'update', payload }), q),
         upsert: (payload: unknown, opts: unknown) => (Object.assign(call, { op: 'upsert', payload, opts }), q),
         insert: (payload: unknown) => (Object.assign(call, { op: 'insert', payload }), q),
-        eq: (_c: string, key: string) => (Object.assign(call, { key }), q),
+        eq: (c: string, key: string) => (Object.assign(call, { key }), filters.push(`${c}=${key}`), q),
+        neq: (c: string, v: string) => (filters.push(`${c}!=${v}`), q),
+        in: (c: string, v: string[]) => (filters.push(`${c} in ${v.join()}`), q),
         then: (ok: (r: unknown) => unknown) => {
           db.calls.push(call)
-          return Promise.resolve({ data: call.op === 'select' ? db.rows[table] ?? [] : [{}], error: null, status: 200 }).then(ok)
+          return Promise.resolve({ data: call.op === 'select' ? db.rows[table] ?? [] : call.op === 'update' && db.updated ? db.updated : [{}], error: null, status: 200 }).then(ok)
         },
       }
       return q
@@ -29,7 +32,7 @@ vi.mock('../../src/lib/supabaseClient', () => ({
   },
 }))
 
-const { saveTrofeuSync, saveTrofeuDorsal } = await import('../../src/services/supabaseSyncService')
+const { saveTrofeuSync, saveTrofeuDorsal, saveProfile, saveEvent, saveRegistration, saveYouthGuardian, applyRegistrationAction } = await import('../../src/services/supabaseSyncService')
 const { runTrofeuSync } = await import('../../src/services/trofeuSyncService')
 
 const log: TrofeuSyncLog = { id: 'l1', timestamp: '2026-12-22T10:00:00Z', trigger: 'manual_admin', races_created: 0, races_updated: 0, new_documents_found: 0, new_athletes_created: 0, summary: '' }
@@ -41,6 +44,7 @@ const person = (id: string, over: Partial<AthleteProfile> = {}): AthleteProfile 
 beforeEach(() => {
   calls.length = 0
   db.rows = {}
+  db.updated = null
 })
 
 describe('sincronização do Troféu: só grava o que mudou', () => {
@@ -100,5 +104,65 @@ describe('Gerir e arranque partem da base de dados', () => {
     expect(read).toBeLessThan(body.indexOf('await runTrofeuSync('))
     expect(body.slice(read, body.indexOf('await runTrofeuSync('))).toContain('return null')
     expect(body).not.toMatch(/currentProfiles: baseProfiles|currentRaces: races/)
+  })
+})
+
+const reg = (id: string, over: Partial<RaceRegistration> = {}): RaceRegistration => ({
+  id, race_id: 'r1', athlete_id: `a-${id}`, athlete_name: `Atleta ${id}`, is_dependent: false, escalao: 'Seniores M', distance: '10 km',
+  status: 'interested', transport_mode: 'own_transport', bib_status: 'pending', bib_transfer_available: false, created_at: '2026-12-01T10:00:00Z', ...over,
+})
+const updates = () => calls.filter((c) => c.op === 'update')
+const cols = (c: Call) => Object.keys(c.payload as object).filter((k) => k !== 'updated_at').sort()
+
+describe('ações de Gerir: só mudam o que a ação muda', () => {
+  it('confirmar várias não envia a inscrição inteira e só toca nas que ainda estão por confirmar', async () => {
+    db.updated = [reg('1', { status: 'enrolled_by_admin' })]
+    db.rows.race_registrations = [reg('2', { status: 'cancelled' })]
+    const res = await applyRegistrationAction(['1', '2', '3'], 'confirm', 'Admin')
+    expect(updates()).toMatchObject([{ payload: { status: 'enrolled_by_admin' }, filters: ['id in 1,2,3', 'status!=cancelled', 'status=interested'] }])
+    expect(calls.some((c) => c.op === 'upsert' || c.op === 'insert')).toBe(false)
+    // a 2 foi cancelada e a 3 apagada entretanto: a app fica a saber
+    expect(res.ok && [res.data.applied.map((r) => r.id), res.data.others?.map((r) => [r.id, r.status])]).toEqual([['1'], [['2', 'cancelled']]])
+  })
+  it('dorsais no clube: só os que faltam', async () => {
+    db.updated = [reg('1', { bib_status: 'at_club' })]
+    await applyRegistrationAction(['1'], 'bib_at_club', 'Admin')
+    expect(updates()).toMatchObject([{ payload: { bib_status: 'at_club', bib_pickup_by: 'Admin' }, filters: ['id in 1', 'status!=cancelled', 'bib_status=pending'] }])
+  })
+  it('se o servidor recusar em silêncio, é uma falha e não um sucesso', async () => {
+    db.updated = []
+    db.rows.race_registrations = [reg('1')]
+    expect(await applyRegistrationAction(['1'], 'confirm', 'Admin')).toMatchObject({ ok: false, kind: 'permission' })
+  })
+  it('editar uma inscrição, uma ficha ou um evento grava só os campos mudados', async () => {
+    await saveRegistration(reg('1', { bib_number: '9' }), { create: false, asAdmin: true, before: reg('1') })
+    await saveProfile(person('a', { role: 'admin' }), { create: false, asAdmin: true, before: person('a') })
+    const evt: TeamEvent = { id: 'e', type: 'training', title: 'Treino', date: '2026-12-30', time: '19:00', location: 'Pista', created_by_name: 'x', attendees: [] } as unknown as TeamEvent
+    await saveEvent({ ...evt, time: '20:00' }, { create: false, before: evt })
+    expect(updates().map(cols)).toEqual([['bib_number'], ['login_authorized', 'role'], ['time']])
+  })
+  it('sem nada mudado, não grava nada', async () => {
+    expect((await saveProfile(person('a'), { create: false, asAdmin: true, before: person('a') })).ok).toBe(true)
+    expect(calls).toHaveLength(0)
+  })
+  it('mudar o email de login desliga a conta anterior; autorizar sem mudar o email não lhe toca', async () => {
+    const before = person('a', { login_email: 'antigo@x.pt' })
+    await saveProfile({ ...before, login_email: 'novo@x.pt' }, { create: false, asAdmin: true, before })
+    await saveProfile({ ...before, login_authorized: true }, { create: false, asAdmin: true, before })
+    expect(updates().map(cols)).toEqual([['auth_user_id', 'login_email'], ['login_authorized']])
+  })
+  it('responsáveis de uma criança: parte da lista atual e respeita o máximo de 2', async () => {
+    db.rows.youth_athletes = [{ associated_adult_ids: ['x'] } as Partial<YouthAthlete>]
+    expect(await saveYouthGuardian('c', 'y', true)).toEqual({ ok: true, data: ['x', 'y'] })
+    expect(await saveYouthGuardian('c', 'x', false)).toEqual({ ok: true, data: [] })
+    db.rows.youth_athletes = [{ associated_adult_ids: ['x', 'z'] }]
+    expect(await saveYouthGuardian('c', 'y', true)).toMatchObject({ ok: false })
+    expect(updates()).toHaveLength(2)
+  })
+  it('nenhuma alteração na app grava uma ficha, prova ou evento sem dizer o que estava antes', () => {
+    const s = readFileSync(new URL('../../src/context/AppContext.tsx', import.meta.url), 'utf8')
+    const whole = [...s.matchAll(/save(Profile|Youth|Race|Event|Notification)\((\w+), \{ create: false[^}]*\}/g)].filter((m) => !m[0].includes('before:')).map((m) => m[0])
+    // checkRaceDocumentsNow só chega aqui em demonstração, onde não se grava
+    expect(whole).toEqual(['saveRace(updatedRace, { create: false }'])
   })
 })

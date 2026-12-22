@@ -1,4 +1,5 @@
 import { dorsalPatch, rowChanges, withDorsal } from '../utils/rowChanges'
+import { actionPatch, needsAction, type RegistrationAction } from '../utils/registrationActions'
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient'
 import type { LinkableChild } from '../utils/childGuardianship'
 import type {
@@ -510,26 +511,49 @@ const REG_ADMIN_ONLY = ['id', 'athlete_id', 'race_id', 'bib_number', 'bib_status
 /**
  * `create` usa insert, senão update (nunca upsert: o INSERT de um upsert dispara as guardas de criação
  * mesmo para linhas existentes). Um não-admin nunca envia campos reservados.
+ * `before` é a linha que estava no ecrã: com ela, só seguem as colunas que a ação mudou. Sem ela segue a linha
+ * inteira, que repõe o que os outros mudaram desde que a app leu os dados.
  */
-function write(table: string, row: Row, create: boolean, adminOnly: string[], asAdmin: boolean) {
+async function write(table: string, row: Row, create: boolean, adminOnly: string[], asAdmin: boolean, before?: Row): Promise<DbResult<Row[]>> {
   if (create) return exec(supabase.from(table).insert(row).select())
-  const patch = asAdmin ? omit(row, ['id']) : omit(row, adminOnly)
+  const changed = before ? changedColumns(before, row) : row
+  const patch = asAdmin ? omit(changed, ['id']) : omit(changed, adminOnly)
+  if (Object.keys(patch).every((c) => c === 'updated_at')) return { ok: true, data: [] }
   return exec(supabase.from(table).update(patch).eq('id', row.id as string).select())
+}
+
+function changedColumns(before: Row, after: Row): Row {
+  const patch = rowChanges([before], [after], 'id').patches[0]?.patch ?? {}
+  // Outro email de login desliga sempre a conta anterior, mesmo que ela se tenha ligado depois da última leitura
+  if ('login_email' in patch && after.auth_user_id === null) patch.auth_user_id = null
+  return patch
 }
 
 // ---------------------------------------------------------------------------
 // Escritas (esperam pelo servidor; o chamador reverte o estado local se falharem)
 // ---------------------------------------------------------------------------
-export async function saveProfile(p: AthleteProfile, o: { create: boolean; asAdmin: boolean }) {
-  return dropOk(await write('profiles', toProfileRow(p), o.create, PROFILE_ADMIN_ONLY, o.asAdmin))
+export async function saveProfile(p: AthleteProfile, o: { create: boolean; asAdmin: boolean; before?: AthleteProfile }) {
+  return dropOk(await write('profiles', toProfileRow(p), o.create, PROFILE_ADMIN_ONLY, o.asAdmin, o.before && toProfileRow(o.before)))
 }
 
-export async function saveYouth(y: YouthAthlete, o: { create: boolean; asAdmin: boolean }) {
-  return dropOk(await write('youth_athletes', toYouthRow(y), o.create, YOUTH_ADMIN_ONLY, o.asAdmin))
+export async function saveYouth(y: YouthAthlete, o: { create: boolean; asAdmin: boolean; before?: YouthAthlete }) {
+  return dropOk(await write('youth_athletes', toYouthRow(y), o.create, YOUTH_ADMIN_ONLY, o.asAdmin, o.before && toYouthRow(o.before)))
 }
 
-export async function saveRace(r: Race, o: { create: boolean }) {
-  return dropOk(await write('races', toRaceRow(r), o.create, [], true))
+/** Junta ou tira um adulto responsável, a partir da lista que está agora na base de dados (só administradores). */
+export async function saveYouthGuardian(childId: string, adultId: string, add: boolean): Promise<DbResult<string[]>> {
+  const cur = await exec(supabase.from('youth_athletes').select('associated_adult_ids').eq('id', childId), { allowEmpty: !add })
+  if (!cur.ok) return cur
+  const ids = (cur.data[0]?.associated_adult_ids as string[] | null | undefined) ?? []
+  if (ids.includes(adultId) === add) return { ok: true, data: ids }
+  const next = add ? [...ids, adultId] : ids.filter((id) => id !== adultId)
+  if (add && next.length > 2) return fail('permission', 'Só pode haver 2 adultos responsáveis por criança.')
+  const res = await exec(supabase.from('youth_athletes').update({ associated_adult_ids: next }).eq('id', childId).select('id'))
+  return res.ok ? { ok: true, data: next } : res
+}
+
+export async function saveRace(r: Race, o: { create: boolean; before?: Race }) {
+  return dropOk(await write('races', toRaceRow(r), o.create, [], true, o.before && toRaceRow(o.before)))
 }
 
 /**
@@ -545,21 +569,47 @@ export async function saveRegistrationTracking(id: string, url: string | null) {
 /** Devolve a linha tal como ficou no servidor (ex.: `van_requested_at` definido pelo servidor). */
 export async function saveRegistration(
   r: RaceRegistration,
-  o: { create: boolean; asAdmin: boolean }
+  o: { create: boolean; asAdmin: boolean; before?: RaceRegistration }
 ): Promise<DbResult<RaceRegistration>> {
-  const res = await write('race_registrations', toRegistrationRow(r), o.create, REG_ADMIN_ONLY, o.asAdmin)
+  const res = await write('race_registrations', toRegistrationRow(r), o.create, REG_ADMIN_ONLY, o.asAdmin, o.before && toRegistrationRow(o.before))
   if (!res.ok) return res
   return { ok: true, data: res.data[0] ? fromRegistrationRow(res.data[0]) : r }
 }
 
-/** Só administradores (as guardas deixam-nos alterar dorsais, estado, etc.). */
-export async function saveRegistrationsAdmin(regs: RaceRegistration[]) {
-  if (regs.length === 0) return OK
-  return dropOk(await exec(supabase.from('race_registrations').upsert(regs.map(toRegistrationRow), { onConflict: 'id' }).select()))
+export interface RegistrationActionResult {
+  /** Inscrições alteradas, tal como ficaram */
+  applied: RaceRegistration[]
+  /** As restantes, tal como estão agora (as apagadas não vêm); null se não foi possível lê-las */
+  others: RaceRegistration[] | null
 }
 
-export async function saveEvent(e: TeamEvent, o: { create: boolean }) {
-  return dropOk(await write('team_events', toEventRow(e), o.create, [], true))
+/**
+ * Confirmar inscrições ou marcar dorsais, várias de uma vez (só administradores). É a base de dados que decide quais
+ * ainda precisam: uma inscrição cancelada, apagada ou já tratada entretanto fica como está.
+ */
+export async function applyRegistrationAction(
+  ids: string[],
+  action: RegistrationAction,
+  pickupBy: string
+): Promise<DbResult<RegistrationActionResult>> {
+  const update = supabase.from('race_registrations').update(actionPatch(action, pickupBy)).in('id', ids).neq('status', 'cancelled')
+  const pending =
+    action === 'confirm' ? update.eq('status', 'interested') : action === 'bib_at_club' ? update.eq('bib_status', 'pending') : update.neq('bib_status', 'delivered')
+  const res = await exec(pending.select(), { allowEmpty: true })
+  if (!res.ok) return res
+  const applied = res.data.map(fromRegistrationRow)
+  const missing = ids.filter((id) => !applied.some((r) => r.id === id))
+  if (missing.length === 0) return { ok: true, data: { applied, others: [] } }
+  const rest = await exec(supabase.from('race_registrations').select('*').in('id', missing), { allowEmpty: true })
+  if (!rest.ok) return applied.length > 0 ? { ok: true, data: { applied, others: null } } : rest
+  const others = rest.data.map(fromRegistrationRow)
+  // Nada mudou e ainda havia o que mudar: o servidor recusou em silêncio
+  if (applied.length === 0 && others.some((r) => needsAction(r, action))) return fail('permission', 'Nenhuma linha afetada')
+  return { ok: true, data: { applied, others } }
+}
+
+export async function saveEvent(e: TeamEvent, o: { create: boolean; before?: TeamEvent }) {
+  return dropOk(await write('team_events', toEventRow(e), o.create, [], true, o.before && toEventRow(o.before)))
 }
 
 /**
@@ -578,8 +628,8 @@ export async function saveEventRsvp(
   return res.ok ? { ok: true, data: attendees } : res
 }
 
-export async function saveNotification(n: AppNotification, o: { create: boolean }) {
-  return dropOk(await write('notifications', toNotificationRow(n), o.create, [], true))
+export async function saveNotification(n: AppNotification, o: { create: boolean; before?: AppNotification }) {
+  return dropOk(await write('notifications', toNotificationRow(n), o.create, [], true, o.before && toNotificationRow(o.before)))
 }
 
 /** Marca como lido sem apagar leituras de outros (junta ao `read_by` atual do servidor). */
