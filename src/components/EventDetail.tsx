@@ -1,5 +1,5 @@
 import React from 'react'
-import { confirmAction } from './ConfirmHost'
+import { confirmWithOption } from './ConfirmHost'
 import { Pencil, Trash2 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { useDesktopShell } from '../layout/useDesktopShell'
@@ -9,6 +9,7 @@ import { formatLongDate } from '../utils/formatters'
 import { todayISO } from '../utils/dates'
 import { openCreateEvent } from '../utils/appEvents'
 import { tidyText } from '../utils/display'
+import { cancelNotice } from '../utils/changeNotice'
 import { DetailBar } from './AppHeader'
 import { RsvpButtons, countdownLabel } from './ActivityItems'
 import { DetailHero, FactRow, shareLink } from './RaceDetail'
@@ -85,7 +86,7 @@ export const EventDetail: React.FC<{ event: TeamEvent; onBack: () => void }> = (
         <section className="py-6">
           <SectionTitle title="Quem vai" count={going.length} />
           {going.length === 0 ? (
-            <p className="rule-top pt-3 t-body text-[var(--text-2)]">Ainda ninguém confirmou. Sê o primeiro.</p>
+            <p className="rule-top pt-3 t-body text-[var(--text-2)]">{past ? 'Ninguém marcou presença.' : 'Ainda ninguém confirmou. Sê o primeiro.'}</p>
           ) : (
             <div className="rule-list">
               {going.map((a) => (
@@ -109,13 +110,15 @@ export const EventDetail: React.FC<{ event: TeamEvent; onBack: () => void }> = (
               size="sm"
               className="flex-1"
               onClick={async () => {
-                const ok = await confirmAction({
+                const notice = cancelNotice(event, todayISO())
+                const { ok, option } = await confirmWithOption({
                   title: `Remover "${title}"?`,
                   details: ['As presenças marcadas também são apagadas. Não dá para desfazer.'],
                   confirmLabel: 'Remover',
+                  option: notice ? { label: 'Avisar a equipa', hint: 'Publica um comunicado a dizer que já não se realiza.' } : undefined,
                 })
                 if (ok) {
-                  deleteEvent(event.id)
+                  deleteEvent(event.id, option && notice ? notice : undefined)
                   onBack()
                 }
               }}

@@ -9,6 +9,8 @@ import { todayISO } from '../utils/dates'
 import { formatNoticeEvent, isNoticeEventPast, noticeEventDate, withoutLeadingDate } from '../utils/noticeEventDate'
 import { localDay } from '../utils/noticeGroups'
 import { useOpenRaces } from '../utils/openRaces'
+import { nextForMe, splitNext } from '../utils/nextForMe'
+import { useNow } from '../utils/useNow'
 import { useDesktopShell } from '../layout/useDesktopShell'
 import { BP, useMediaQuery } from '../layout/useMediaQuery'
 import { useScrollingDown } from '../layout/useScrollRetract'
@@ -16,6 +18,7 @@ import { openCreateRace } from '../utils/appEvents'
 import { EventListItem, RaceListItem, TrophyStageRow } from '../components/ActivityItems'
 import { isDistanceTbd, raceDisplayTitle, tidyText } from '../utils/display'
 import { clubName } from '../utils/display'
+import { NextForMe } from '../components/NextForMe'
 import { CreateMenuSheet } from '../components/CreateMenuSheet'
 import { CATEGORIA_LABELS, EVENT_TYPE_LABELS } from '../types'
 import { Sheet } from '../components/Sheet'
@@ -306,21 +309,27 @@ export const ExplorePage: React.FC = () => {
     () => events.filter((e) => e.date >= today).sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`)),
     [events, today]
   )
-  const nextEvent = upcomingEvents.find((e) => e.type !== 'training') || null
-  const nextTrainings = upcomingEvents.filter((e) => e.type === 'training').slice(0, 3)
+  // "A seguir para ti": o próximo treino, evento ou prova da pessoa abre a página; o que lá está não se repete em baixo
+  const now = useNow()
+  const mine = useMemo(() => {
+    const childIds = new Set(youthAthletes.filter((c) => c.associated_adult_ids.includes(currentUser.id)).map((c) => c.id))
+    return splitNext(nextForMe({ races, registrations, events, userId: currentUser.id, childIds, now }))
+  }, [races, registrations, events, youthAthletes, currentUser.id, now])
+  const nextEvent = upcomingEvents.find((e) => e.type !== 'training' && e.id !== mine.first?.id) || null
+  const nextTrainings = upcomingEvents.filter((e) => e.type === 'training' && e.id !== mine.first?.id).slice(0, 3)
 
   // Comunicados de treinos, eventos e provas que já aconteceram saem daqui (ficam no histórico, em Comunicados)
   const topNotice = useMemo(
     () =>
       notifications
-        .filter((n) => !isNoticeEventPast(noticeEventDate(n, races, events), new Date()))
+        .filter((n) => !isNoticeEventPast(noticeEventDate(n, races, events), now))
         .sort(
         (a, b) =>
           Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) ||
           Number(!b.read_by.includes(currentUser.id)) - Number(!a.read_by.includes(currentUser.id)) ||
           b.created_at.localeCompare(a.created_at)
       )[0] || null,
-    [notifications, currentUser.id, races, events]
+    [notifications, currentUser.id, races, events, now]
   )
   const topNoticeEvent = topNotice ? noticeEventDate(topNotice, races, events) : undefined
 
@@ -357,8 +366,9 @@ export const ExplorePage: React.FC = () => {
   )
 
   // ----- Pista: prova em destaque, etapas do Troféu e classificação -----
-  // Destaque: a próxima prova com inscrições abertas (em que ainda não estou); sem nenhuma, a próxima por data
-  const heroRace = openRaces[0] ?? upcomingRaces[0]
+  // Sem nada marcado para a pessoa, o destaque é a próxima prova com inscrições abertas; sem nenhuma, a próxima por data
+  const heroRace = mine.first ? undefined : (openRaces[0] ?? upcomingRaces[0])
+  const shownRaceId = mine.first?.kind === 'race' ? mine.first.id : heroRace?.id
   const otherOpenRaces = openRaces.filter((r) => r.id !== heroRace?.id)
   const heroMine = registrations.some(
     (r) => heroRace && r.race_id === heroRace.id && r.status !== 'cancelled' && !r.is_dependent && r.athlete_id === currentUser.id
@@ -367,15 +377,15 @@ export const ExplorePage: React.FC = () => {
   const nextStages = useMemo(
     () =>
       races
-        .filter((r) => r.category === 'trofeu_cascais' && r.date >= today && r.id !== heroRace?.id)
+        .filter((r) => r.category === 'trofeu_cascais' && r.date >= today && r.id !== shownRaceId)
         .sort((a, b) => a.date.localeCompare(b.date))
         .slice(0, 3),
-    [races, today, heroRace?.id]
+    [races, today, shownRaceId]
   )
   // "Próximas provas": as que não são do Troféu (essas estão em "A seguir no Troféu")
   // nem as que já estão em "Mais inscrições abertas" (não repetir a mesma prova duas vezes)
   const nextOtherRaces = upcomingRaces.filter(
-    (r) => r.category !== 'trofeu_cascais' && r.id !== heroRace?.id && !otherOpenRaces.some((o) => o.id === r.id)
+    (r) => r.category !== 'trofeu_cascais' && r.id !== shownRaceId && !otherOpenRaces.some((o) => o.id === r.id)
   )
   const topClubs = useMemo(
     () => [...(openTrofeuSeason?.club_standings ?? [])].sort((a, b) => a.pos - b.pos).slice(0, 5),
@@ -632,6 +642,9 @@ export const ExplorePage: React.FC = () => {
 
       <PushBanner />
 
+      {/* O que a pessoa tem a seguir, antes de tudo o resto */}
+      {showHighlights && mine.first && <NextForMe first={mine.first} then={mine.then} desktop={desktop} onOpenRace={openRace} />}
+
       {/* Prova em destaque: bloco azul com a data em bloco dourado (só nos Destaques) */}
       {showHighlights && heroRace && (
         <section
@@ -681,6 +694,28 @@ export const ExplorePage: React.FC = () => {
                 </span>
                 <ChevronRight className="w-5 h-5 shrink-0" aria-hidden="true" />
               </button>
+            )}
+
+            {/* Provas com inscrições abertas (do clube e da comunidade), mesmo que sejam daqui a meses */}
+            {otherOpenRaces.length > 0 && (
+              <section aria-labelledby="explore-open-h">
+                <div id="explore-open-h">
+                  <SectionTitle
+                    title={heroOpen ? 'Mais inscrições abertas' : 'Inscrições abertas'}
+                    count={otherOpenRaces.filter((r) => freshRaces.some((f) => f.id === r.id)).length || undefined}
+                    action="Ver todas"
+                    onAction={() => setCategory('provas')}
+                  />
+                </div>
+                <p className="t-small text-[var(--text-2)] pb-2">Provas novas para te inscreveres, mesmo daqui a uns meses.</p>
+                <div className={LIST_GRID} role="list" aria-label="Provas com inscrições abertas">
+                  {otherOpenRaces.slice(0, 3).map((r) => (
+                    <div key={r.id} role="listitem">
+                      <RaceListItem race={r} isNew={freshRaces.some((f) => f.id === r.id)} onOpen={() => openRace(r.id)} />
+                    </div>
+                  ))}
+                </div>
+              </section>
             )}
 
             {/* Etapas do Troféu e a classificação da equipa */}
@@ -738,28 +773,6 @@ export const ExplorePage: React.FC = () => {
                 </button>
               ) : null}
             </section>
-            )}
-
-            {/* Provas com inscrições abertas (do clube e da comunidade), mesmo que sejam daqui a meses */}
-            {otherOpenRaces.length > 0 && (
-              <section aria-labelledby="explore-open-h">
-                <div id="explore-open-h">
-                  <SectionTitle
-                    title={heroOpen ? 'Mais inscrições abertas' : 'Inscrições abertas'}
-                    count={otherOpenRaces.filter((r) => freshRaces.some((f) => f.id === r.id)).length || undefined}
-                    action="Ver todas"
-                    onAction={() => setCategory('provas')}
-                  />
-                </div>
-                <p className="t-small text-[var(--text-2)] pb-2">Provas novas para te inscreveres, mesmo daqui a uns meses.</p>
-                <div className={LIST_GRID} role="list" aria-label="Provas com inscrições abertas">
-                  {otherOpenRaces.slice(0, 4).map((r) => (
-                    <div key={r.id} role="listitem">
-                      <RaceListItem race={r} isNew={freshRaces.some((f) => f.id === r.id)} onOpen={() => openRace(r.id)} />
-                    </div>
-                  ))}
-                </div>
-              </section>
             )}
 
             {/* Próximas provas (clube e comunidade). Se as próximas já estão acima (Troféu ou inscrições abertas), não repete */}

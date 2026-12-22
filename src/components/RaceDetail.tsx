@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { confirmAction } from './ConfirmHost'
+import { confirmAction, confirmWithOption } from './ConfirmHost'
 import { Bus, CheckCheck, ChevronDown, ChevronUp, Copy, Download, Globe, FileDown, FileText, Map as MapIcon, Megaphone, Pencil, RefreshCw, Trash2, Trophy, UserPlus } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { LiveTrackingList, TrackingEditor } from './RaceTracking'
@@ -22,7 +22,9 @@ import { openCreateNotice, openCreateRace } from '../utils/appEvents'
 import { isDistanceTbd, raceTime, raceTitleParts, tidyText } from '../utils/display'
 import { buildBibListPdf, buildBibRows } from '../utils/bibList'
 import { saveFile } from '../utils/saveFile'
-import { croquiSchedule, isDocNew, unmatchedMaps } from '../utils/croquiSchedule'
+import { croquiSchedule, formatMeters, isDocNew, unmatchedMaps } from '../utils/croquiSchedule'
+import { distanceOptions, startForEscalao, startOfRegistration, suggestDistance } from '../utils/escalaoStart'
+import { cancelNotice, raceChangeNotice } from '../utils/changeNotice'
 import { bibForName, buildBibIndex } from '../utils/stageSearch'
 import { PhotoSheet } from './PhotoZoom'
 import {
@@ -47,6 +49,8 @@ import { ActivityPhoto, countdownLabel } from './ActivityItems'
 import { RaceVehiclesEditor, createEmptyVehicle, normalizeRaceVehiclesInput } from './RaceVehiclesEditor'
 import { Sheet } from './Sheet'
 import { ContextualHint } from './OnboardingCards'
+import { DistanceField } from './DistanceField'
+import { NotifyTeamToggle } from './NotifyTeamToggle'
 import { useDesktopShell } from '../layout/useDesktopShell'
 import { PersonAvatar } from './PersonAvatar'
 import { visibleRaceDocuments } from '../utils/raceDocuments'
@@ -81,28 +85,49 @@ const STATUS_HELP: Partial<Record<RaceRegistration['status'], string>> = {
   enrolled_by_admin: 'O clube já inscreveu. Se não puderes ir, cancela para libertar o lugar.',
 }
 
+/** Lugar na carrinha e, para quem vai nela, a hora e o local de saída. */
+const vanStep = (race: Race, reg: RaceRegistration, van: ReturnType<typeof computeVanAllocation>) => {
+  if (!TRANSPORT_LABELS[reg.transport_mode]?.usesVanSeat) return null
+  const place = tidyText(race.van_departure_location)
+  const leaves =
+    reg.transport_mode === 'van_roundtrip' && race.van_departure_time
+      ? ` Sai às ${race.van_departure_time.slice(0, 5)}${place ? `, ${place}` : ''}.`
+      : ''
+  const wait = van.waitlistPassengers.findIndex((p) => p.id === reg.id)
+  const placed = van.vehicles.find((v) => v.passengers.some((p) => p.id === reg.id))
+  if (wait >= 0) return { label: 'Transporte', text: `em lista de espera (${wait + 1}.º). Sobes se alguém cancelar.${leaves}`, done: false }
+  if (placed) return { label: 'Transporte', text: `lugar garantido em ${tidyText(placed.vehicle.name)}.${leaves}`, done: true }
+  return { label: 'Transporte', text: `lugar pedido.${leaves}`, done: false }
+}
+
 /**
  * O que um atleta (ou um pai) quer saber depois de se inscrever, numa linha por tema:
- * a inscrição está feita? tem lugar na carrinha? quem levanta o dorsal?
+ * a que horas parte? como vai e a que horas sai a carrinha? a inscrição está feita? quem levanta o dorsal?
  */
-const registrationSteps = (reg: RaceRegistration, van: ReturnType<typeof computeVanAllocation>) => {
+const registrationSteps = (race: Race, reg: RaceRegistration, van: ReturnType<typeof computeVanAllocation>, gender?: 'M' | 'F') => {
   const steps: Array<{ label: string; text: string; done: boolean }> = []
+  const start = startOfRegistration(race.croqui_starts, reg, gender)
+  if (start) steps.push({ label: 'Partida', text: `às ${start.time}.`, done: true })
+  else if (race.start_time) {
+    // Com várias partidas no croqui e sem saber qual é a da pessoa, a hora da prova é só a da primeira
+    const many = (race.croqui_starts?.length ?? 0) > 1
+    steps.push({ label: many ? 'Primeira partida' : 'Partida', text: `às ${race.start_time.slice(0, 5)}.`, done: true })
+  }
+  if (reg.transport_mode === 'meeting_point' && race.meeting_point) {
+    steps.push({
+      label: 'Encontro',
+      text: `${race.meeting_time ? `às ${race.meeting_time.slice(0, 5)}, ` : ''}${tidyText(race.meeting_point)}.`,
+      done: true,
+    })
+  }
+  const transport = vanStep(race, reg, van)
+  if (transport) steps.push(transport)
+  if (race.category === 'individual') return steps
   steps.push(
     reg.status === 'enrolled_by_admin'
       ? { label: 'Inscrição', text: 'feita pelo clube.', done: true }
       : { label: 'Inscrição', text: 'o clube ainda vai confirmar e avisa nos Comunicados.', done: false }
   )
-  if (TRANSPORT_LABELS[reg.transport_mode]?.usesVanSeat) {
-    const wait = van.waitlistPassengers.findIndex((p) => p.id === reg.id)
-    const placed = van.vehicles.find((v) => v.passengers.some((p) => p.id === reg.id))
-    steps.push(
-      wait >= 0
-        ? { label: 'Transporte', text: `em lista de espera (${wait + 1}.º). Sobes se alguém cancelar.`, done: false }
-        : placed
-        ? { label: 'Transporte', text: `lugar garantido no veículo "${placed.vehicle.name}".`, done: true }
-        : { label: 'Transporte', text: 'lugar pedido.', done: false }
-    )
-  }
   steps.push(
     reg.bib_status === 'delivered'
       ? { label: 'Dorsal', text: `entregue${reg.bib_number ? ` (n.º ${reg.bib_number})` : ''}.`, done: true }
@@ -230,23 +255,31 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
     setVanDepDraft(race.van_departure_time || '08:00')
     setVanLocDraft(race.van_departure_location || 'Sociedade U.R. Charneca')
     setVehiclesDraft(existingVehicles.length > 0 ? existingVehicles : [])
+    setNotifyVan(true)
     setVehiclesSheetOpen(true)
   }
 
-  const saveVehiclesConfig = (e: React.FormEvent) => {
-    e.preventDefault()
+  const vehiclesDraftRace = (): Race => {
     const cleaned = vanAvailDraft
       ? normalizeRaceVehiclesInput(vehiclesDraft.length > 0 ? vehiclesDraft : [createEmptyVehicle(0)])
       : []
     const totalSeats = cleaned.reduce((sum, v) => sum + v.seats, 0)
-    updateRace({
+    return {
       ...race,
       van_available: cleaned.length > 0,
       van_capacity: totalSeats,
       vehicles: cleaned,
       van_departure_time: cleaned.length > 0 ? vanDepDraft : race.van_departure_time,
       van_departure_location: cleaned.length > 0 ? vanLocDraft.trim() : race.van_departure_location,
-    })
+    }
+  }
+  // Mudou a hora ou o local de saída da carrinha: propõe avisar a equipa
+  const [notifyVan, setNotifyVan] = useState(true)
+  const vanChange = vehiclesSheetOpen && isAdminView ? raceChangeNotice(race, vehiclesDraftRace(), todayISO()) : null
+
+  const saveVehiclesConfig = (e: React.FormEvent) => {
+    e.preventDefault()
+    updateRace(vehiclesDraftRace(), notifyVan && vanChange ? vanChange : undefined)
     setVehiclesSheetOpen(false)
   }
 
@@ -324,10 +357,20 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
   const eligibleAtClub = selectedRegs.filter((r) => r.bib_status === 'pending').length
   const eligibleDelivered = selectedRegs.filter((r) => r.bib_status !== 'delivered').length
 
-  const childDistances = race.children_distances?.length ? race.children_distances : race.distances
   const schedule = useMemo(() => croquiSchedule(race.croqui_starts, race.course_maps), [race.croqui_starts, race.course_maps])
   const looseMaps = useMemo(() => unmatchedMaps(race.croqui_starts, race.course_maps), [race.croqui_starts, race.course_maps])
   const [mapOpen, setMapOpen] = useState<{ url: string; caption: string } | null>(null)
+  // A quem pertence cada partida: "O teu escalão" e o nome das crianças a cargo
+  const ownStarts = useMemo(() => {
+    const people = [
+      { label: 'O teu escalão', escalao: currentUser.escalao, gender: currentUser.gender },
+      ...(race.open_to_children ? myChildren.map((c) => ({ label: c.name.split(' ')[0], escalao: c.escalao, gender: c.gender })) : []),
+    ]
+    return people.flatMap((p) => {
+      const start = startForEscalao(race.croqui_starts, p.escalao, p.gender)
+      return start ? [{ label: p.label, time: start.time, distance: formatMeters(start.meters) }] : []
+    })
+  }, [race.croqui_starts, race.open_to_children, myChildren, currentUser.escalao, currentUser.gender])
   const defaultTransport: TransportMode = race.van_available ? 'van_roundtrip' : 'own_transport'
 
   const handleCopyWhatsApp = async () => {
@@ -365,7 +408,8 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
   }
 
   const handleDelete = async () => {
-    const ok = await confirmAction({
+    const notice = isAdminView ? cancelNotice({ ...race, time: race.start_time }, todayISO()) : null
+    const { ok, option } = await confirmWithOption({
       title: `Remover "${tidyText(race.title)}"?`,
       details: [
         raceRegs.length > 0
@@ -374,9 +418,10 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
         'A prova deixa de aparecer a toda a equipa. Não dá para desfazer.',
       ],
       confirmLabel: 'Remover prova',
+      option: notice ? { label: 'Avisar a equipa', hint: 'Publica um comunicado a dizer que já não se realiza.' } : undefined,
     })
     if (ok) {
-      deleteRace(race.id)
+      deleteRace(race.id, option && notice ? notice : undefined)
       onBack()
     }
   }
@@ -658,6 +703,51 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
 
       <div className={desktop ? 'desk-detail-grid pt-4' : 'detail-body detail-grid'}>
        <div className="desk-detail-col min-w-0">
+        {/* A minha inscrição, antes de tudo: estado, hora da partida e transporte */}
+        {myRegs.length > 0 && (
+          <section className="pt-6 pb-2">
+            <SectionTitle title={isIndividual ? 'A minha presença' : 'A minha inscrição'} />
+            <div className="rule-list">
+              {myRegs.map((r) => {
+                const vehName = r.vehicle_id
+                  ? van.vehicles.find((v) => v.vehicle.id === r.vehicle_id)?.vehicle.name
+                  : undefined
+                const personGender = r.is_dependent && r.dependent_id !== currentUser.id ? myChildren.find((c) => c.id === r.dependent_id)?.gender : currentUser.gender
+                const status = isPast ? [] : registrationSteps(race, r, van, personGender)
+                return (
+                  <div key={r.id} className={`py-2.5 space-y-2 ${freshRegIds.includes(r.id) ? 'flash-done' : ''}`}>
+                    <div className="flex items-center gap-4 min-h-12">
+                      <PersonAvatar id={r.dependent_id || r.athlete_id} name={r.athlete_name} child={r.is_dependent} />
+                      <div className="min-w-0 flex-1">
+                        <div className="t-body t-strong text-[var(--text-1)] truncate">{r.athlete_name}</div>
+                        <div className="t-small text-[var(--text-2)] truncate">
+                          {distanceLabel(r.distance)} · {TRANSPORT_LABELS[r.transport_mode].short}
+                          {vehName ? ` (${vehName})` : ''}
+                        </div>
+                      </div>
+                      <Tag tone={REG_STATUS_LABELS[r.status].tone}>{REG_STATUS_LABELS[r.status].label}</Tag>
+                    </div>
+                    {status.length > 0 && (
+                      <ul className="m-0 p-0 list-none pl-[60px] space-y-0.5" aria-label={`Estado da inscrição de ${r.athlete_name}`}>
+                        {status.map((st) => (
+                          <li key={st.label} className="t-small text-[var(--text-1)] flex gap-2">
+                            <span className={`mt-[7px] w-1.5 h-1.5 shrink-0 ${st.done ? 'bg-[var(--run)]' : 'bg-[var(--text-3)]'}`} aria-hidden="true" />
+                            <span>
+                              <span className="t-strong">{st.label}:</span> {st.text}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {!isPast && <TrackingEditor reg={r} isChild={r.is_dependent} />}
+                  </div>
+                )
+              })}
+            </div>
+            {isIndividual && !isPast && STATUS_HELP[myRegs[0].status] && <p className="t-small text-[var(--text-2)] pt-3">{STATUS_HELP[myRegs[0].status]}</p>}
+          </section>
+        )}
+
         {/* Factos */}
         <section className="pt-6 pb-2">
           <SectionTitle title="Informação" />
@@ -692,11 +782,21 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
           <section className="py-6 space-y-3">
             <SectionTitle title="Horários" />
             <ol className="rule-list rule-top m-0 p-0 list-none">
-              {schedule.map((s) => (
-                <li key={`${s.time}-${s.distance}`} className="grid grid-cols-[64px_minmax(0,1fr)] gap-3 py-3">
+              {schedule.map((s) => {
+                const own = ownStarts.filter((o) => o.time === s.time && o.distance === s.distance)
+                return (
+                <li
+                  key={`${s.time}-${s.distance}`}
+                  className={`grid grid-cols-[64px_minmax(0,1fr)] gap-3 py-3 ${own.length > 0 ? 'bg-[var(--tint-blue-bg)] -mx-3 px-3' : ''}`}
+                >
                   <span className="num text-[22px] text-[var(--link)] t-num">{s.time}</span>
                   <span className="min-w-0">
-                    <span className="block t-body t-strong text-[var(--text-1)]">{s.distance}</span>
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 t-body t-strong text-[var(--text-1)]">
+                      {s.distance}
+                      {own.map((o) => (
+                        <Tag key={o.label} tone="info">{o.label}</Tag>
+                      ))}
+                    </span>
                     <span className="block t-small text-[var(--text-2)] break-words">{s.escaloes}</span>
                     {s.map && (
                       <button
@@ -709,7 +809,8 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                     )}
                   </span>
                 </li>
-              ))}
+                )
+              })}
             </ol>
             {looseMaps.length > 0 && (
               <div className="flex flex-wrap gap-2">
@@ -889,50 +990,6 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
           </section>
         )}
 
-        {/* A minha inscrição (resumo) */}
-        {myRegs.length > 0 && (
-          <section className="py-6">
-            <SectionTitle title={isIndividual ? 'A minha presença' : 'A minha inscrição'} />
-            <div className="rule-list">
-              {myRegs.map((r) => {
-                const vehName = r.vehicle_id
-                  ? van.vehicles.find((v) => v.vehicle.id === r.vehicle_id)?.vehicle.name
-                  : undefined
-                const status = isIndividual || isPast ? [] : registrationSteps(r, van)
-                return (
-                  <div key={r.id} className={`py-2.5 space-y-2 ${freshRegIds.includes(r.id) ? 'flash-done' : ''}`}>
-                    <div className="flex items-center gap-4 min-h-12">
-                      <PersonAvatar id={r.dependent_id || r.athlete_id} name={r.athlete_name} child={r.is_dependent} />
-                      <div className="min-w-0 flex-1">
-                        <div className="t-body t-strong text-[var(--text-1)] truncate">{r.athlete_name}</div>
-                        <div className="t-small text-[var(--text-2)] truncate">
-                          {distanceLabel(r.distance)} · {TRANSPORT_LABELS[r.transport_mode].short}
-                          {vehName ? ` (${vehName})` : ''}
-                        </div>
-                      </div>
-                      <Tag tone={REG_STATUS_LABELS[r.status].tone}>{REG_STATUS_LABELS[r.status].label}</Tag>
-                    </div>
-                    {status.length > 0 && (
-                      <ul className="m-0 p-0 list-none pl-[60px] space-y-0.5" aria-label={`Estado da inscrição de ${r.athlete_name}`}>
-                        {status.map((st) => (
-                          <li key={st.label} className="t-small text-[var(--text-1)] flex gap-2">
-                            <span className={`mt-[7px] w-1.5 h-1.5 shrink-0 ${st.done ? 'bg-[var(--run)]' : 'bg-[var(--text-3)]'}`} aria-hidden="true" />
-                            <span>
-                              <span className="t-strong">{st.label}:</span> {st.text}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {!isPast && <TrackingEditor reg={r} isChild={r.is_dependent} />}
-                  </div>
-                )
-              })}
-            </div>
-            {isIndividual && !isPast && STATUS_HELP[myRegs[0].status] && <p className="t-small text-[var(--text-2)] pt-3">{STATUS_HELP[myRegs[0].status]}</p>}
-          </section>
-        )}
-
         {desktop && adminBlock}
        </div>
        <div className={`desk-detail-col min-w-0${desktop ? '' : ' detail-side'}`}>
@@ -1051,7 +1108,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
         {/* Inscritos */}
         <section className="py-6 space-y-4">
           <SectionTitle title={isPast ? 'Quem foi' : 'Quem vai'} count={raceRegs.length} />
-          {raceRegs.length === 0 && <p className="rule-top pt-3 t-body text-[var(--text-2)]">Ainda ninguém se inscreveu. Sê o primeiro.</p>}
+          {raceRegs.length === 0 && <p className="rule-top pt-3 t-body text-[var(--text-2)]">{isPast ? 'Ninguém da equipa se inscreveu nesta prova.' : 'Ainda ninguém se inscreveu. Sê o primeiro.'}</p>}
           {isPast && raceRegs.length > 0 && (
             <Button variant="secondary" size="sm" aria-expanded={rosterOpen} onClick={() => setRosterOpen((v) => !v)}>
               {rosterOpen ? <ChevronUp className="w-4 h-4" aria-hidden="true" /> : <ChevronDown className="w-4 h-4" aria-hidden="true" />}
@@ -1184,7 +1241,9 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                 }
                 existing={myReg}
                 vehicleAllocations={van.vehicles}
-                distances={currentUser.is_minor_account ? childDistances : race.distances}
+                escalao={currentUser.escalao}
+                gender={currentUser.gender}
+                distances={distanceOptions(race, Boolean(currentUser.is_minor_account), currentUser.escalao, currentUser.gender)}
                 defaultTransport={defaultTransport}
                 locked={!registrationOpen}
                 onSubmit={(distance, transport, seats, vehicleId) =>
@@ -1226,7 +1285,8 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                       }
                       existing={reg}
                       vehicleAllocations={van.vehicles}
-                      distances={childDistances}
+                      escalao={child.escalao}
+                      distances={distanceOptions(race, true, child.escalao, child.gender)}
                       defaultTransport={myReg?.transport_mode || defaultTransport}
                       locked={!registrationOpen}
                       onSubmit={(distance, transport, _seats, vehicleId) => registerChild(child, distance, transport, vehicleId)}
@@ -1260,6 +1320,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
               onVehiclesChange={setVehiclesDraft}
               profiles={profiles}
             />
+            <NotifyTeamToggle notice={vanChange} checked={notifyVan} onChange={setNotifyVan} />
             <div className="flex gap-2 pt-2">
               <Button type="submit" className="flex-1">
                 Guardar veículos
@@ -1328,6 +1389,7 @@ const RegistrationRow: React.FC<{
   name: string
   personId?: string
   child?: boolean
+  escalao: string
   gender?: 'M' | 'F'
   isSelf?: boolean
   trofeuDorsal?: string
@@ -1343,6 +1405,7 @@ const RegistrationRow: React.FC<{
   name,
   personId,
   child,
+  escalao,
   gender,
   isSelf,
   trofeuDorsal,
@@ -1356,7 +1419,11 @@ const RegistrationRow: React.FC<{
 }) => {
   const [editingState, setEditing] = useState(false)
   const editing = editingState || !existing
-  const [distance, setDistance] = useState(existing?.distance || distances[0] || '')
+  // A distância inscrita, a única que existe ou a do escalão; sem certeza fica por escolher
+  const [distance, setDistance] = useState(
+    existing && distances.includes(existing.distance) ? existing.distance : suggestDistance(distances, race.croqui_starts, escalao, gender)
+  )
+  const needsDistance = distances.length > 1 && !distance
   const [transport, setTransport] = useState<TransportMode>(existing?.transport_mode || defaultTransport)
   const [vehicleId, setVehicleId] = useState(existing?.vehicle_id || '')
   const [seats, setSeats] = useState(existing?.carpool_seats || 3)
@@ -1426,17 +1493,7 @@ const RegistrationRow: React.FC<{
 
       {editing && !locked ? (
         <div className="space-y-4">
-          {distances.length > 1 && (
-            <Field label="Distância">
-              <select className={inputClass} value={distance} onChange={(e) => setDistance(e.target.value)}>
-                {distances.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
+          <DistanceField options={distances} value={distance} onChange={setDistance} starts={race.croqui_starts} escalao={escalao} gender={gender} />
           <fieldset className="m-0 p-0 border-0 min-w-0">
             <legend className="p-0 w-full">
               <span className="flex items-baseline justify-between gap-3 pb-2">
@@ -1479,9 +1536,10 @@ const RegistrationRow: React.FC<{
           <div className="flex gap-2">
             <Button
               className="flex-1"
+              disabled={needsDistance}
               onClick={() => {
                 onSubmit(
-                  distance || distances[0],
+                  distance,
                   transport,
                   transport === 'carpool_offer' ? seats : undefined,
                   usesVanSeat ? vehicleId || undefined : undefined
@@ -1679,7 +1737,7 @@ const AdminEnroll: React.FC<{ race: Race; raceRegs: RaceRegistration[]; vehicles
   const { profiles, youthAthletes, registerForRace } = useApp()
   const [open, setOpen] = useState(false)
   const [who, setWho] = useState('')
-  const [distance, setDistance] = useState(race.distances[0] || '')
+  const [pickedDistance, setDistance] = useState('')
   const [transport, setTransport] = useState<TransportMode>(race.van_available ? 'van_roundtrip' : 'own_transport')
   const [vehicleId, setVehicleId] = useState('')
 
@@ -1688,11 +1746,19 @@ const AdminEnroll: React.FC<{ race: Race; raceRegs: RaceRegistration[]; vehicles
     ? youthAthletes.filter((c) => c.associated_adult_ids.length > 0 && !raceRegs.some((r) => r.dependent_id === c.id))
     : []
   const isChild = who.startsWith('c:')
-  const distances = isChild && race.children_distances?.length ? race.children_distances : race.distances
+  // A distância segue o escalão do atleta escolhido; sem certeza, o administrador tem de a escolher
+  const person = isChild ? youthAthletes.find((c) => c.id === who.slice(2)) : profiles.find((p) => p.id === who.slice(2))
+  const distances = distanceOptions(race, isChild, person?.escalao ?? '', person?.gender)
+  const distance = distances.includes(pickedDistance)
+    ? pickedDistance
+    : person
+    ? suggestDistance(distances, race.croqui_starts, person.escalao, person.gender)
+    : ''
+  const needsDistance = distances.length > 1 && !distance
   const usesVanSeat = race.van_available && Boolean(TRANSPORT_LABELS[transport]?.usesVanSeat)
 
   const submit = () => {
-    if (!who) return
+    if (!who || needsDistance) return
     const selectedVehicleId = usesVanSeat ? vehicleId || undefined : undefined
     if (isChild) {
       const child = youthAthletes.find((c) => c.id === who.slice(2))
@@ -1706,7 +1772,7 @@ const AdminEnroll: React.FC<{ race: Race; raceRegs: RaceRegistration[]; vehicles
         dependent_id: child.id,
         parent_name: guardian.name,
         escalao: child.escalao,
-        distance: distances.includes(distance) ? distance : distances[0],
+        distance,
         transport_mode: transport,
         vehicle_id: selectedVehicleId,
       })
@@ -1719,7 +1785,7 @@ const AdminEnroll: React.FC<{ race: Race; raceRegs: RaceRegistration[]; vehicles
         athlete_name: p.name,
         is_dependent: false,
         escalao: p.escalao,
-        distance: distances.includes(distance) ? distance : distances[0],
+        distance,
         transport_mode: transport,
         vehicle_id: selectedVehicleId,
       })
@@ -1740,7 +1806,14 @@ const AdminEnroll: React.FC<{ race: Race; raceRegs: RaceRegistration[]; vehicles
   return (
     <div className="card-raised p-4 space-y-3">
       <Field label="Atleta">
-        <select className={inputClass} value={who} onChange={(e) => setWho(e.target.value)}>
+        <select
+          className={inputClass}
+          value={who}
+          onChange={(e) => {
+            setWho(e.target.value)
+            setDistance('')
+          }}
+        >
           <option value="">Escolher…</option>
           <optgroup label="Adultos">
             {adultsAvailable.map((p) => (
@@ -1761,15 +1834,9 @@ const AdminEnroll: React.FC<{ race: Race; raceRegs: RaceRegistration[]; vehicles
         </select>
       </Field>
       <div className="grid gap-3 lg:grid-cols-2">
-        <Field label="Distância">
-          <select className={inputClass} value={distance} onChange={(e) => setDistance(e.target.value)}>
-            {distances.map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
-        </Field>
+        {person && (
+          <DistanceField options={distances} value={distance} onChange={setDistance} starts={race.croqui_starts} escalao={person.escalao} gender={person.gender} />
+        )}
         <Field label="Transporte">
           <select className={inputClass} value={transport} onChange={(e) => setTransport(e.target.value as TransportMode)}>
             {transportOptions(race).map((t) => (
@@ -1784,7 +1851,7 @@ const AdminEnroll: React.FC<{ race: Race; raceRegs: RaceRegistration[]; vehicles
         <VehicleSelectField vehicles={vehicles} value={vehicleId} onChange={setVehicleId} />
       )}
       <div className="flex gap-2">
-        <Button className="flex-1" disabled={!who} onClick={submit}>
+        <Button className="flex-1" disabled={!who || needsDistance} onClick={submit}>
           Inscrever
         </Button>
         <Button variant="ghost" onClick={() => setOpen(false)}>

@@ -1,0 +1,38 @@
+import React from 'react'
+import type { CroquiStart } from '../utils/croquiSchedule'
+import { startForEscalao } from '../utils/escalaoStart'
+import { formatMeters } from '../utils/croquiSchedule'
+import { Field, inputClass } from './ui'
+
+/**
+ * Escolha da distância na inscrição. Sem certeza do escalão começa por escolher (nunca a primeira da lista);
+ * com croqui, diz a partida do escalão. Com uma só distância não aparece.
+ */
+export const DistanceField: React.FC<{
+  options: readonly string[]
+  value: string
+  onChange: (v: string) => void
+  starts?: readonly CroquiStart[] | null
+  escalao?: string
+  gender?: 'M' | 'F'
+}> = ({ options, value, onChange, starts, escalao, gender }) => {
+  if (options.length <= 1) return null
+  const own = escalao ? startForEscalao(starts, escalao, gender) : undefined
+  return (
+    <Field
+      label="Distância"
+      hint={own ? `No croqui, ${escalao} corre ${formatMeters(own.meters)} às ${own.time}.` : !value ? 'Escolhe a distância para continuar.' : undefined}
+    >
+      <select className={inputClass} required value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="" disabled>
+          Escolher…
+        </option>
+        {options.map((d) => (
+          <option key={d} value={d}>
+            {d}
+          </option>
+        ))}
+      </select>
+    </Field>
+  )
+}

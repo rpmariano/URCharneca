@@ -1,0 +1,115 @@
+import { formatMeters, type CroquiStart } from './croquiSchedule'
+
+type Gender = 'M' | 'F'
+interface Group {
+  kind: 'sub' | 'senior' | 'vet'
+  /** Idade do grupo: 16 em "Sub-16", 40 em "Veteranos M40"; 0 nos Seniores */
+  age: number
+  genders: Gender[]
+  /** "M60+": vale para esse escalão e para os seguintes */
+  open?: boolean
+}
+
+const gendersOf = (text: string): Gender[] => {
+  const m = /\b([MF])(?:\s*\/\s*([MF]))?\b/i.exec(text)
+  if (!m) return []
+  return [m[1], m[2]].filter(Boolean).map((g) => g!.toUpperCase() as Gender)
+}
+
+/** Lê um escalão da ficha ("Veteranos M40", "Juvenis (Sub-18)") ou do croqui ("M40", "SUB16 M/F", "SENIORES F"). */
+export function parseEscalao(text: string): Group | null {
+  const t = text.trim()
+  const sub = /\bsub\s*-?\s*(\d{2})\b/i.exec(t)
+  if (sub) return { kind: 'sub', age: Number(sub[1]), genders: gendersOf(t.slice(sub.index + sub[0].length)) }
+  const vet = /\b([MF])\s*(\d{2})\b\s*(\+)?/i.exec(t)
+  if (vet) return { kind: 'vet', age: Number(vet[2]), genders: [vet[1].toUpperCase() as Gender], open: Boolean(vet[3]) }
+  if (/^seniores\b/i.test(t)) return { kind: 'senior', age: 0, genders: gendersOf(t.slice(8)) }
+  return null
+}
+
+const sameGroup = (mine: Group, listed: Group, gender?: Gender): boolean => {
+  if (mine.kind !== listed.kind) return false
+  const g = mine.genders[0] ?? gender
+  if (listed.genders.length === 1 && listed.genders[0] !== g) return false
+  if (mine.age === listed.age) return true
+  if (mine.kind !== 'vet') return false
+  return Boolean((mine.open && listed.age >= mine.age) || (listed.open && mine.age >= listed.age))
+}
+
+/** A partida do croqui em que corre este escalão. Sem certeza (nenhuma, ou mais do que uma): undefined. */
+export function startForEscalao<S extends CroquiStart>(starts: readonly S[] | null | undefined, escalao: string, gender?: Gender): S | undefined {
+  const mine = parseEscalao(escalao)
+  if (!mine) return undefined
+  const hits = (starts ?? []).filter((s) =>
+    s.escaloes.split(',').some((part) => {
+      const listed = parseEscalao(part)
+      return Boolean(listed && sameGroup(mine, listed, gender))
+    })
+  )
+  return hits.length === 1 ? hits[0] : undefined
+}
+
+const timeOf = (option: string) => /\b(\d{1,2}:\d{2})\b/.exec(option)?.[1].padStart(5, '0')
+
+/** A partida a que corresponde uma distância da lista ("6,2 km às 09:30" ou "Sub-16: 2030 m"). */
+export function startOfDistance<S extends CroquiStart>(starts: readonly S[] | null | undefined, distance: string): S | undefined {
+  const list = starts ?? []
+  const time = timeOf(distance)
+  if (time) return list.find((s) => s.time === time)
+  const sub = parseEscalao(distance)
+  if (sub?.kind === 'sub') {
+    return list.find((s) => s.escaloes.split(',').some((p) => { const g = parseEscalao(p); return g?.kind === 'sub' && g.age === sub.age }))
+  }
+  const same = list.filter((s) => formatMeters(s.meters) === distance.trim())
+  return same.length === 1 ? same[0] : undefined
+}
+
+/**
+ * Distância a pré-escolher na inscrição: a única que existe, ou a do escalão da pessoa. Sem certeza devolve ''
+ * (a pessoa tem de escolher): nunca a primeira da lista, que podia ser a de outro escalão.
+ */
+export function suggestDistance(
+  options: readonly string[],
+  starts: readonly CroquiStart[] | null | undefined,
+  escalao: string,
+  gender?: Gender
+): string {
+  if (options.length <= 1) return options[0] ?? ''
+  const mine = startForEscalao(starts, escalao, gender)
+  if (mine) {
+    const hits = options.filter((o) => startOfDistance(starts, o) === mine)
+    if (hits.length === 1) return hits[0]
+  }
+  const me = parseEscalao(escalao)
+  if (me?.kind === 'sub') {
+    const hits = options.filter((o) => { const g = parseEscalao(o); return g?.kind === 'sub' && g.age === me.age })
+    if (hits.length === 1) return hits[0]
+  }
+  return ''
+}
+
+/** Partida de uma inscrição: a da distância inscrita; se ainda não se sabe qual é, a do escalão. */
+export function startOfRegistration<S extends CroquiStart>(
+  starts: readonly S[] | null | undefined,
+  reg: { distance: string; escalao: string },
+  gender?: Gender
+): S | undefined {
+  return startOfDistance(starts, reg.distance) ?? startForEscalao(starts, reg.escalao, gender)
+}
+
+/**
+ * Distâncias que uma pessoa pode escolher. As crianças veem as dos escalões jovens; um Sub-18 corre com os adultos,
+ * por isso junta-se a distância da partida dele quando não está na lista das crianças.
+ */
+export function distanceOptions(
+  race: { distances: string[]; children_distances?: string[]; croqui_starts?: CroquiStart[] | null },
+  child: boolean,
+  escalao: string,
+  gender?: Gender
+): string[] {
+  if (!child || !race.children_distances?.length) return race.distances
+  const own = startForEscalao(race.croqui_starts, escalao, gender)
+  if (!own || race.children_distances.some((d) => startOfDistance(race.croqui_starts, d) === own)) return race.children_distances
+  const adult = race.distances.filter((d) => startOfDistance(race.croqui_starts, d) === own)
+  return [...adult, ...race.children_distances]
+}
