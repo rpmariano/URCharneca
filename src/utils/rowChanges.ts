@@ -7,6 +7,13 @@ export interface RowChanges {
   patches: Array<{ key: string; patch: DbRow }>
 }
 
+/** A base de dados devolve os objetos com as chaves noutra ordem: a mesma viatura não pode contar como alterada. */
+function same(a: unknown, b: unknown): boolean {
+  const sorted = (_k: string, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1))) : v
+  return JSON.stringify(a, sorted) === JSON.stringify(b, sorted)
+}
+
 /**
  * O que é preciso gravar para passar de `before` (o que está na base de dados) a `after`.
  * Gravar a linha inteira repunha os valores antigos em todas as outras colunas: telefones, horas, contas ligadas.
@@ -23,7 +30,7 @@ export function rowChanges(before: DbRow[], after: DbRow[], key: string): RowCha
     }
     const patch: DbRow = {}
     for (const c of Object.keys(row)) {
-      if (c !== key && c !== 'updated_at' && JSON.stringify(row[c]) !== JSON.stringify(prev[c])) patch[c] = row[c]
+      if (c !== key && c !== 'updated_at' && !same(row[c], prev[c])) patch[c] = row[c]
     }
     if (Object.keys(patch).length === 0) continue
     if ('updated_at' in row) patch.updated_at = row.updated_at
@@ -39,7 +46,7 @@ export function rowChanges(before: DbRow[], after: DbRow[], key: string): RowCha
 export function rebaseEdit<T extends object>(opened: T, edited: T, current: T): T {
   const out = { ...current }
   for (const k of new Set([...Object.keys(opened), ...Object.keys(edited)]) as Set<keyof T>) {
-    if (JSON.stringify(edited[k]) !== JSON.stringify(opened[k])) out[k] = edited[k]
+    if (!same(edited[k], opened[k])) out[k] = edited[k]
   }
   return out
 }
