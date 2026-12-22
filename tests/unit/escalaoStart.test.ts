@@ -57,9 +57,12 @@ describe('distância pré-escolhida pelo escalão (croqui real da etapa 1)', () 
   it('hora por omissão (09:30) com croqui às 09:00: mostra as duas horas, sem dar o croqui por errado', () => {
     expect(croquiTimesHold({ start_time: '09:30', croqui_starts: [{ time: '09:00', meters: 6200, escaloes: 'SENIORES M' }] })).toBe(false)
     const text = startDoubt('09:00', '09:30:00')
-    expect(text).toBe('o croqui diz 09:00 para ti, mas na app a prova está às 09:30. Confirma a hora com o clube.')
+    expect(text).toBe('o croqui diz 09:00, mas na app a prova está às 09:30. Confirma a hora com o clube.')
     const next = readFileSync(new URL('../../src/components/NextForMe.tsx', import.meta.url), 'utf8')
     expect(next).not.toMatch(/croquiTimesHold\(i\.race\) \? startOfRegistration/)
+  })
+  it('sem lookbehind no código: os iPhones antigos abriam a app em branco', () => {
+    expect(readFileSync(new URL('../../src/utils/splitList.ts', import.meta.url), 'utf8')).not.toMatch(/\(\?<[!=]/)
   })
   it('croqui sem escalões não rebenta a página da prova', () => {
     expect(tidyEscaloes(null)).toBe('')
