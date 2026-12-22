@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { rebaseEdit } from '../../src/utils/rowChanges'
+import { rebaseEdit, rowChanges } from '../../src/utils/rowChanges'
 import { INITIAL_TROFEU_SEASONS, buildTrofeuRaces2026_2027 } from '../../src/data/trofeuData'
 import type { AthleteProfile, RaceRegistration, TeamEvent, TrofeuSyncLog, YouthAthlete } from '../../src/types'
 
@@ -150,6 +150,15 @@ describe('ações de Gerir: só mudam o que a ação muda', () => {
     const opened = { id: 'r', time: '09:30', documents: ['a'], note: 'x' as string | undefined }
     const current = { ...opened, documents: ['a', 'croqui'] }
     expect(rebaseEdit(opened, { ...opened, time: '10:00', documents: ['a'], note: undefined }, current)).toEqual({ id: 'r', time: '10:00', documents: ['a', 'croqui'], note: undefined })
+  })
+  it('a mesma viatura com as chaves noutra ordem (como a base de dados as devolve) não conta como alterada', () => {
+    const db = { id: 'r', vehicles: [{ id: 'v', driver_name: 'Ana', driver_athlete_id: 'a' }] }
+    const app = { id: 'r', vehicles: [{ id: 'v', driver_athlete_id: 'a', driver_name: 'Ana' }] }
+    expect(rowChanges([db], [app], 'id').patches).toEqual([])
+    const now = { id: 'r', vehicles: [...db.vehicles, { id: 'v2', driver_name: 'Rui', driver_athlete_id: 'b' }] }
+    expect(rebaseEdit(db, app, now)).toEqual(now)
+    // a ordem das viaturas e um condutor diferente continuam a contar
+    expect(rowChanges([db], [{ ...app, vehicles: [{ ...app.vehicles[0], driver_name: 'Eva' }] }], 'id').patches).toHaveLength(1)
   })
   it('retirar o papel de admin confirma sempre o acesso que a app mostra', async () => {
     const before = person('a', { role: 'admin', login_authorized: true })

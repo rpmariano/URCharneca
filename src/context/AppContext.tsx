@@ -1469,7 +1469,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       persist(
         () => saveRegistration(updatedReg, { create: false, asAdmin: currentUser.role === 'admin', before: existing }),
         () => restoreItem(setRegistrations, existing.id, existing),
-        (saved) => setRegistrations((prev) => prev.map((reg) => (reg.id === saved.id ? saved : reg)))
+        (saved) => {
+          setRegistrations((prev) => prev.map((reg) => (reg.id === saved.id ? saved : reg)))
+          if (saved.status === 'cancelled') showToast('Esta inscrição tinha sido cancelada entretanto. É preciso inscrever de novo.', 'warning')
+        }
       )
       showToast('Inscrição atualizada.')
       return { success: true, message: 'Inscrição atualizada.' }
