@@ -100,7 +100,7 @@ export const CreateRaceModal: React.FC<Props> = ({ race, onClose }) => {
     const payload = buildPayload()
 
     if (race) {
-      updateRace({ ...race, ...payload }, notifyChange && change ? change : undefined)
+      updateRace({ ...race, ...payload }, notifyChange && change ? change : undefined, race)
     } else {
       const created = createRace(payload)
       if (alsoRegister) {

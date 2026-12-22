@@ -1,3 +1,5 @@
+import { dorsalPatch, rowChanges, withDorsal } from '../utils/rowChanges'
+import { actionPatch, needsAction, type RegistrationAction } from '../utils/registrationActions'
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient'
 import type { LinkableChild } from '../utils/childGuardianship'
 import type {
@@ -509,26 +511,51 @@ const REG_ADMIN_ONLY = ['id', 'athlete_id', 'race_id', 'bib_number', 'bib_status
 /**
  * `create` usa insert, senão update (nunca upsert: o INSERT de um upsert dispara as guardas de criação
  * mesmo para linhas existentes). Um não-admin nunca envia campos reservados.
+ * `before` é a linha que estava no ecrã: com ela, só seguem as colunas que a ação mudou. Sem ela segue a linha
+ * inteira, que repõe o que os outros mudaram desde que a app leu os dados.
  */
-function write(table: string, row: Row, create: boolean, adminOnly: string[], asAdmin: boolean) {
+async function write(table: string, row: Row, create: boolean, adminOnly: string[], asAdmin: boolean, before?: Row): Promise<DbResult<Row[]>> {
   if (create) return exec(supabase.from(table).insert(row).select())
-  const patch = asAdmin ? omit(row, ['id']) : omit(row, adminOnly)
+  const changed = before ? changedColumns(before, row) : row
+  const patch = asAdmin ? omit(changed, ['id']) : omit(changed, adminOnly)
+  if (Object.keys(patch).every((c) => c === 'updated_at')) return { ok: true, data: [] }
   return exec(supabase.from(table).update(patch).eq('id', row.id as string).select())
+}
+
+function changedColumns(before: Row, after: Row): Row {
+  const patch = rowChanges([before], [after], 'id').patches[0]?.patch ?? {}
+  // Retirar o papel de administrador não pode deixar a pessoa sem o acesso que a app mostra
+  if ('role' in patch) patch.login_authorized = after.login_authorized
+  // Outro email de login desliga sempre a conta anterior, mesmo que ela se tenha ligado depois da última leitura
+  if ('login_email' in patch && after.auth_user_id === null) patch.auth_user_id = null
+  return patch
 }
 
 // ---------------------------------------------------------------------------
 // Escritas (esperam pelo servidor; o chamador reverte o estado local se falharem)
 // ---------------------------------------------------------------------------
-export async function saveProfile(p: AthleteProfile, o: { create: boolean; asAdmin: boolean }) {
-  return dropOk(await write('profiles', toProfileRow(p), o.create, PROFILE_ADMIN_ONLY, o.asAdmin))
+export async function saveProfile(p: AthleteProfile, o: { create: boolean; asAdmin: boolean; before?: AthleteProfile }) {
+  return dropOk(await write('profiles', toProfileRow(p), o.create, PROFILE_ADMIN_ONLY, o.asAdmin, o.before && toProfileRow(o.before)))
 }
 
-export async function saveYouth(y: YouthAthlete, o: { create: boolean; asAdmin: boolean }) {
-  return dropOk(await write('youth_athletes', toYouthRow(y), o.create, YOUTH_ADMIN_ONLY, o.asAdmin))
+export async function saveYouth(y: YouthAthlete, o: { create: boolean; asAdmin: boolean; before?: YouthAthlete }) {
+  return dropOk(await write('youth_athletes', toYouthRow(y), o.create, YOUTH_ADMIN_ONLY, o.asAdmin, o.before && toYouthRow(o.before)))
 }
 
-export async function saveRace(r: Race, o: { create: boolean }) {
-  return dropOk(await write('races', toRaceRow(r), o.create, [], true))
+/** Junta ou tira um adulto responsável, a partir da lista que está agora na base de dados (só administradores). */
+export async function saveYouthGuardian(childId: string, adultId: string, add: boolean): Promise<DbResult<string[]>> {
+  const cur = await exec(supabase.from('youth_athletes').select('associated_adult_ids').eq('id', childId), { allowEmpty: !add })
+  if (!cur.ok) return cur
+  const ids = (cur.data[0]?.associated_adult_ids as string[] | null | undefined) ?? []
+  if (ids.includes(adultId) === add) return { ok: true, data: ids }
+  const next = add ? [...ids, adultId] : ids.filter((id) => id !== adultId)
+  if (add && next.length > 2) return fail('permission', 'Só pode haver 2 adultos responsáveis por criança.')
+  const res = await exec(supabase.from('youth_athletes').update({ associated_adult_ids: next }).eq('id', childId).select('id'))
+  return res.ok ? { ok: true, data: next } : res
+}
+
+export async function saveRace(r: Race, o: { create: boolean; before?: Race }) {
+  return dropOk(await write('races', toRaceRow(r), o.create, [], true, o.before && toRaceRow(o.before)))
 }
 
 /**
@@ -544,21 +571,47 @@ export async function saveRegistrationTracking(id: string, url: string | null) {
 /** Devolve a linha tal como ficou no servidor (ex.: `van_requested_at` definido pelo servidor). */
 export async function saveRegistration(
   r: RaceRegistration,
-  o: { create: boolean; asAdmin: boolean }
+  o: { create: boolean; asAdmin: boolean; before?: RaceRegistration }
 ): Promise<DbResult<RaceRegistration>> {
-  const res = await write('race_registrations', toRegistrationRow(r), o.create, REG_ADMIN_ONLY, o.asAdmin)
+  const res = await write('race_registrations', toRegistrationRow(r), o.create, REG_ADMIN_ONLY, o.asAdmin, o.before && toRegistrationRow(o.before))
   if (!res.ok) return res
   return { ok: true, data: res.data[0] ? fromRegistrationRow(res.data[0]) : r }
 }
 
-/** Só administradores (as guardas deixam-nos alterar dorsais, estado, etc.). */
-export async function saveRegistrationsAdmin(regs: RaceRegistration[]) {
-  if (regs.length === 0) return OK
-  return dropOk(await exec(supabase.from('race_registrations').upsert(regs.map(toRegistrationRow), { onConflict: 'id' }).select()))
+export interface RegistrationActionResult {
+  /** Inscrições alteradas, tal como ficaram */
+  applied: RaceRegistration[]
+  /** As restantes, tal como estão agora (as apagadas não vêm); null se não foi possível lê-las */
+  others: RaceRegistration[] | null
 }
 
-export async function saveEvent(e: TeamEvent, o: { create: boolean }) {
-  return dropOk(await write('team_events', toEventRow(e), o.create, [], true))
+/**
+ * Confirmar inscrições ou marcar dorsais, várias de uma vez (só administradores). É a base de dados que decide quais
+ * ainda precisam: uma inscrição cancelada, apagada ou já tratada entretanto fica como está.
+ */
+export async function applyRegistrationAction(
+  ids: string[],
+  action: RegistrationAction,
+  pickupBy: string
+): Promise<DbResult<RegistrationActionResult>> {
+  const update = supabase.from('race_registrations').update(actionPatch(action, pickupBy)).in('id', ids).neq('status', 'cancelled')
+  const pending =
+    action === 'confirm' ? update.eq('status', 'interested') : action === 'bib_at_club' ? update.eq('bib_status', 'pending') : update.neq('bib_status', 'delivered')
+  const res = await exec(pending.select(), { allowEmpty: true })
+  if (!res.ok) return res
+  const applied = res.data.map(fromRegistrationRow)
+  const missing = ids.filter((id) => !applied.some((r) => r.id === id))
+  if (missing.length === 0) return { ok: true, data: { applied, others: [] } }
+  const rest = await exec(supabase.from('race_registrations').select('*').in('id', missing), { allowEmpty: true })
+  if (!rest.ok) return applied.length > 0 ? { ok: true, data: { applied, others: null } } : rest
+  const others = rest.data.map(fromRegistrationRow)
+  // Nada mudou e ainda havia o que mudar: o servidor recusou em silêncio
+  if (applied.length === 0 && others.some((r) => needsAction(r, action))) return fail('permission', 'Nenhuma linha afetada')
+  return { ok: true, data: { applied, others } }
+}
+
+export async function saveEvent(e: TeamEvent, o: { create: boolean; before?: TeamEvent }) {
+  return dropOk(await write('team_events', toEventRow(e), o.create, [], true, o.before && toEventRow(o.before)))
 }
 
 /**
@@ -577,8 +630,8 @@ export async function saveEventRsvp(
   return res.ok ? { ok: true, data: attendees } : res
 }
 
-export async function saveNotification(n: AppNotification, o: { create: boolean }) {
-  return dropOk(await write('notifications', toNotificationRow(n), o.create, [], true))
+export async function saveNotification(n: AppNotification, o: { create: boolean; before?: AppNotification }) {
+  return dropOk(await write('notifications', toNotificationRow(n), o.create, [], true, o.before && toNotificationRow(o.before)))
 }
 
 /** Marca como lido sem apagar leituras de outros (junta ao `read_by` atual do servidor). */
@@ -600,27 +653,71 @@ export async function markNotificationsRead(ids: string[], readerId: string): Pr
 const upsertMany = (table: string, rows: Row[], onConflict: string): Promise<DbResult<undefined>> =>
   rows.length === 0 ? Promise.resolve(OK) : exec(supabase.from(table).upsert(rows, { onConflict }).select()).then(dropOk)
 
-/** Resultado de uma sincronização do Troféu (só administradores). */
-export async function saveTrofeuSync(data: {
+/** Insere as linhas novas (sem tocar numa que entretanto já exista) e altera só as colunas que mudaram. */
+async function saveChanges(table: string, key: string, before: Row[], after: Row[]): Promise<DbResult<undefined>> {
+  const { inserts, patches } = rowChanges(before, after, key)
+  if (inserts.length > 0) {
+    const res = await exec(supabase.from(table).upsert(inserts, { onConflict: key, ignoreDuplicates: true }).select(key), { allowEmpty: true })
+    if (!res.ok) return res
+  }
+  // Sem linhas afetadas: foi apagada entretanto, e não é para a trazer de volta
+  const results = await Promise.all(
+    patches.map((p) => exec(supabase.from(table).update(p.patch).eq(key, p.key).select(key), { allowEmpty: true }))
+  )
+  const failed = results.find((r) => !r.ok)
+  return failed && !failed.ok ? failed : OK
+}
+
+export interface TrofeuSyncData {
   races: Race[]
   profiles: AthleteProfile[]
   youthAthletes: YouthAthlete[]
   seasons: TrofeuSeasonData[]
+}
+
+/**
+ * Resultado de uma sincronização do Troféu (só administradores). `before` tem de ser o que se acabou de ler da base de
+ * dados, nunca a memória da app: é a diferença entre os dois que se grava.
+ */
+export async function saveTrofeuSync(data: {
+  before: TrofeuSyncData
+  after: TrofeuSyncData
   log: TrofeuSyncLog
   notifications: AppNotification[]
 }): Promise<DbResult<undefined>> {
+  const { before, after } = data
   return runSequence([
-    () => upsertMany('races', data.races.map(toRaceRow), 'id'),
-    () => upsertMany('profiles', data.profiles.map(toProfileRow), 'id'),
-    () => upsertMany('youth_athletes', data.youthAthletes.map(toYouthRow), 'id'),
-    () => upsertMany('trofeu_seasons', data.seasons.map(toTrofeuSeasonRow), 'season'),
+    () => saveChanges('races', 'id', before.races.map(toRaceRow), after.races.map(toRaceRow)),
+    () => saveChanges('profiles', 'id', before.profiles.map(toProfileRow), after.profiles.map(toProfileRow)),
+    () => saveChanges('youth_athletes', 'id', before.youthAthletes.map(toYouthRow), after.youthAthletes.map(toYouthRow)),
+    () => saveChanges('trofeu_seasons', 'season', before.seasons.map(toTrofeuSeasonRow), after.seasons.map(toTrofeuSeasonRow)),
     () => upsertMany('trofeu_sync_logs', [toSyncLogRow(data.log)], 'id'),
     () => upsertMany('notifications', data.notifications.map(toNotificationRow), 'id'),
   ])
 }
 
-export const saveTrofeuSeasons = (seasons: TrofeuSeasonData[]) =>
-  upsertMany('trofeu_seasons', seasons.map(toTrofeuSeasonRow), 'season')
+/**
+ * Dorsal do Troféu de uma pessoa: lê a ficha e a classificação atuais e altera só o dorsal. Gravar a ficha e a época
+ * inteiras a partir da memória da app repunha dados antigos (contactos, resultados entretanto recolhidos).
+ */
+export async function saveTrofeuDorsal(o: { personId: string; youth: boolean; season: string; dorsal: string }): Promise<DbResult<undefined>> {
+  const table = o.youth ? 'youth_athletes' : 'profiles'
+  const cur = await exec(supabase.from(table).select('dorsal_trofeu, dorsais_trofeu').eq('id', o.personId))
+  if (!cur.ok) return cur
+  const saved = await exec(
+    supabase
+      .from(table)
+      .update(dorsalPatch(cur.data[0], o.season, o.dorsal))
+      .eq('id', o.personId)
+      .select('id')
+  )
+  if (!saved.ok) return saved
+  const season = await exec(supabase.from('trofeu_seasons').select('athlete_standings').eq('season', o.season), { allowEmpty: true })
+  if (!season.ok) return season
+  const standings = withDorsal(season.data[0]?.athlete_standings, o.personId, o.dorsal)
+  if (!standings) return OK
+  return dropOk(await exec(supabase.from('trofeu_seasons').update({ athlete_standings: standings }).eq('season', o.season).select('season')))
+}
 
 // ---------------------------------------------------------------------------
 // Remoções (só o admin, salvo provas sugeridas pelo próprio)

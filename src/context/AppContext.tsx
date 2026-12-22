@@ -8,7 +8,6 @@ import type {
   AppNotification,
   UserRole,
   TransportMode,
-  BibStatus,
   RegistrationStatus,
   TrofeuSeasonData,
   TrofeuSyncLog,
@@ -52,10 +51,12 @@ import {
   saveRace,
   saveRegistration,
   saveRegistrationTracking,
-  saveRegistrationsAdmin,
-  saveTrofeuSeasons,
+  applyRegistrationAction,
+  saveTrofeuDorsal,
   saveTrofeuSync,
+  type TrofeuSyncData,
   saveYouth,
+  saveYouthGuardian,
   type DbResult,
   type HydratedSupabaseData,
 } from '../services/supabaseSyncService'
@@ -68,6 +69,8 @@ import { todayISO } from '../utils/dates'
 import { relinkEventNotices, unlinkEventNotices } from '../utils/eventNoticeLinks'
 import type { TeamNotice } from '../utils/changeNotice'
 import { isAdminOnlyNotice } from '../utils/noticeGroups'
+import { rebaseEdit } from '../utils/rowChanges'
+import { actionPatch, needsAction, type RegistrationAction } from '../utils/registrationActions'
 import { canDeleteChild, canRemoveGuardian, linkableChildren, type LinkableChild } from '../utils/childGuardianship'
 
 /** v7: gestão de múltiplos veículos, lugares vagos e condutores por prova */
@@ -186,7 +189,8 @@ interface AppContextValue {
   // Provas
   createRace: (race: NewRace) => Race
   /** `notice`: comunicado à equipa, publicado só depois de a alteração ficar guardada (administradores) */
-  updateRace: (race: Race, notice?: TeamNotice) => void
+  /** `opened`: a prova tal como estava quando o formulário abriu */
+  updateRace: (race: Race, notice?: TeamNotice, opened?: Race) => void
   deleteRace: (raceId: string, notice?: TeamNotice) => void
   registerForRace: (input: RegisterForRaceInput, opts?: { race?: Race }) => ActionResult
   cancelRegistration: (regId: string) => void
@@ -207,7 +211,7 @@ interface AppContextValue {
   markAllBibsAtClubForRace: (raceId: string, pickupBy: string) => void
   // Treinos e eventos
   createEvent: (evt: NewEvent) => TeamEvent | null
-  updateEvent: (evt: TeamEvent, notice?: TeamNotice) => void
+  updateEvent: (evt: TeamEvent, notice?: TeamNotice, opened?: TeamEvent) => void
   deleteEvent: (eventId: string, notice?: TeamNotice) => void
   rsvpEvent: (eventId: string, status: 'going' | 'maybe' | 'not_going', note?: string) => void
   // Comunicados
@@ -221,7 +225,7 @@ interface AppContextValue {
   trofeuSyncLogs: TrofeuSyncLog[]
   isSyncingTrofeu: boolean
   pendingDorsalAthletesCount: number
-  syncTrofeuCascais: (trigger?: TrofeuSyncLog['trigger']) => Promise<TrofeuSyncLog>
+  syncTrofeuCascais: (trigger?: TrofeuSyncLog['trigger']) => Promise<TrofeuSyncLog | null>
   syncTrofeuResults: (auto?: boolean) => Promise<void>
   /** Volta a ler as épocas do Troféu da base de dados (ex.: depois de importar uma época passada). */
   refreshTrofeuSeasons: () => Promise<void>
@@ -235,7 +239,7 @@ interface AppContextValue {
   setThemeMode: (mode: ThemeMode) => void
 }
 
-export type RegistrationBulkAction = 'confirm' | 'bib_at_club' | 'bib_delivered'
+export type RegistrationBulkAction = RegistrationAction
 
 const AppContext = createContext<AppContextValue | undefined>(undefined)
 
@@ -759,7 +763,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     setProfiles((prev) => prev.map((p) => (p.id === athleteId ? updatedTarget : p)))
     persist(
-      () => saveProfile(updatedTarget, { create: false, asAdmin: true }),
+      () => saveProfile(updatedTarget, { create: false, asAdmin: true, before: target }),
       () => restoreItem(setProfiles, athleteId, target)
     )
     if (!authorized && authenticatedUserId === athleteId) {
@@ -1010,7 +1014,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       setYouthAthletes((prev) => prev.map((y) => (y.id === minorOrig.id ? updatedYouth : y)))
       persist(
-        () => saveYouth(updatedYouth, { create: false, asAdmin: currentUser.role === 'admin' }),
+        () => saveYouth(updatedYouth, { create: false, asAdmin: currentUser.role === 'admin', before: minorOrig }),
         () => restoreItem(setYouthAthletes, minorOrig.id, minorOrig)
       )
       showToast(isSelf ? 'Perfil atualizado.' : `Ficha de ${updated.name} atualizada.`)
@@ -1023,7 +1027,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const cleanProfile = { ...safe, dependents: [] }
     setProfiles((prev) => prev.map((p) => (p.id === safe.id ? cleanProfile : p)))
     persist(
-      () => saveProfile(cleanProfile, { create: false, asAdmin: currentUser.role === 'admin' }),
+      () => saveProfile(cleanProfile, { create: false, asAdmin: currentUser.role === 'admin', before: original }),
       () => restoreItem(setProfiles, safe.id, original)
     )
     showToast(isSelf ? 'Perfil atualizado.' : `Ficha de ${updated.name} atualizada.`)
@@ -1044,7 +1048,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const updatedTarget = { ...target, role, dependents: [] }
     setProfiles((prev) => prev.map((p) => (p.id === athleteId ? { ...p, role } : p)))
     persist(
-      () => saveProfile(updatedTarget, { create: false, asAdmin: true }),
+      () => saveProfile(updatedTarget, { create: false, asAdmin: true, before: target }),
       () => restoreItem(setProfiles, athleteId, target)
     )
     showToast(
@@ -1088,7 +1092,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       () =>
         runSequence([
           () => deleteRegistrationsOfAthlete(id),
-          ...affectedYouth.map((c) => () => saveYouth(c, { create: false, asAdmin: true })),
+          ...affectedYouth.map((c) => () => saveYouthGuardian(c.id, id, false)),
           () => deleteProfileById(id),
         ]),
       () => {
@@ -1136,7 +1140,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       : { ...updatedChild, can_self_manage: original.can_self_manage }
     setYouthAthletes((prev) => prev.map((c) => (c.id === safeChild.id ? safeChild : c)))
     persist(
-      () => saveYouth(safeChild, { create: false, asAdmin: currentUser.role === 'admin' }),
+      () => saveYouth(safeChild, { create: false, asAdmin: currentUser.role === 'admin', before: original }),
       () => restoreItem(setYouthAthletes, safeChild.id, original)
     )
     showToast(`Ficha de ${safeChild.name} atualizada.`)
@@ -1173,7 +1177,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       prev.map((c) => (c.id === childId ? updatedChild : c))
     )
     persist(
-      () => saveYouth(updatedChild, { create: false, asAdmin: true }),
+      () => saveYouth(updatedChild, { create: false, asAdmin: true, before: child }),
       () => restoreItem(setYouthAthletes, childId, child)
     )
     if (!canSelfManage && currentUserId === childId) {
@@ -1224,8 +1228,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       prev.map((c) => (c.id === childId ? updatedChild : c))
     )
     persist(
-      () => saveYouth(updatedChild, { create: false, asAdmin: currentUser.role === 'admin' }),
-      () => restoreItem(setYouthAthletes, childId, child)
+      () => saveYouthGuardian(childId, adultId, true),
+      () => restoreItem(setYouthAthletes, childId, child),
+      (ids) => setYouthAthletes((prev) => prev.map((c) => (c.id === childId ? { ...c, associated_adult_ids: ids } : c)))
     )
     showToast(`${child.name} associada com sucesso.`)
     return { success: true, message: 'Criança associada.' }
@@ -1275,10 +1280,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         c.id === childId ? updatedChild : c
       )
     )
-    persist(
+    persist<string[] | undefined>(
       // Um não-admin não pode gravar associated_adult_ids: usa a função do servidor que só tira o próprio
-      () => (isAdminView ? saveYouth(updatedChild, { create: false, asAdmin: true }) : leaveYouthGuardianship(childId)),
-      () => restoreItem(setYouthAthletes, childId, child)
+      () => (isAdminView ? saveYouthGuardian(childId, adultId, false) : leaveYouthGuardianship(childId)),
+      () => restoreItem(setYouthAthletes, childId, child),
+      (ids) => ids && setYouthAthletes((prev) => prev.map((c) => (c.id === childId ? { ...c, associated_adult_ids: ids } : c)))
     )
     showToast(
       adultId === currentUser.id
@@ -1333,15 +1339,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('Equipa avisada.')
   }
 
-  const updateRace = (updated: Race, notice?: TeamNotice) => {
-    if (!isAdminView && updated.created_by !== currentUser.id) {
+  const updateRace = (edited: Race, notice?: TeamNotice, opened?: Race) => {
+    if (!isAdminView && edited.created_by !== currentUser.id) {
       showToast('Só o autor ou um admin pode editar esta prova.', 'warning')
       return
     }
-    const prevRace = races.find((r) => r.id === updated.id)
+    const prevRace = races.find((r) => r.id === edited.id)
+    const updated = opened && prevRace ? rebaseEdit(opened, edited, prevRace) : edited
     setRaces((prev) => sortByDate(prev.map((r) => (r.id === updated.id ? updated : r)), 'start_time'))
     persistThen(
-      () => saveRace(updated, { create: false }),
+      () => saveRace(updated, { create: false, before: prevRace }),
       () => restoreItem(setRaces, updated.id, prevRace),
       () => announceChange(notice, { related_race_id: updated.id })
     )
@@ -1460,7 +1467,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       setRegistrations((prev) => prev.map((reg) => (reg.id === existing.id ? updatedReg : reg)))
       persist(
-        () => saveRegistration(updatedReg, { create: false, asAdmin: currentUser.role === 'admin' }),
+        () => saveRegistration(updatedReg, { create: false, asAdmin: currentUser.role === 'admin', before: existing }),
         () => restoreItem(setRegistrations, existing.id, existing),
         (saved) => setRegistrations((prev) => prev.map((reg) => (reg.id === saved.id ? saved : reg)))
       )
@@ -1535,7 +1542,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const cancelled: RaceRegistration = { ...reg, status: 'cancelled' }
       setRegistrations((prev) => prev.map((r) => (r.id === regId ? cancelled : r)))
       persist(
-        () => saveRegistration(cancelled, { create: false, asAdmin: false }),
+        () => saveRegistration(cancelled, { create: false, asAdmin: false, before: reg }),
         () => restoreItem(setRegistrations, regId, reg)
       )
     } else {
@@ -1590,8 +1597,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const updated = { ...target, ...patch }
     setRegistrations((prev) => prev.map((r) => (r.id === regId ? updated : r)))
     persist(
-      () => saveRegistrationsAdmin([updated]),
-      () => restoreItem(setRegistrations, regId, target)
+      () => saveRegistration(updated, { create: false, asAdmin: true, before: target }),
+      () => restoreItem(setRegistrations, regId, target),
+      (saved) => setRegistrations((prev) => prev.map((r) => (r.id === saved.id ? saved : r)))
+    )
+  }
+
+  /** Aplica a ação já no ecrã e grava-a; `then` recebe as inscrições que mudaram mesmo na base de dados. */
+  const runRegistrationAction = (regs: RaceRegistration[], action: RegistrationAction, pickupBy: string, then?: (applied: RaceRegistration[]) => void) => {
+    const ids = regs.map((r) => r.id)
+    const patch = actionPatch(action, pickupBy)
+    setRegistrations((prev) => prev.map((r) => (ids.includes(r.id) ? { ...r, ...patch } : r)))
+    if (!configured) {
+      then?.(regs)
+      return
+    }
+    persist(
+      () => applyRegistrationAction(ids, action, pickupBy),
+      () => restoreItems(setRegistrations, regs),
+      ({ applied, others }) => {
+        // As que mudaram entretanto (ex.: o atleta cancelou) ficam como estão na base de dados
+        const now = new Map([...(others ?? regs), ...applied].map((r) => [r.id, r]))
+        setRegistrations((prev) => prev.flatMap((r) => (ids.includes(r.id) ? now.get(r.id) ?? [] : r)))
+        const skipped = ids.length - applied.length
+        if (skipped > 0) {
+          showToast(`${skipped} ${plural(skipped, 'inscrição tinha mudado e ficou como estava', 'inscrições tinham mudado e ficaram como estavam')}.`, 'warning')
+        }
+        if (applied.length > 0) then?.(applied)
+      }
     )
   }
 
@@ -1604,16 +1637,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       showToast('Não há inscrições pendentes nesta prova.', 'info')
       return
     }
-    const updatedRegs = pendingRegs.map((r) => ({ ...r, status: 'enrolled_by_admin' as RegistrationStatus }))
-    setRegistrations((prev) =>
-      prev.map((r) => (r.race_id === raceId && r.status === 'interested' ? { ...r, status: 'enrolled_by_admin' } : r))
-    )
-    persistThen(
-      () => saveRegistrationsAdmin(updatedRegs),
-      () => restoreItems(setRegistrations, pendingRegs),
-      // Sem comunicado à equipa: cada atleta inscrito recebe o seu próprio alerta "Inscrição confirmada" (servidor)
-      () => undefined
-    )
+    // Sem comunicado à equipa: cada atleta inscrito recebe o seu próprio alerta "Inscrição confirmada" (servidor)
+    runRegistrationAction(pendingRegs, 'confirm', currentUser.name)
     showToast(`${count} ${plural(count, 'inscrição confirmada', 'inscrições confirmadas')}.`)
   }
 
@@ -1622,42 +1647,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const race = races.find((r) => r.id === raceId)
     const chosen = registrations.filter((r) => r.race_id === raceId && regIds.includes(r.id) && r.status !== 'cancelled')
     if (!race || chosen.length === 0) return
-    const eligible = chosen.filter((r) =>
-      action === 'confirm' ? r.status === 'interested' : action === 'bib_at_club' ? r.bib_status === 'pending' : r.bib_status !== 'delivered'
-    )
+    const eligible = chosen.filter((r) => needsAction(r, action))
     if (eligible.length === 0) {
       showToast('Nenhuma das inscrições escolhidas precisa desta ação.', 'info')
       return
     }
-    const ids = new Set(eligible.map((r) => r.id))
-    const transformReg = (r: RaceRegistration): RaceRegistration => {
-      if (action === 'confirm') return { ...r, status: 'enrolled_by_admin' as RegistrationStatus }
-      if (action === 'bib_at_club') return { ...r, bib_status: 'at_club' as BibStatus, bib_pickup_by: currentUser.name }
-      return { ...r, bib_status: 'delivered' as BibStatus }
-    }
-    const updatedRegs = eligible.map(transformReg)
-    setRegistrations((prev) =>
-      prev.map((r) => (ids.has(r.id) ? transformReg(r) : r))
-    )
-    const names = eligible.map((r) => r.athlete_name).join(', ')
     // Confirmar inscrições não cria comunicado: só o atleta inscrito (e quem o inscreveu) recebe o alerta (servidor)
     const notice =
       action === 'bib_at_club'
-        ? () =>
+        ? (applied: RaceRegistration[]) =>
             pushNotification({
               title: `Dorsais no clube: ${race.title}`,
-              message: `Os dorsais de ${names} em "${race.title}" estão no clube (levantados por ${currentUser.name}) e prontos a entregar.`,
+              message: `Os dorsais de ${applied.map((r) => r.athlete_name).join(', ')} em "${race.title}" estão no clube (levantados por ${currentUser.name}) e prontos a entregar.`,
               type: 'bibs_ready',
               related_race_id: raceId,
               // cada atleta já recebe o alerta "Dorsal pronto" (servidor); o comunicado não alerta a equipa
               push: false,
             })
-        : () => undefined
-    persistThen(
-      () => saveRegistrationsAdmin(updatedRegs),
-      () => restoreItems(setRegistrations, eligible),
-      notice
-    )
+        : undefined
+    runRegistrationAction(eligible, action, currentUser.name, notice)
     if (action === 'confirm') {
       showToast(`${eligible.length} ${plural(eligible.length, 'inscrição confirmada', 'inscrições confirmadas')}.`)
     } else if (action === 'bib_at_club') {
@@ -1670,29 +1678,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const markAllBibsAtClubForRace = (raceId: string, pickupBy: string) => {
     if (!requireAdmin('gerir dorsais')) return
     const race = races.find((r) => r.id === raceId)
-    const pendingBibs = registrations.filter((r) => r.race_id === raceId && r.bib_status === 'pending')
+    const pendingBibs = registrations.filter((r) => r.race_id === raceId && needsAction(r, 'bib_at_club'))
     const count = pendingBibs.length
     if (!race || count === 0) return
-    const updatedRegs = pendingBibs.map((r) => ({ ...r, bib_status: 'at_club' as BibStatus, bib_pickup_by: pickupBy }))
-    setRegistrations((prev) =>
-      prev.map((r) =>
-        r.race_id === raceId && r.bib_status === 'pending'
-          ? { ...r, bib_status: 'at_club' as BibStatus, bib_pickup_by: pickupBy }
-          : r
-      )
-    )
-    persistThen(
-      () => saveRegistrationsAdmin(updatedRegs),
-      () => restoreItems(setRegistrations, pendingBibs),
-      () =>
-        pushNotification({
-          title: `Dorsais no clube: ${race.title}`,
-          message: `Os dorsais de "${race.title}" estão no clube (levantados por ${pickupBy}) e prontos a entregar.`,
-          type: 'bibs_ready',
-          related_race_id: raceId,
-          pinned: true,
-          push: false,
-        })
+    runRegistrationAction(pendingBibs, 'bib_at_club', pickupBy, () =>
+      pushNotification({
+        title: `Dorsais no clube: ${race.title}`,
+        message: `Os dorsais de "${race.title}" estão no clube (levantados por ${pickupBy}) e prontos a entregar.`,
+        type: 'bibs_ready',
+        related_race_id: raceId,
+        pinned: true,
+        push: false,
+      })
     )
     showToast(`${count} dorsais marcados como no clube.`)
   }
@@ -1712,12 +1709,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return newEvt
   }
 
-  const updateEvent = (evt: TeamEvent, notice?: TeamNotice) => {
+  const updateEvent = (edited: TeamEvent, notice?: TeamNotice, opened?: TeamEvent) => {
     if (!requireAdmin('editar eventos')) return
-    const prevEvt = events.find((e) => e.id === evt.id)
+    const prevEvt = events.find((e) => e.id === edited.id)
+    const evt = opened && prevEvt ? rebaseEdit(opened, edited, prevEvt) : edited
     setEvents((prev) => sortByDate(prev.map((e) => (e.id === evt.id ? evt : e)), 'time'))
     persistThen(
-      () => saveEvent(evt, { create: false }),
+      () => saveEvent(evt, { create: false, before: prevEvt }),
       () => restoreItem(setEvents, evt.id, prevEvt),
       () => announceChange(notice, { related_event_id: evt.id })
     )
@@ -1799,7 +1797,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const updated = { ...target, pinned: !target.pinned }
     setNotifications((prev) => prev.map((n) => (n.id === notifId ? updated : n)))
     persist(
-      () => saveNotification(updated, { create: false }),
+      () => saveNotification(updated, { create: false, before: target }),
       () => restoreItem(setNotifications, notifId, target)
     )
   }
@@ -1845,14 +1843,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return adultsPending + youthPending
   }, [baseProfiles, youthAthletes])
 
-  const syncTrofeuCascais = async (trigger: TrofeuSyncLog['trigger'] = 'manual_admin'): Promise<TrofeuSyncLog> => {
+  /** Com a base de dados ligada devolve null, sem gravar nada, quando não consegue ler os dados atuais. */
+  const syncTrofeuCascais = async (trigger: TrofeuSyncLog['trigger'] = 'manual_admin'): Promise<TrofeuSyncLog | null> => {
     setIsSyncingTrofeu(true)
     try {
+      let before: TrofeuSyncData = { races, profiles: baseProfiles, youthAthletes, seasons: trofeuSeasons }
+      let logs = trofeuSyncLogs
+      if (isSupabaseConfigured) {
+        // Parte sempre do que está na base de dados agora: a memória da app pode ser de ontem (e no arranque é a da
+        // última visita), e gravar a partir dela desfazia o que os outros mudaram entretanto
+        let queue = writeQueueRef.current
+        await queue
+        let fresh = await fetchAllFromSupabase()
+        // Uma alteração feita durante a leitura não vem nela: lê outra vez, para não a desfazer no ecrã
+        for (let i = 0; i < 3 && queue !== writeQueueRef.current; i++) {
+          queue = writeQueueRef.current
+          await queue
+          fresh = await fetchAllFromSupabase()
+        }
+        if (!fresh.ok || !authenticatedIdRef.current) {
+          if (!authenticatedIdRef.current) return null
+          if (!fresh.ok && fresh.kind === 'session') expireSession()
+          else if (trigger === 'manual_admin') showToast('Não foi possível ler os dados atuais. Nada foi alterado.', 'warning')
+          return null
+        }
+        const remote = applyRemote(fresh.data)
+        before = { races: remote.races, profiles: remote.profiles, youthAthletes: remote.youthAthletes, seasons: remote.trofeuSeasons }
+        logs = remote.trofeuSyncLogs
+      }
       const result = await runTrofeuSync({
-        currentRaces: races,
-        currentProfiles: baseProfiles,
-        currentYouthAthletes: youthAthletes,
-        currentSeasons: trofeuSeasons,
+        currentRaces: before.races,
+        currentProfiles: before.profiles,
+        currentYouthAthletes: before.youthAthletes,
+        currentSeasons: before.seasons.length > 0 ? before.seasons : INITIAL_TROFEU_SEASONS,
         trigger,
         today: todayISO(),
         actorName: trigger === 'manual_admin' ? currentUser.name : 'Automação Troféu',
@@ -1878,23 +1901,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       if (isSupabaseConfigured && supabaseHydratedRef.current) {
         // Sincronização do Troféu é só do admin; se o servidor recusar, volta ao que lá está guardado
-        const prev = { races, profiles: baseProfiles, youth: youthAthletes, seasons: trofeuSeasons, logs: trofeuSyncLogs }
+        const stored = before
         persist(
           () =>
             saveTrofeuSync({
-              races: result.races,
-              profiles: cleanSyncProfiles,
-              youthAthletes: result.youthAthletes,
-              seasons: result.seasons,
+              before: stored,
+              after: { races: result.races, profiles: cleanSyncProfiles, youthAthletes: result.youthAthletes, seasons: result.seasons },
               log: result.log,
               notifications: toPush,
             }),
           () => {
-            setRaces(prev.races)
-            setProfiles(prev.profiles)
-            setYouthAthletes(prev.youth)
-            setTrofeuSeasons(prev.seasons)
-            setTrofeuSyncLogs(prev.logs)
+            setRaces(stored.races)
+            setProfiles(stored.profiles)
+            setYouthAthletes(stored.youthAthletes)
+            setTrofeuSeasons(stored.seasons.length > 0 ? stored.seasons : INITIAL_TROFEU_SEASONS)
+            setTrofeuSyncLogs(logs)
             setNotifications((p) => p.filter((n) => !toPush.some((x) => x.id === n.id)))
           }
         )
@@ -1904,6 +1925,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast(`Troféu atualizado: ${result.log.summary}`)
       }
       // Documentos: a lista local é só de arranque; os verdadeiros vêm do site oficial
+      // Quem chama (arranque) pode pedir logo as classificações ao servidor: só depois de esta gravação acabar
+      if (isSupabaseConfigured) await writeQueueRef.current
       if (isSupabaseConfigured && isAdminView) await syncDocsFromSite()
       return result.log
     } finally {
@@ -2020,45 +2043,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         needs_admin_review: !cleanDorsal && !hasAny,
       }
     }
-    if (isYouth) {
-      const target = youthAthletes.find((y) => y.id === personId)
-      const updated = target ? applyPatch(target) : undefined
-      setYouthAthletes((prev) => prev.map((y) => (y.id === personId ? applyPatch(y) : y)))
-      if (updated) {
-        persist(
-          () => saveYouth(updated, { create: false, asAdmin: true }),
-          () => restoreItem(setYouthAthletes, personId, target)
-        )
-      }
-    } else {
-      const target = baseProfiles.find((p) => p.id === personId)
-      const updated = target ? applyPatch({ ...target, dependents: [] }) : undefined
-      setProfiles((prev) => prev.map((p) => (p.id === personId ? applyPatch(p) : p)))
-      if (updated) {
-        persist(
-          () => saveProfile(updated, { create: false, asAdmin: true }),
-          () => restoreItem(setProfiles, personId, target)
-        )
-      }
-    }
+    const youthTarget = isYouth ? youthAthletes.find((y) => y.id === personId) : undefined
+    const adultTarget = isYouth ? undefined : baseProfiles.find((p) => p.id === personId)
+    const prevStandings = trofeuSeasons.find((s) => s.season === season)?.athlete_standings
+    if (isYouth) setYouthAthletes((prev) => prev.map((y) => (y.id === personId ? applyPatch(y) : y)))
+    else setProfiles((prev) => prev.map((p) => (p.id === personId ? applyPatch(p) : p)))
     // Atualizar apenas na classificação da época correspondente (cada época tem o seu dorsal)
-    const nextSeasons = trofeuSeasons.map((s) =>
-      s.season !== season
-        ? s
-        : {
-            ...s,
-            athlete_standings: s.athlete_standings.map((st) =>
-              st.matched_profile_id === personId ? { ...st, dorsal: cleanDorsal || undefined } : st
-            ),
-          }
+    setTrofeuSeasons((prev) =>
+      prev.map((s) =>
+        s.season !== season
+          ? s
+          : {
+              ...s,
+              athlete_standings: s.athlete_standings.map((st) =>
+                st.matched_profile_id === personId ? { ...st, dorsal: cleanDorsal || undefined } : st
+              ),
+            }
+      )
     )
-    setTrofeuSeasons(nextSeasons)
-    const changedSeason = nextSeasons.find((s) => s.season === season)
-    if (changedSeason) {
-      const prevSeasons = trofeuSeasons
+    if (youthTarget || adultTarget) {
       persist(
-        () => saveTrofeuSeasons([changedSeason]),
-        () => setTrofeuSeasons(prevSeasons)
+        () => saveTrofeuDorsal({ personId, youth: isYouth, season, dorsal: cleanDorsal }),
+        () => {
+          if (isYouth) restoreItem(setYouthAthletes, personId, youthTarget)
+          else restoreItem(setProfiles, personId, adultTarget)
+          if (prevStandings) setTrofeuSeasons((prev) => prev.map((s) => (s.season === season ? { ...s, athlete_standings: prevStandings } : s)))
+        }
       )
     }
     showToast(cleanDorsal ? `Dorsal #${cleanDorsal} (${season}) associado.` : `Dorsal de ${season} removido.`)
@@ -2119,7 +2129,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       () => saveRace(updatedRace, { create: false }),
       () => restoreItem(setRaces, raceId, race)
     )
-    if (log.new_documents_found === 0) {
+    if (log?.new_documents_found === 0) {
       showToast(`Documentação de "${race.title}" verificada no site do Troféu (tudo atualizado).`, 'info')
     }
   }
