@@ -2125,15 +2125,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const refreshTrofeu = async () => {
     if (isSyncingTrofeu || isSyncingTrofeuResults) return
-    if (isAdminView) await syncTrofeuCascais('manual_admin')
-    else {
-      // O servidor só deixa um atleta procurar documentos de uma prova de cada vez: a próxima etapa
-      const next = races
-        .filter((r) => r.category === 'trofeu_cascais' && r.date >= todayISO())
-        .sort((a, b) => a.date.localeCompare(b.date))[0]
-      if (next) await checkRaceDocumentsNow(next.id)
+    try {
+      if (isAdminView) await syncTrofeuCascais('manual_admin')
+      else {
+        // O servidor só deixa um atleta procurar documentos de uma prova de cada vez: a próxima etapa
+        const next = races
+          .filter((r) => r.category === 'trofeu_cascais' && r.date >= todayISO())
+          .sort((a, b) => a.date.localeCompare(b.date))[0]
+        if (next) await checkRaceDocumentsNow(next.id)
+      }
+    } finally {
+      // Uma falha nos documentos não deixa a classificação por atualizar
+      await syncTrofeuResults()
     }
-    await syncTrofeuResults()
   }
 
   const resetDemoData = () => {

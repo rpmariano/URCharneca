@@ -40,6 +40,13 @@ describe('pontos 6 a 16 da auditoria', () => {
     for (const f of ['components/RaceDetail.tsx', 'components/RefreshStageResultsButton.tsx', 'pages/AdminPage.tsx', 'pages/TrofeuPage.tsx'])
       expect(read(f)).not.toMatch(/Sincronizar|Procurar (novos )?documentos|Atualizar classificações|Atualizar dados do site/)
   })
+  it('no dia da prova, o único "Atualizar" também procura os documentos', () => {
+    const s = read('components/RaceDetail.tsx')
+    expect(s).toContain('docsRaceId={isPast ? undefined : race.id}')
+    // Sem etapa não há bloco de classificação: fica o botão dos documentos
+    expect(s).toContain('const canRefreshResults = Boolean(stageCode) && canRefreshStageResults({')
+    expect(read('components/RefreshStageResultsButton.tsx')).toContain('if (docsRaceId) await checkRaceDocumentsNow(docsRaceId)')
+  })
   it('repor dados só na demonstração, e plurais escritos por extenso', () => {
     expect(read('pages/ProfilePage.tsx')).toMatch(/role === 'admin' && !isSupabaseConfigured && \(/)
     expect(read('context/AppContext.tsx')).not.toMatch(/\(ões\)|\(ais\)/)
