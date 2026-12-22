@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeVanAllocation, getRaceVehicles } from '../../src/utils/formatters'
+import { computeVanAllocation, getRaceVehicles, vanRequestTime } from '../../src/utils/formatters'
 import type { Race, RaceRegistration, TransportMode } from '../../src/types'
 
 const race = (over: Partial<Race> = {}): Race =>
@@ -49,6 +49,25 @@ describe('getRaceVehicles', () => {
     const v = getRaceVehicles(race({ vehicles: [{ id: '', name: '  ', seats: -3 }, { id: 'x', name: 'Van', seats: 4 }] }))
     expect(v[0]).toMatchObject({ id: 'veh-1', name: 'Veículo 1', seats: 0 })
     expect(v[1]).toMatchObject({ id: 'x', name: 'Van', seats: 4 })
+  })
+})
+
+describe('vez na fila da carrinha ao alterar a inscrição', () => {
+  const antes = '2030-01-01T10:00:00Z'
+  const agora = '2030-01-05T10:00:00Z'
+  it('quem cancelou e volta a inscrever-se vai para o fim, atrás de quem subiu', () => {
+    const voltou = reg({ status: 'cancelled', van_requested_at: antes })
+    expect(vanRequestTime(voltou, 'van_roundtrip', agora)).toBe(agora)
+    const subiu = reg({ van_requested_at: '2030-01-02T10:00:00Z' })
+    const r = computeVanAllocation(race({ van_capacity: 1 }), [{ ...voltou, status: 'interested', van_requested_at: agora }, subiu])
+    expect(r.confirmedPassengers.map((p) => p.id)).toEqual([subiu.id])
+  })
+  it('mudar de ida e volta para só regresso mantém a vez', () => {
+    expect(vanRequestTime(reg({ van_requested_at: antes }), 'van_return_only', agora)).toBe(antes)
+  })
+  it('passar agora para a carrinha conta a partir de agora; sair da carrinha tira da fila', () => {
+    expect(vanRequestTime(reg({ transport_mode: 'own_transport' }), 'van_roundtrip', agora)).toBe(agora)
+    expect(vanRequestTime(reg({ van_requested_at: antes }), 'own_transport', agora)).toBeUndefined()
   })
 })
 
