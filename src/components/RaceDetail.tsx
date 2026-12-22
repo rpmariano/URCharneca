@@ -23,7 +23,7 @@ import { isDistanceTbd, raceTime, raceTitleParts, tidyText } from '../utils/disp
 import { buildBibListPdf, buildBibRows } from '../utils/bibList'
 import { saveFile } from '../utils/saveFile'
 import { croquiSchedule, formatMeters, isDocNew, unmatchedMaps } from '../utils/croquiSchedule'
-import { croquiTimesHold, distanceOptions, startDoubt, startForEscalao, startOfRegistration, suggestDistance } from '../utils/escalaoStart'
+import { croquiTimesHold, distanceOptions, startDoubt, startForEscalao, startOfDistance, startOfRegistration, suggestDistance } from '../utils/escalaoStart'
 import { cancelNotice, raceChangeNotice } from '../utils/changeNotice'
 import { bibForName, buildBibIndex } from '../utils/stageSearch'
 import { PhotoSheet } from './PhotoZoom'
@@ -595,9 +595,9 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
   const shareRace = () => shareLink(race.title, `prova/${race.id}`, showToast)
   const { stage, name: raceName } = raceTitleParts(race)
   const bar = <DetailBar title={raceName} onBack={onBack} onShare={shareRace} />
-  // Distâncias das crianças: com croqui já estão em Horários
+  // Distâncias das crianças: só se omitem quando estão todas em Horários (o croqui pode trazer só as dos adultos)
   const childrenFact =
-    race.open_to_children && race.children_distances?.length && !isDistanceTbd(race.children_distances) && schedule.length === 0
+    race.open_to_children && race.children_distances?.length && !isDistanceTbd(race.children_distances) && !race.children_distances.every((d) => startOfDistance(race.croqui_starts, d))
       ? race.children_distances.join(' · ')
       : ''
   const hasFacts = !stage || Boolean(race.meeting_point) || distancesTbd || Boolean(childrenFact) || deadlinePassed || Boolean(race.bib_pickup_info)
