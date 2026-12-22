@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { rebaseEdit } from '../../src/utils/rowChanges'
 import { INITIAL_TROFEU_SEASONS, buildTrofeuRaces2026_2027 } from '../../src/data/trofeuData'
 import type { AthleteProfile, RaceRegistration, TeamEvent, TrofeuSyncLog, YouthAthlete } from '../../src/types'
 
@@ -141,6 +142,20 @@ describe('ações de Gerir: só mudam o que a ação muda', () => {
     await saveEvent({ ...evt, time: '20:00' }, { create: false, before: evt })
     expect(updates().map(cols)).toEqual([['bib_number'], ['login_authorized', 'role'], ['time']])
   })
+  it('um atleta que muda a distância não desfaz a confirmação feita entretanto pelo admin', async () => {
+    await saveRegistration(reg('1', { distance: '5 km' }), { create: false, asAdmin: false, before: reg('1') })
+    expect(updates().map(cols)).toEqual([['distance']])
+  })
+  it('um formulário aberto antes da releitura só leva o que lá foi mudado', () => {
+    const opened = { id: 'r', time: '09:30', documents: ['a'], note: 'x' as string | undefined }
+    const current = { ...opened, documents: ['a', 'croqui'] }
+    expect(rebaseEdit(opened, { ...opened, time: '10:00', documents: ['a'], note: undefined }, current)).toEqual({ id: 'r', time: '10:00', documents: ['a', 'croqui'], note: undefined })
+  })
+  it('retirar o papel de admin confirma sempre o acesso que a app mostra', async () => {
+    const before = person('a', { role: 'admin', login_authorized: true })
+    await saveProfile({ ...before, role: 'athlete' }, { create: false, asAdmin: true, before })
+    expect(updates()).toMatchObject([{ payload: { role: 'athlete', login_authorized: true } }])
+  })
   it('sem nada mudado, não grava nada', async () => {
     expect((await saveProfile(person('a'), { create: false, asAdmin: true, before: person('a') })).ok).toBe(true)
     expect(calls).toHaveLength(0)
@@ -161,7 +176,7 @@ describe('ações de Gerir: só mudam o que a ação muda', () => {
   })
   it('nenhuma alteração na app grava uma ficha, prova ou evento sem dizer o que estava antes', () => {
     const s = readFileSync(new URL('../../src/context/AppContext.tsx', import.meta.url), 'utf8')
-    const whole = [...s.matchAll(/save(Profile|Youth|Race|Event|Notification)\((\w+), \{ create: false[^}]*\}/g)].filter((m) => !m[0].includes('before:')).map((m) => m[0])
+    const whole = [...s.matchAll(/save(Profile|Youth|Race|Event|Notification|Registration)\((\w+), \{ create: false[^}]*\}/g)].filter((m) => !m[0].includes('before:')).map((m) => m[0])
     // checkRaceDocumentsNow só chega aqui em demonstração, onde não se grava
     expect(whole).toEqual(['saveRace(updatedRace, { create: false }'])
   })

@@ -69,6 +69,7 @@ import { todayISO } from '../utils/dates'
 import { relinkEventNotices, unlinkEventNotices } from '../utils/eventNoticeLinks'
 import type { TeamNotice } from '../utils/changeNotice'
 import { isAdminOnlyNotice } from '../utils/noticeGroups'
+import { rebaseEdit } from '../utils/rowChanges'
 import { actionPatch, needsAction, type RegistrationAction } from '../utils/registrationActions'
 import { canDeleteChild, canRemoveGuardian, linkableChildren, type LinkableChild } from '../utils/childGuardianship'
 
@@ -188,7 +189,8 @@ interface AppContextValue {
   // Provas
   createRace: (race: NewRace) => Race
   /** `notice`: comunicado à equipa, publicado só depois de a alteração ficar guardada (administradores) */
-  updateRace: (race: Race, notice?: TeamNotice) => void
+  /** `opened`: a prova tal como estava quando o formulário abriu */
+  updateRace: (race: Race, notice?: TeamNotice, opened?: Race) => void
   deleteRace: (raceId: string, notice?: TeamNotice) => void
   registerForRace: (input: RegisterForRaceInput, opts?: { race?: Race }) => ActionResult
   cancelRegistration: (regId: string) => void
@@ -209,7 +211,7 @@ interface AppContextValue {
   markAllBibsAtClubForRace: (raceId: string, pickupBy: string) => void
   // Treinos e eventos
   createEvent: (evt: NewEvent) => TeamEvent | null
-  updateEvent: (evt: TeamEvent, notice?: TeamNotice) => void
+  updateEvent: (evt: TeamEvent, notice?: TeamNotice, opened?: TeamEvent) => void
   deleteEvent: (eventId: string, notice?: TeamNotice) => void
   rsvpEvent: (eventId: string, status: 'going' | 'maybe' | 'not_going', note?: string) => void
   // Comunicados
@@ -1337,12 +1339,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('Equipa avisada.')
   }
 
-  const updateRace = (updated: Race, notice?: TeamNotice) => {
-    if (!isAdminView && updated.created_by !== currentUser.id) {
+  const updateRace = (edited: Race, notice?: TeamNotice, opened?: Race) => {
+    if (!isAdminView && edited.created_by !== currentUser.id) {
       showToast('Só o autor ou um admin pode editar esta prova.', 'warning')
       return
     }
-    const prevRace = races.find((r) => r.id === updated.id)
+    const prevRace = races.find((r) => r.id === edited.id)
+    const updated = opened && prevRace ? rebaseEdit(opened, edited, prevRace) : edited
     setRaces((prev) => sortByDate(prev.map((r) => (r.id === updated.id ? updated : r)), 'start_time'))
     persistThen(
       () => saveRace(updated, { create: false, before: prevRace }),
@@ -1464,7 +1467,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       setRegistrations((prev) => prev.map((reg) => (reg.id === existing.id ? updatedReg : reg)))
       persist(
-        () => saveRegistration(updatedReg, { create: false, asAdmin: currentUser.role === 'admin' }),
+        () => saveRegistration(updatedReg, { create: false, asAdmin: currentUser.role === 'admin', before: existing }),
         () => restoreItem(setRegistrations, existing.id, existing),
         (saved) => setRegistrations((prev) => prev.map((reg) => (reg.id === saved.id ? saved : reg)))
       )
@@ -1539,7 +1542,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const cancelled: RaceRegistration = { ...reg, status: 'cancelled' }
       setRegistrations((prev) => prev.map((r) => (r.id === regId ? cancelled : r)))
       persist(
-        () => saveRegistration(cancelled, { create: false, asAdmin: false }),
+        () => saveRegistration(cancelled, { create: false, asAdmin: false, before: reg }),
         () => restoreItem(setRegistrations, regId, reg)
       )
     } else {
@@ -1595,7 +1598,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setRegistrations((prev) => prev.map((r) => (r.id === regId ? updated : r)))
     persist(
       () => saveRegistration(updated, { create: false, asAdmin: true, before: target }),
-      () => restoreItem(setRegistrations, regId, target)
+      () => restoreItem(setRegistrations, regId, target),
+      (saved) => setRegistrations((prev) => prev.map((r) => (r.id === saved.id ? saved : r)))
     )
   }
 
@@ -1705,9 +1709,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return newEvt
   }
 
-  const updateEvent = (evt: TeamEvent, notice?: TeamNotice) => {
+  const updateEvent = (edited: TeamEvent, notice?: TeamNotice, opened?: TeamEvent) => {
     if (!requireAdmin('editar eventos')) return
-    const prevEvt = events.find((e) => e.id === evt.id)
+    const prevEvt = events.find((e) => e.id === edited.id)
+    const evt = opened && prevEvt ? rebaseEdit(opened, edited, prevEvt) : edited
     setEvents((prev) => sortByDate(prev.map((e) => (e.id === evt.id ? evt : e)), 'time'))
     persistThen(
       () => saveEvent(evt, { create: false, before: prevEvt }),
@@ -1857,6 +1862,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           fresh = await fetchAllFromSupabase()
         }
         if (!fresh.ok || !authenticatedIdRef.current) {
+          if (!authenticatedIdRef.current) return null
           if (!fresh.ok && fresh.kind === 'session') expireSession()
           else if (trigger === 'manual_admin') showToast('Não foi possível ler os dados atuais. Nada foi alterado.', 'warning')
           return null

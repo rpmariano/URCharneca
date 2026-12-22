@@ -49,7 +49,7 @@ export const CreateEventModal: React.FC<Props> = ({ event, defaultType = 'traini
       image_url: imageUrl.trim() || undefined,
     }
     if (event) {
-      updateEvent({ ...event, ...payload }, notifyChange && change ? change : undefined)
+      updateEvent({ ...event, ...payload }, notifyChange && change ? change : undefined, event)
     } else {
       const created = createEvent(payload)
       if (created && notify) {

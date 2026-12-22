@@ -524,6 +524,8 @@ async function write(table: string, row: Row, create: boolean, adminOnly: string
 
 function changedColumns(before: Row, after: Row): Row {
   const patch = rowChanges([before], [after], 'id').patches[0]?.patch ?? {}
+  // Retirar o papel de administrador não pode deixar a pessoa sem o acesso que a app mostra
+  if ('role' in patch) patch.login_authorized = after.login_authorized
   // Outro email de login desliga sempre a conta anterior, mesmo que ela se tenha ligado depois da última leitura
   if ('login_email' in patch && after.auth_user_id === null) patch.auth_user_id = null
   return patch

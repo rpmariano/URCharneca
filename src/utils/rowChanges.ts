@@ -32,6 +32,18 @@ export function rowChanges(before: DbRow[], after: DbRow[], key: string): RowCha
   return out
 }
 
+/**
+ * Aplica à versão atual só o que foi mudado num formulário aberto com `opened`: enquanto ele esteve aberto, a app pode
+ * ter recebido documentos ou presenças novas, que não são para desfazer.
+ */
+export function rebaseEdit<T extends object>(opened: T, edited: T, current: T): T {
+  const out = { ...current }
+  for (const k of new Set([...Object.keys(opened), ...Object.keys(edited)]) as Set<keyof T>) {
+    if (JSON.stringify(edited[k]) !== JSON.stringify(opened[k])) out[k] = edited[k]
+  }
+  return out
+}
+
 /** Colunas do dorsal numa ficha. A época em curso também usa `dorsal_trofeu`; sem nenhum dorsal, volta a pedir revisão. */
 export function dorsalPatch(row: DbRow | undefined, season: string, dorsal: string): DbRow {
   const map = { ...((row?.dorsais_trofeu as Record<string, string> | null) ?? {}) }
