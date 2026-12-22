@@ -7,6 +7,7 @@ import type { Race, RaceCategory, RaceVehicle } from '../types'
 import { CATEGORIA_LABELS } from '../types'
 import { addDaysISO, getRaceVehicles } from '../utils/formatters'
 import { todayISO } from '../utils/dates'
+import { splitList } from '../utils/splitList'
 import { raceChangeNotice } from '../utils/changeNotice'
 import { DistanceField } from './DistanceField'
 import { NotifyTeamToggle } from './NotifyTeamToggle'
@@ -17,11 +18,6 @@ interface Props {
   onClose: () => void
 }
 
-const splitList = (v: string) =>
-  v
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)
 
 /** Formulário (bottom-sheet) para criar/editar uma prova; atletas só sugerem provas. Requer AppProvider. */
 export const CreateRaceModal: React.FC<Props> = ({ race, onClose }) => {
@@ -96,7 +92,7 @@ export const CreateRaceModal: React.FC<Props> = ({ race, onClose }) => {
     }
   }
   // Ao editar: se mudou o dia, uma hora ou um local, propõe avisar a equipa (só administradores publicam comunicados)
-  const change = race && isAdminView ? raceChangeNotice(race, { ...race, ...buildPayload() }, todayISO()) : null
+  const change = race && isAdminView ? raceChangeNotice(race, { ...race, ...buildPayload() }, new Date()) : null
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()

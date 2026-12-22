@@ -870,7 +870,7 @@ const EnrollInRace: React.FC<{ athlete: AthleteProfile }> = ({ athlete }) => {
         <DistanceField options={options} value={distance} onChange={setPicked} starts={chosen.croqui_starts} escalao={athlete.escalao} gender={athlete.gender} />
       )}
       <Button
-        disabled={!raceId || (options.length > 1 && !distance)}
+        disabled={!raceId || (options.length > 0 && !distance)}
         onClick={() => {
           const race = races.find((r) => r.id === raceId)
           if (!race) return

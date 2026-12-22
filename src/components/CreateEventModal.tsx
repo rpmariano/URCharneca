@@ -32,7 +32,7 @@ export const CreateEventModal: React.FC<Props> = ({ event, defaultType = 'traini
 
   const [notifyChange, setNotifyChange] = useState(true)
   // Ao editar: se mudou o dia, a hora ou o local, propõe avisar a equipa (com o antes e o depois)
-  const change = event ? eventChangeNotice(event, { title: title.trim() || event.title, date, time, location: location.trim() }, todayISO()) : null
+  const change = event ? eventChangeNotice(event, { title: title.trim() || event.title, date, time, location: location.trim() }, new Date()) : null
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
