@@ -1,4 +1,4 @@
--- PROPOSTA (não aplicada): ordem justa dos pedidos de lugar na carrinha.
+-- PROPOSTA (não aplicada; confirmado em produção a 2026-12-22): ordem justa dos pedidos de lugar na carrinha.
 --
 -- Problema: a fila da carrinha ordena por `van_requested_at`, que hoje é escrito pelo telemóvel de cada atleta
 -- (relógio do cliente, manipulável e dessincronizado). Dois pedidos quase simultâneos ao último lugar podem
@@ -29,6 +29,8 @@ begin
     end if;
   elsif not (old.transport_mode = any (van_modes)) then
     new.van_requested_at := stamp;              -- passou agora para a carrinha
+  elsif old.status = 'cancelled' and new.status is distinct from 'cancelled' then
+    new.van_requested_at := stamp;              -- tinha cancelado e volta a inscrever-se: fim da fila
   elsif not public.is_admin() then
     new.van_requested_at := old.van_requested_at; -- manter a vez já conquistada (ex.: mudar de ida/volta para só regresso)
   end if;

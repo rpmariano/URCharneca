@@ -109,7 +109,8 @@ export function getRaceVehicles(race: Race): RaceVehicle[] {
 
 /**
  * Hora que conta para a fila da carrinha ao alterar uma inscrição. Quem já tinha pedido lugar mantém a vez; quem só
- * agora pede, ou tinha cancelado e volta a inscrever-se, vai para o fim. Mesma regra do servidor (set_van_requested_at).
+ * agora pede, ou tinha cancelado e volta a inscrever-se, vai para o fim. É a app que decide: o trigger
+ * proposto em 20261125_van_requests.sql, com a mesma regra, não está aplicado.
  */
 export function vanRequestTime(
   existing: Pick<RaceRegistration, 'status' | 'transport_mode' | 'van_requested_at'>,
