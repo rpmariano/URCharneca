@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { vanRequestTime } from '../../src/utils/formatters'
 import { rebaseEdit, rowChanges } from '../../src/utils/rowChanges'
 import { INITIAL_TROFEU_SEASONS, buildTrofeuRaces2026_2027 } from '../../src/data/trofeuData'
 import type { AthleteProfile, RaceRegistration, TeamEvent, TrofeuSyncLog, YouthAthlete } from '../../src/types'
@@ -145,6 +146,12 @@ describe('ações de Gerir: só mudam o que a ação muda', () => {
   it('um atleta que muda a distância não desfaz a confirmação feita entretanto pelo admin', async () => {
     await saveRegistration(reg('1', { distance: '5 km' }), { create: false, asAdmin: false, before: reg('1') })
     expect(updates().map(cols)).toEqual([['distance']])
+  })
+  it('reinscrever-se depois de cancelar grava a nova hora do pedido de lugar na carrinha', async () => {
+    const before = reg('1', { status: 'cancelled', transport_mode: 'van_roundtrip', van_requested_at: '2026-12-01T10:00:00Z' })
+    const agora = '2026-12-22T10:00:00Z'
+    await saveRegistration({ ...before, status: 'interested', van_requested_at: vanRequestTime(before, 'van_roundtrip', agora) }, { create: false, asAdmin: false, before })
+    expect(updates()).toMatchObject([{ payload: { status: 'interested', van_requested_at: agora } }])
   })
   it('um formulário aberto antes da releitura só leva o que lá foi mudado', () => {
     const opened = { id: 'r', time: '09:30', documents: ['a'], note: 'x' as string | undefined }

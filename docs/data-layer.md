@@ -27,6 +27,8 @@ Criar usa `insert` e alterar usa `update` (nunca `upsert` para não-admins: o IN
 
 Proposta em `supabase/migrations/20261125_van_requests.sql` (**não aplicada**): um trigger que fixa `van_requested_at` com o relógio do servidor e uma função `van_position(reg_id)` só de leitura. A app já guarda a linha devolvida pelo servidor após inserir, por isso não é preciso alterar o cliente. Fica de fora uma RPC de escrita, que duplicaria as regras de capacidade por veículo que hoje vivem em `computeVanAllocation`.
 
+Quem cancela e volta a inscrever-se vai para o fim da fila. Enquanto o trigger não existir, quem aplica a regra é a app (`vanRequestTime`); a proposta já traz a mesma regra.
+
 ## Riscos conhecidos
 - Reverter é por item: se duas operações concorrentes tocarem no mesmo registo, a reversão repõe o estado anterior a essa operação.
 - Sem rede não há escritas (não há fila offline; é a fase 5 do plano).
