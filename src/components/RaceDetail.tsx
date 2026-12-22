@@ -111,7 +111,7 @@ const registrationSteps = (race: Race, reg: RaceRegistration, van: ReturnType<ty
   if (start && !croquiTimesHold(race)) {
     steps.push({
       label: 'Partida',
-      text: startDoubt(start.time, race.start_time),
+      text: startDoubt(start.time, race),
       done: false,
     })
   } else if (start) steps.push({ label: 'Partida', text: `às ${start.time}.`, done: true })
@@ -122,7 +122,7 @@ const registrationSteps = (race: Race, reg: RaceRegistration, van: ReturnType<ty
     const sure = croquiTimesHold(race)
     steps.push({
       label: many ? 'Primeira partida' : 'Partida',
-      text: sure ? `às ${race.start_time.slice(0, 5)}.` : startDoubt(first, race.start_time),
+      text: sure ? `às ${race.start_time.slice(0, 5)}.` : startDoubt(first, race),
       done: sure,
     })
   }
