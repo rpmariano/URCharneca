@@ -1,3 +1,4 @@
+import { dorsalPatch, rowChanges, withDorsal } from '../utils/rowChanges'
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient'
 import type { LinkableChild } from '../utils/childGuardianship'
 import type {
@@ -600,27 +601,71 @@ export async function markNotificationsRead(ids: string[], readerId: string): Pr
 const upsertMany = (table: string, rows: Row[], onConflict: string): Promise<DbResult<undefined>> =>
   rows.length === 0 ? Promise.resolve(OK) : exec(supabase.from(table).upsert(rows, { onConflict }).select()).then(dropOk)
 
-/** Resultado de uma sincronização do Troféu (só administradores). */
-export async function saveTrofeuSync(data: {
+/** Insere as linhas novas (sem tocar numa que entretanto já exista) e altera só as colunas que mudaram. */
+async function saveChanges(table: string, key: string, before: Row[], after: Row[]): Promise<DbResult<undefined>> {
+  const { inserts, patches } = rowChanges(before, after, key)
+  if (inserts.length > 0) {
+    const res = await exec(supabase.from(table).upsert(inserts, { onConflict: key, ignoreDuplicates: true }).select(key), { allowEmpty: true })
+    if (!res.ok) return res
+  }
+  // Sem linhas afetadas: foi apagada entretanto, e não é para a trazer de volta
+  const results = await Promise.all(
+    patches.map((p) => exec(supabase.from(table).update(p.patch).eq(key, p.key).select(key), { allowEmpty: true }))
+  )
+  const failed = results.find((r) => !r.ok)
+  return failed && !failed.ok ? failed : OK
+}
+
+export interface TrofeuSyncData {
   races: Race[]
   profiles: AthleteProfile[]
   youthAthletes: YouthAthlete[]
   seasons: TrofeuSeasonData[]
+}
+
+/**
+ * Resultado de uma sincronização do Troféu (só administradores). `before` tem de ser o que se acabou de ler da base de
+ * dados, nunca a memória da app: é a diferença entre os dois que se grava.
+ */
+export async function saveTrofeuSync(data: {
+  before: TrofeuSyncData
+  after: TrofeuSyncData
   log: TrofeuSyncLog
   notifications: AppNotification[]
 }): Promise<DbResult<undefined>> {
+  const { before, after } = data
   return runSequence([
-    () => upsertMany('races', data.races.map(toRaceRow), 'id'),
-    () => upsertMany('profiles', data.profiles.map(toProfileRow), 'id'),
-    () => upsertMany('youth_athletes', data.youthAthletes.map(toYouthRow), 'id'),
-    () => upsertMany('trofeu_seasons', data.seasons.map(toTrofeuSeasonRow), 'season'),
+    () => saveChanges('races', 'id', before.races.map(toRaceRow), after.races.map(toRaceRow)),
+    () => saveChanges('profiles', 'id', before.profiles.map(toProfileRow), after.profiles.map(toProfileRow)),
+    () => saveChanges('youth_athletes', 'id', before.youthAthletes.map(toYouthRow), after.youthAthletes.map(toYouthRow)),
+    () => saveChanges('trofeu_seasons', 'season', before.seasons.map(toTrofeuSeasonRow), after.seasons.map(toTrofeuSeasonRow)),
     () => upsertMany('trofeu_sync_logs', [toSyncLogRow(data.log)], 'id'),
     () => upsertMany('notifications', data.notifications.map(toNotificationRow), 'id'),
   ])
 }
 
-export const saveTrofeuSeasons = (seasons: TrofeuSeasonData[]) =>
-  upsertMany('trofeu_seasons', seasons.map(toTrofeuSeasonRow), 'season')
+/**
+ * Dorsal do Troféu de uma pessoa: lê a ficha e a classificação atuais e altera só o dorsal. Gravar a ficha e a época
+ * inteiras a partir da memória da app repunha dados antigos (contactos, resultados entretanto recolhidos).
+ */
+export async function saveTrofeuDorsal(o: { personId: string; youth: boolean; season: string; dorsal: string }): Promise<DbResult<undefined>> {
+  const table = o.youth ? 'youth_athletes' : 'profiles'
+  const cur = await exec(supabase.from(table).select('dorsal_trofeu, dorsais_trofeu').eq('id', o.personId))
+  if (!cur.ok) return cur
+  const saved = await exec(
+    supabase
+      .from(table)
+      .update(dorsalPatch(cur.data[0], o.season, o.dorsal))
+      .eq('id', o.personId)
+      .select('id')
+  )
+  if (!saved.ok) return saved
+  const season = await exec(supabase.from('trofeu_seasons').select('athlete_standings').eq('season', o.season), { allowEmpty: true })
+  if (!season.ok) return season
+  const standings = withDorsal(season.data[0]?.athlete_standings, o.personId, o.dorsal)
+  if (!standings) return OK
+  return dropOk(await exec(supabase.from('trofeu_seasons').update({ athlete_standings: standings }).eq('season', o.season).select('season')))
+}
 
 // ---------------------------------------------------------------------------
 // Remoções (só o admin, salvo provas sugeridas pelo próprio)

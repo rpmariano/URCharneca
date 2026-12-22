@@ -53,8 +53,9 @@ import {
   saveRegistration,
   saveRegistrationTracking,
   saveRegistrationsAdmin,
-  saveTrofeuSeasons,
+  saveTrofeuDorsal,
   saveTrofeuSync,
+  type TrofeuSyncData,
   saveYouth,
   type DbResult,
   type HydratedSupabaseData,
@@ -221,7 +222,7 @@ interface AppContextValue {
   trofeuSyncLogs: TrofeuSyncLog[]
   isSyncingTrofeu: boolean
   pendingDorsalAthletesCount: number
-  syncTrofeuCascais: (trigger?: TrofeuSyncLog['trigger']) => Promise<TrofeuSyncLog>
+  syncTrofeuCascais: (trigger?: TrofeuSyncLog['trigger']) => Promise<TrofeuSyncLog | null>
   syncTrofeuResults: (auto?: boolean) => Promise<void>
   /** Volta a ler as épocas do Troféu da base de dados (ex.: depois de importar uma época passada). */
   refreshTrofeuSeasons: () => Promise<void>
@@ -1845,14 +1846,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return adultsPending + youthPending
   }, [baseProfiles, youthAthletes])
 
-  const syncTrofeuCascais = async (trigger: TrofeuSyncLog['trigger'] = 'manual_admin'): Promise<TrofeuSyncLog> => {
+  /** Com a base de dados ligada devolve null, sem gravar nada, quando não consegue ler os dados atuais. */
+  const syncTrofeuCascais = async (trigger: TrofeuSyncLog['trigger'] = 'manual_admin'): Promise<TrofeuSyncLog | null> => {
     setIsSyncingTrofeu(true)
     try {
+      let before: TrofeuSyncData = { races, profiles: baseProfiles, youthAthletes, seasons: trofeuSeasons }
+      let logs = trofeuSyncLogs
+      if (isSupabaseConfigured) {
+        // Parte sempre do que está na base de dados agora: a memória da app pode ser de ontem (e no arranque é a da
+        // última visita), e gravar a partir dela desfazia o que os outros mudaram entretanto
+        await writeQueueRef.current
+        const fresh = await fetchAllFromSupabase()
+        if (!fresh.ok || !authenticatedIdRef.current) {
+          if (trigger === 'manual_admin') showToast('Não foi possível ler os dados atuais. Nada foi alterado.', 'warning')
+          return null
+        }
+        const remote = applyRemote(fresh.data)
+        before = { races: remote.races, profiles: remote.profiles, youthAthletes: remote.youthAthletes, seasons: remote.trofeuSeasons }
+        logs = remote.trofeuSyncLogs
+      }
       const result = await runTrofeuSync({
-        currentRaces: races,
-        currentProfiles: baseProfiles,
-        currentYouthAthletes: youthAthletes,
-        currentSeasons: trofeuSeasons,
+        currentRaces: before.races,
+        currentProfiles: before.profiles,
+        currentYouthAthletes: before.youthAthletes,
+        currentSeasons: before.seasons.length > 0 ? before.seasons : INITIAL_TROFEU_SEASONS,
         trigger,
         today: todayISO(),
         actorName: trigger === 'manual_admin' ? currentUser.name : 'Automação Troféu',
@@ -1878,23 +1895,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       if (isSupabaseConfigured && supabaseHydratedRef.current) {
         // Sincronização do Troféu é só do admin; se o servidor recusar, volta ao que lá está guardado
-        const prev = { races, profiles: baseProfiles, youth: youthAthletes, seasons: trofeuSeasons, logs: trofeuSyncLogs }
+        const stored = before
         persist(
           () =>
             saveTrofeuSync({
-              races: result.races,
-              profiles: cleanSyncProfiles,
-              youthAthletes: result.youthAthletes,
-              seasons: result.seasons,
+              before: stored,
+              after: { races: result.races, profiles: cleanSyncProfiles, youthAthletes: result.youthAthletes, seasons: result.seasons },
               log: result.log,
               notifications: toPush,
             }),
           () => {
-            setRaces(prev.races)
-            setProfiles(prev.profiles)
-            setYouthAthletes(prev.youth)
-            setTrofeuSeasons(prev.seasons)
-            setTrofeuSyncLogs(prev.logs)
+            setRaces(stored.races)
+            setProfiles(stored.profiles)
+            setYouthAthletes(stored.youthAthletes)
+            setTrofeuSeasons(stored.seasons.length > 0 ? stored.seasons : INITIAL_TROFEU_SEASONS)
+            setTrofeuSyncLogs(logs)
             setNotifications((p) => p.filter((n) => !toPush.some((x) => x.id === n.id)))
           }
         )
@@ -1904,7 +1919,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast(`Troféu atualizado: ${result.log.summary}`)
       }
       // Documentos: a lista local é só de arranque; os verdadeiros vêm do site oficial
-      if (isSupabaseConfigured && isAdminView) await syncDocsFromSite()
+      if (isSupabaseConfigured && isAdminView) {
+        await writeQueueRef.current
+        await syncDocsFromSite()
+      }
       return result.log
     } finally {
       setIsSyncingTrofeu(false)
@@ -2020,45 +2038,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         needs_admin_review: !cleanDorsal && !hasAny,
       }
     }
-    if (isYouth) {
-      const target = youthAthletes.find((y) => y.id === personId)
-      const updated = target ? applyPatch(target) : undefined
-      setYouthAthletes((prev) => prev.map((y) => (y.id === personId ? applyPatch(y) : y)))
-      if (updated) {
-        persist(
-          () => saveYouth(updated, { create: false, asAdmin: true }),
-          () => restoreItem(setYouthAthletes, personId, target)
-        )
-      }
-    } else {
-      const target = baseProfiles.find((p) => p.id === personId)
-      const updated = target ? applyPatch({ ...target, dependents: [] }) : undefined
-      setProfiles((prev) => prev.map((p) => (p.id === personId ? applyPatch(p) : p)))
-      if (updated) {
-        persist(
-          () => saveProfile(updated, { create: false, asAdmin: true }),
-          () => restoreItem(setProfiles, personId, target)
-        )
-      }
-    }
+    const youthTarget = isYouth ? youthAthletes.find((y) => y.id === personId) : undefined
+    const adultTarget = isYouth ? undefined : baseProfiles.find((p) => p.id === personId)
+    const prevStandings = trofeuSeasons.find((s) => s.season === season)?.athlete_standings
+    if (isYouth) setYouthAthletes((prev) => prev.map((y) => (y.id === personId ? applyPatch(y) : y)))
+    else setProfiles((prev) => prev.map((p) => (p.id === personId ? applyPatch(p) : p)))
     // Atualizar apenas na classificação da época correspondente (cada época tem o seu dorsal)
-    const nextSeasons = trofeuSeasons.map((s) =>
-      s.season !== season
-        ? s
-        : {
-            ...s,
-            athlete_standings: s.athlete_standings.map((st) =>
-              st.matched_profile_id === personId ? { ...st, dorsal: cleanDorsal || undefined } : st
-            ),
-          }
+    setTrofeuSeasons((prev) =>
+      prev.map((s) =>
+        s.season !== season
+          ? s
+          : {
+              ...s,
+              athlete_standings: s.athlete_standings.map((st) =>
+                st.matched_profile_id === personId ? { ...st, dorsal: cleanDorsal || undefined } : st
+              ),
+            }
+      )
     )
-    setTrofeuSeasons(nextSeasons)
-    const changedSeason = nextSeasons.find((s) => s.season === season)
-    if (changedSeason) {
-      const prevSeasons = trofeuSeasons
+    if (youthTarget || adultTarget) {
       persist(
-        () => saveTrofeuSeasons([changedSeason]),
-        () => setTrofeuSeasons(prevSeasons)
+        () => saveTrofeuDorsal({ personId, youth: isYouth, season, dorsal: cleanDorsal }),
+        () => {
+          if (isYouth) restoreItem(setYouthAthletes, personId, youthTarget)
+          else restoreItem(setProfiles, personId, adultTarget)
+          if (prevStandings) setTrofeuSeasons((prev) => prev.map((s) => (s.season === season ? { ...s, athlete_standings: prevStandings } : s)))
+        }
       )
     }
     showToast(cleanDorsal ? `Dorsal #${cleanDorsal} (${season}) associado.` : `Dorsal de ${season} removido.`)
@@ -2119,7 +2124,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       () => saveRace(updatedRace, { create: false }),
       () => restoreItem(setRaces, raceId, race)
     )
-    if (log.new_documents_found === 0) {
+    if (log?.new_documents_found === 0) {
       showToast(`Documentação de "${race.title}" verificada no site do Troféu (tudo atualizado).`, 'info')
     }
   }
