@@ -156,6 +156,20 @@ describe('computeVanAllocation', () => {
       expect(r.vehicles[1].passengers.map((x) => x.id)).toEqual([early.id])
     })
 
+    it('escolher veiculo nao passa a frente de quem pediu primeiro', () => {
+      const primeiro = reg({ created_at: '2030-01-01T01:00:00Z' })
+      const depois = reg({ created_at: '2030-01-01T05:00:00Z', vehicle_id: 'veh-1' })
+      const um = computeVanAllocation(race({ van_capacity: 1 }), [depois, primeiro])
+      expect(um.confirmedPassengers.map((x) => x.id)).toEqual([primeiro.id])
+      expect(um.waitlistPassengers.map((x) => x.id)).toEqual([depois.id])
+      // com lugar para três: o quarto fica à espera, mesmo tendo escolhido
+      const regs = [1, 2, 3].map((i) => reg({ created_at: `2030-01-01T0${i}:00:00Z` }))
+      const quarto = reg({ created_at: '2030-01-01T09:00:00Z', vehicle_id: 'v2' })
+      const r = computeVanAllocation(two(), [quarto, ...regs])
+      expect(r.waitlistPassengers.map((x) => x.id)).toEqual([quarto.id])
+      expect(r.availableSeats).toBe(0)
+    })
+
     it('veiculo escolhido cheio: passa para outro com vaga, nunca excede a lotacao', () => {
       const a = reg({ created_at: '2030-01-01T01:00:00Z', vehicle_id: 'v1' })
       const b = reg({ created_at: '2030-01-01T02:00:00Z', vehicle_id: 'v1' })

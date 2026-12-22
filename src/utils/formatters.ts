@@ -137,9 +137,13 @@ export function computeVanAllocation(
     buckets.set(v.id, [])
   }
 
+  // Quem tem lugar decide-se só pela ordem do pedido: escolher um veículo não passa à frente de ninguém
+  const totalSeats = configuredVehicles.reduce((acc, v) => acc + v.seats, 0)
+  const seated = vanRequesters.slice(0, totalSeats)
+
   const placedIds = new Set<string>()
-  // 1ª passagem: colocar primeiro quem escolheu explicitamente um veículo que ainda tem vaga
-  for (const reg of vanRequesters) {
+  // 1ª passagem: entre quem tem lugar, sentar primeiro quem escolheu um veículo que ainda tem vaga
+  for (const reg of seated) {
     if (!reg.vehicle_id) continue
     const vehicle = configuredVehicles.find((v) => v.id === reg.vehicle_id)
     const bucket = vehicle ? buckets.get(vehicle.id) : undefined
@@ -149,18 +153,16 @@ export function computeVanAllocation(
     }
   }
 
-  // 2ª passagem: distribuir restantes pedidos por ordem de chegada pelos lugares vagos
-  const waitlistPassengers: RaceRegistration[] = []
-  for (const reg of vanRequesters) {
+  // 2ª passagem: distribuir os restantes por ordem de chegada pelos lugares vagos
+  for (const reg of seated) {
     if (placedIds.has(reg.id)) continue
     const openVehicle = configuredVehicles.find((v) => (buckets.get(v.id)?.length || 0) < v.seats)
     if (openVehicle) {
       buckets.get(openVehicle.id)!.push(reg)
       placedIds.add(reg.id)
-    } else {
-      waitlistPassengers.push(reg)
     }
   }
+  const waitlistPassengers = vanRequesters.filter((r) => !placedIds.has(r.id))
 
   const vehicles: VehicleAllocation[] = configuredVehicles.map((vehicle) => {
     const passengers = buckets.get(vehicle.id) || []

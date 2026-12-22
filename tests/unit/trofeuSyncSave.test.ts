@@ -34,7 +34,7 @@ vi.mock('../../src/lib/supabaseClient', () => ({
   },
 }))
 
-const { saveTrofeuSync, saveTrofeuDorsal, saveProfile, saveEvent, saveRegistration, saveYouthGuardian, applyRegistrationAction } = await import('../../src/services/supabaseSyncService')
+const { saveTrofeuSync, saveTrofeuDorsal, saveProfile, saveEvent, saveRegistration, saveRegistrationByAdmin, saveYouthGuardian, applyRegistrationAction } = await import('../../src/services/supabaseSyncService')
 const { runTrofeuSync } = await import('../../src/services/trofeuSyncService')
 
 const log: TrofeuSyncLog = { id: 'l1', timestamp: '2026-12-22T10:00:00Z', trigger: 'manual_admin', races_created: 0, races_updated: 0, new_documents_found: 0, new_athletes_created: 0, summary: '' }
@@ -146,6 +146,18 @@ describe('ações de Gerir: só mudam o que a ação muda', () => {
   it('um atleta que muda a distância não desfaz a confirmação feita entretanto pelo admin', async () => {
     await saveRegistration(reg('1', { distance: '5 km' }), { create: false, asAdmin: false, before: reg('1') })
     expect(updates().map(cols)).toEqual([['distance']])
+  })
+  it('mudar o estado de uma inscrição cancelada entretanto não a volta a ativar', async () => {
+    const before = reg('1')
+    db.updated = []
+    db.rows.race_registrations = [reg('1', { status: 'cancelled' })]
+    const res = await saveRegistrationByAdmin({ ...before, status: 'enrolled_by_admin' }, before)
+    expect(updates()).toMatchObject([{ payload: { status: 'enrolled_by_admin' }, filters: ['id=1', 'status!=cancelled'] }])
+    expect(res).toMatchObject({ ok: true, data: { status: 'cancelled' } })
+    db.rows.race_registrations = []
+    expect(await saveRegistrationByAdmin({ ...before, bib_number: '9' }, before)).toEqual({ ok: true, data: null })
+    db.rows.race_registrations = [before]
+    expect(await saveRegistrationByAdmin({ ...before, bib_number: '9' }, before)).toMatchObject({ ok: false, kind: 'permission' })
   })
   it('reinscrever-se depois de cancelar grava a nova hora do pedido de lugar na carrinha', async () => {
     const before = reg('1', { status: 'cancelled', transport_mode: 'van_roundtrip', van_requested_at: '2026-12-01T10:00:00Z' })
