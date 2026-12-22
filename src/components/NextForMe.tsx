@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { REG_STATUS_LABELS } from '../types'
-import { startOfRegistration } from '../utils/escalaoStart'
+import { croquiTimesHold, startOfRegistration } from '../utils/escalaoStart'
 import { formatDayMonth, formatShortDate } from '../utils/formatters'
 import { raceDisplayTitle, tidyText } from '../utils/display'
 import type { NextItem } from '../utils/nextForMe'
@@ -39,7 +39,7 @@ export const NextForMe: React.FC<{ first: NextItem; then?: NextItem; desktop: bo
   // A hora da prova é a da primeira partida: com o croqui, usa-se também a da própria pessoa
   const startFor = (i: NextItem) => {
     const own = i.kind === 'race' ? i.regs.find((r) => !r.is_dependent || r.dependent_id === currentUser.id) : undefined
-    return i.kind === 'race' && own ? startOfRegistration(i.race.croqui_starts, own, currentUser.gender)?.time : undefined
+    return i.kind === 'race' && own && croquiTimesHold(i.race) ? startOfRegistration(i.race.croqui_starts, own, currentUser.gender)?.time : undefined
   }
   const myStart = startFor(first)
 
@@ -61,8 +61,8 @@ export const NextForMe: React.FC<{ first: NextItem; then?: NextItem; desktop: bo
           {myStart && <p className={`${text} font-bold text-[var(--hdr-fg)]`}>A tua partida é às {myStart}.</p>}
           {first.kind === 'race' && (
             <span className="flex flex-wrap gap-1.5">
-              {regLabels(first, currentUser.id).map((l) => (
-                <HeroTag key={l}>{l}</HeroTag>
+              {regLabels(first, currentUser.id).map((l, n) => (
+                <HeroTag key={`${n}-${l}`}>{l}</HeroTag>
               ))}
             </span>
           )}

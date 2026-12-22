@@ -23,7 +23,7 @@ import { isDistanceTbd, raceTime, raceTitleParts, tidyText } from '../utils/disp
 import { buildBibListPdf, buildBibRows } from '../utils/bibList'
 import { saveFile } from '../utils/saveFile'
 import { croquiSchedule, formatMeters, isDocNew, unmatchedMaps } from '../utils/croquiSchedule'
-import { distanceOptions, startForEscalao, startOfRegistration, suggestDistance } from '../utils/escalaoStart'
+import { croquiTimesHold, distanceOptions, startForEscalao, startOfRegistration, suggestDistance } from '../utils/escalaoStart'
 import { cancelNotice, raceChangeNotice } from '../utils/changeNotice'
 import { bibForName, buildBibIndex } from '../utils/stageSearch'
 import { PhotoSheet } from './PhotoZoom'
@@ -107,7 +107,13 @@ const vanStep = (race: Race, reg: RaceRegistration, van: ReturnType<typeof compu
 const registrationSteps = (race: Race, reg: RaceRegistration, van: ReturnType<typeof computeVanAllocation>, gender?: 'M' | 'F') => {
   const steps: Array<{ label: string; text: string; done: boolean }> = []
   const start = startOfRegistration(race.croqui_starts, reg, gender)
-  if (start) steps.push({ label: 'Partida', text: `às ${start.time}.`, done: true })
+  if (start && !croquiTimesHold(race)) {
+    steps.push({
+      label: 'Partida',
+      text: `a prova é às ${race.start_time.slice(0, 5)}. O croqui diz ${start.time} para a tua distância, mas é anterior à mudança de hora.`,
+      done: false,
+    })
+  } else if (start) steps.push({ label: 'Partida', text: `às ${start.time}.`, done: true })
   else if (race.start_time) {
     // Com várias partidas no croqui e sem saber qual é a da pessoa, a hora da prova é só a da primeira
     const many = (race.croqui_starts?.length ?? 0) > 1
@@ -275,7 +281,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
   }
   // Mudou a hora ou o local de saída da carrinha: propõe avisar a equipa
   const [notifyVan, setNotifyVan] = useState(true)
-  const vanChange = vehiclesSheetOpen && isAdminView ? raceChangeNotice(race, vehiclesDraftRace(), todayISO()) : null
+  const vanChange = vehiclesSheetOpen && isAdminView ? raceChangeNotice(race, vehiclesDraftRace(), new Date()) : null
 
   const saveVehiclesConfig = (e: React.FormEvent) => {
     e.preventDefault()
@@ -408,7 +414,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
   }
 
   const handleDelete = async () => {
-    const notice = isAdminView ? cancelNotice({ ...race, time: race.start_time }, todayISO()) : null
+    const notice = isAdminView ? cancelNotice({ ...race, time: race.start_time }, new Date()) : null
     const { ok, option } = await confirmWithOption({
       title: `Remover "${tidyText(race.title)}"?`,
       details: [
@@ -793,8 +799,8 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                   <span className="min-w-0">
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 t-body t-strong text-[var(--text-1)]">
                       {s.distance}
-                      {own.map((o) => (
-                        <Tag key={o.label} tone="info">{o.label}</Tag>
+                      {own.map((o, n) => (
+                        <Tag key={`${n}-${o.label}`} tone="info">{o.label}</Tag>
                       ))}
                     </span>
                     <span className="block t-small text-[var(--text-2)] break-words">{s.escaloes}</span>
@@ -1423,7 +1429,7 @@ const RegistrationRow: React.FC<{
   const [distance, setDistance] = useState(
     existing && distances.includes(existing.distance) ? existing.distance : suggestDistance(distances, race.croqui_starts, escalao, gender)
   )
-  const needsDistance = distances.length > 1 && !distance
+  const needsDistance = distances.length > 0 && !distance
   const [transport, setTransport] = useState<TransportMode>(existing?.transport_mode || defaultTransport)
   const [vehicleId, setVehicleId] = useState(existing?.vehicle_id || '')
   const [seats, setSeats] = useState(existing?.carpool_seats || 3)
@@ -1754,7 +1760,7 @@ const AdminEnroll: React.FC<{ race: Race; raceRegs: RaceRegistration[]; vehicles
     : person
     ? suggestDistance(distances, race.croqui_starts, person.escalao, person.gender)
     : ''
-  const needsDistance = distances.length > 1 && !distance
+  const needsDistance = distances.length > 0 && !distance
   const usesVanSeat = race.van_available && Boolean(TRANSPORT_LABELS[transport]?.usesVanSeat)
 
   const submit = () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { cancelNotice, eventChangeNotice, raceChangeNotice } from '../../src/utils/changeNotice'
 import { formatNoticeEvent, isNoticeEventPast, noticeEventDate, withoutLeadingDate } from '../../src/utils/noticeEventDate'
 
-const today = '2026-12-22'
+const today = new Date(2026, 11, 22, 20, 0)
 const e = { title: 'Treino longo', date: '2026-12-27', time: '09:00', location: 'Quinta da Marinha' }
 const r = { title: 'Corta-Mato', date: '2027-01-10', start_time: '09:30', location: 'Abóboda', van_available: true, van_departure_time: '08:15', van_departure_location: 'Sede' }
 
@@ -21,7 +21,9 @@ describe('avisar a equipa de uma alteração', () => {
   it('provas: partida, encontro e saída da carrinha', () => {
     expect(raceChangeNotice(r, { ...r, van_departure_time: '08:00' }, today)?.message).toBe('Saída da carrinha: era 08:15, passa a 08:00.')
     expect(raceChangeNotice(r, { ...r, meeting_time: '09:00' }, today)?.message).toBe('Hora de encontro: era por definir, passa a 09:00.')
-    expect(raceChangeNotice(r, { ...r, van_available: false, van_departure_time: undefined }, today)).toBeNull()
+    expect(raceChangeNotice(r, { ...r, van_available: false, van_departure_time: undefined }, today)?.message).toBe('Já não há carrinha do clube.')
+    expect(raceChangeNotice({ ...r, van_available: false }, r, today)?.message).toBe('Passa a haver carrinha do clube: sai às 08:15, Sede.')
+    expect(raceChangeNotice(r, { ...r, start_time: '09:30:00' }, today)).toBeNull()
   })
   it('cancelamento: mostra a data do evento em evidência e sai do Explorar depois de passar', () => {
     const n = cancelNotice(e, today)!
@@ -31,5 +33,8 @@ describe('avisar a equipa de uma alteração', () => {
     expect(withoutLeadingDate(n.message)).toBe('Quinta da Marinha. Já não se realiza.')
     expect(isNoticeEventPast(ev, new Date(2026, 11, 27, 9, 1))).toBe(true)
     expect(cancelNotice({ ...e, date: '2026-12-01' }, today)).toBeNull()
+    // apagar às 20:00 o treino das 08:00 do próprio dia não avisa ninguém
+    expect(cancelNotice({ ...e, date: '2026-12-22', time: '08:00' }, today)).toBeNull()
+    expect(cancelNotice({ ...e, date: '2026-12-22', time: '21:00' }, today)).not.toBeNull()
   })
 })

@@ -110,7 +110,7 @@ export const EventDetail: React.FC<{ event: TeamEvent; onBack: () => void }> = (
               size="sm"
               className="flex-1"
               onClick={async () => {
-                const notice = cancelNotice(event, todayISO())
+                const notice = cancelNotice(event, new Date())
                 const { ok, option } = await confirmWithOption({
                   title: `Remover "${title}"?`,
                   details: ['As presenças marcadas também são apagadas. Não dá para desfazer.'],

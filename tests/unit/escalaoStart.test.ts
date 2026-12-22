@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { splitList } from '../../src/utils/splitList'
 import { croquiDistances, parseCroquiStarts } from '../../supabase/functions/trofeu-sync/parse'
-import { distanceOptions, startForEscalao, startOfDistance, startOfRegistration, suggestDistance } from '../../src/utils/escalaoStart'
+import { croquiTimesHold, distanceOptions, startForEscalao, startOfDistance, startOfRegistration, suggestDistance } from '../../src/utils/escalaoStart'
 
 const starts = parseCroquiStarts(readFileSync(new URL('../fixtures/croqui-etapa1.txt', import.meta.url), 'utf8'))
 const { distances, children } = croquiDistances(starts)
@@ -41,6 +42,21 @@ describe('distância pré-escolhida pelo escalão (croqui real da etapa 1)', () 
   it('a partida da inscrição é a da distância escolhida; por confirmar, a do escalão', () => {
     expect(startOfRegistration(starts, { distance: '3,3 km às 10:20', escalao: 'Veteranos M40' }, 'M')?.time).toBe('10:20')
     expect(startOfRegistration(starts, { distance: 'A confirmar', escalao: 'Veteranos M40' }, 'M')?.time).toBe('09:30')
+  })
+  it('uma só distância de outro escalão jovem não se escolhe sozinha', () => {
+    expect(suggestDistance(['Sub-12: 650 m'], null, 'Iniciados (Sub-16)', 'M')).toBe('')
+    expect(suggestDistance(['Sub-12: 650 m'], null, 'Benjamins B (Sub-12)', 'M')).toBe('Sub-12: 650 m')
+    expect(suggestDistance(['A confirmar'], null, 'Iniciados (Sub-16)', 'M')).toBe('A confirmar')
+  })
+  it('se a hora da prova mudou depois do croqui, a hora por escalão deixa de valer', () => {
+    expect(croquiTimesHold({ start_time: '09:30:00', croqui_starts: starts })).toBe(true)
+    expect(croquiTimesHold({ start_time: '10:00', croqui_starts: starts })).toBe(false)
+    expect(croquiTimesHold({ start_time: '10:00', croqui_starts: null })).toBe(true)
+  })
+  it('editar uma prova não parte as distâncias decimais', () => {
+    expect(splitList(distances.join(', '))).toEqual(distances)
+    expect(splitList(children.join(', '))).toEqual(children)
+    expect(splitList('10 km,5 km; 21,1 km')).toEqual(['10 km', '5 km', '21,1 km'])
   })
   it('hora da partida do escalão e da distância inscrita', () => {
     expect(startForEscalao(starts, 'Veteranos F45', 'F')?.time).toBe('10:20')

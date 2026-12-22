@@ -41,7 +41,7 @@ export function startForEscalao<S extends CroquiStart>(starts: readonly S[] | nu
   const mine = parseEscalao(escalao)
   if (!mine) return undefined
   const hits = (starts ?? []).filter((s) =>
-    s.escaloes.split(',').some((part) => {
+    (s.escaloes ?? '').split(',').some((part) => {
       const listed = parseEscalao(part)
       return Boolean(listed && sameGroup(mine, listed, gender))
     })
@@ -58,7 +58,7 @@ export function startOfDistance<S extends CroquiStart>(starts: readonly S[] | nu
   if (time) return list.find((s) => s.time === time)
   const sub = parseEscalao(distance)
   if (sub?.kind === 'sub') {
-    return list.find((s) => s.escaloes.split(',').some((p) => { const g = parseEscalao(p); return g?.kind === 'sub' && g.age === sub.age }))
+    return list.find((s) => (s.escaloes ?? '').split(',').some((p) => { const g = parseEscalao(p); return g?.kind === 'sub' && g.age === sub.age }))
   }
   const same = list.filter((s) => formatMeters(s.meters) === distance.trim())
   return same.length === 1 ? same[0] : undefined
@@ -74,18 +74,32 @@ export function suggestDistance(
   escalao: string,
   gender?: Gender
 ): string {
-  if (options.length <= 1) return options[0] ?? ''
+  const me = parseEscalao(escalao)
+  if (options.length <= 1) {
+    // Uma só distância, mas de outro escalão jovem ("Sub-12: 650 m" para um Sub-16): não se escolhe pela pessoa
+    const only = parseEscalao(options[0] ?? '')
+    return me && only?.kind === 'sub' && (me.kind !== 'sub' || me.age !== only.age) ? '' : (options[0] ?? '')
+  }
   const mine = startForEscalao(starts, escalao, gender)
   if (mine) {
     const hits = options.filter((o) => startOfDistance(starts, o) === mine)
     if (hits.length === 1) return hits[0]
   }
-  const me = parseEscalao(escalao)
   if (me?.kind === 'sub') {
     const hits = options.filter((o) => { const g = parseEscalao(o); return g?.kind === 'sub' && g.age === me.age })
     if (hits.length === 1) return hits[0]
   }
   return ''
+}
+
+/**
+ * O croqui ainda diz a hora certa? Se o clube mudou a hora da prova depois do croqui, as horas por escalão deixam
+ * de se poder afirmar.
+ */
+export function croquiTimesHold(race: { start_time?: string | null; croqui_starts?: CroquiStart[] | null }): boolean {
+  const first = (race.croqui_starts ?? []).map((s) => s.time).sort()[0]
+  const time = (race.start_time ?? '').slice(0, 5)
+  return !first || !time || first === time
 }
 
 /** Partida de uma inscrição: a da distância inscrita; se ainda não se sabe qual é, a do escalão. */
