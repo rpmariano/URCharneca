@@ -107,6 +107,20 @@ export function getRaceVehicles(race: Race): RaceVehicle[] {
   return []
 }
 
+/**
+ * Hora que conta para a fila da carrinha ao alterar uma inscrição. Quem já tinha pedido lugar mantém a vez; quem só
+ * agora pede, ou tinha cancelado e volta a inscrever-se, vai para o fim. Mesma regra do servidor (set_van_requested_at).
+ */
+export function vanRequestTime(
+  existing: Pick<RaceRegistration, 'status' | 'transport_mode' | 'van_requested_at'>,
+  transport: RaceRegistration['transport_mode'],
+  now: string
+): string | undefined {
+  if (!TRANSPORT_LABELS[transport]?.usesVanSeat) return undefined
+  const keepsTurn = existing.status !== 'cancelled' && TRANSPORT_LABELS[existing.transport_mode]?.usesVanSeat
+  return (keepsTurn && existing.van_requested_at) || now
+}
+
 export function computeVanAllocation(
   race: Race,
   raceRegistrations: RaceRegistration[]
