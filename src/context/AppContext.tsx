@@ -62,6 +62,7 @@ import {
 import { clearTrofeuResultsCache } from '../services/trofeuResultsService'
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient'
 import { TRANSPORT_LABELS } from '../types'
+import { docsRefresh } from '../utils/trofeuRefresh'
 import { computeVanAllocation, formatShortDate, plural } from '../utils/formatters'
 import { todayISO } from '../utils/dates'
 import { relinkEventNotices, unlinkEventNotices } from '../utils/eventNoticeLinks'
@@ -1900,7 +1901,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       if (trigger === 'manual_admin') {
-        showToast(`Troféu sincronizado: ${result.log.summary}`)
+        showToast(`Troféu atualizado: ${result.log.summary}`)
       }
       // Documentos: a lista local é só de arranque; os verdadeiros vêm do site oficial
       if (isSupabaseConfigured && isAdminView) await syncDocsFromSite()
@@ -2126,13 +2127,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const refreshTrofeu = async () => {
     if (isSyncingTrofeu || isSyncingTrofeuResults) return
     try {
-      if (isAdminView) await syncTrofeuCascais('manual_admin')
-      else {
-        // O servidor só deixa um atleta procurar documentos de uma prova de cada vez: a próxima etapa
-        const next = races
-          .filter((r) => r.category === 'trofeu_cascais' && r.date >= todayISO())
-          .sort((a, b) => a.date.localeCompare(b.date))[0]
-        if (next) await checkRaceDocumentsNow(next.id)
+      const docs = docsRefresh({ admin: isAdminView, supabase: isSupabaseConfigured, races, today: todayISO() })
+      if (docs.from === 'demo') await syncTrofeuCascais('manual_admin')
+      else if (docs.from === 'server' && 'raceId' in docs) await checkRaceDocumentsNow(docs.raceId)
+      else if (docs.from === 'server') {
+        setIsSyncingTrofeu(true)
+        try {
+          await syncDocsFromSite()
+        } finally {
+          setIsSyncingTrofeu(false)
+        }
       }
     } finally {
       // Uma falha nos documentos não deixa a classificação por atualizar
