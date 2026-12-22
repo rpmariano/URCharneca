@@ -578,7 +578,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
     void syncTrofeuResults(true)
   }, [resultsState, isAdminView, seasonOpen, stageKey, syncTrofeuResults])
   // Atualizar à mão (qualquer membro com conta): depois da recolha, o efeito acima volta a ler a classificação
-  const canRefreshResults = canRefreshStageResults({
+  const canRefreshResults = Boolean(stageCode) && canRefreshStageResults({
     member: isAuthenticated,
     supabase: isSupabaseConfigured,
     seasonStatus: trofeuSeason?.status,
@@ -756,7 +756,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
             <Button variant="secondary" block onClick={openStageResults}>
               <Trophy className="w-4 h-4" aria-hidden="true" /> Ver classificação completa
             </Button>
-            {canRefreshResults && <RefreshStageResultsButton block />}
+            {canRefreshResults && <RefreshStageResultsButton block docsRaceId={isPast ? undefined : race.id} />}
           </section>
   ) : null
 
@@ -984,7 +984,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                   : 'Verificação automática 2 vezes por semana até à data da prova (procura croquis e regulamentos).'}
               </div>
               <div className="flex flex-wrap gap-2">
-                {/* Um só "Atualizar" por página: no dia da prova é o da classificação */}
+                {/* Um só "Atualizar" por página: no dia da prova é o da classificação, que procura também os documentos */}
                 {!isPast && !canRefreshResults && (
                   <Button
                     size="sm"
