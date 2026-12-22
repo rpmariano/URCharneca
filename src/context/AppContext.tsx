@@ -65,6 +65,7 @@ import { TRANSPORT_LABELS } from '../types'
 import { computeVanAllocation, formatShortDate } from '../utils/formatters'
 import { todayISO } from '../utils/dates'
 import { relinkEventNotices, unlinkEventNotices } from '../utils/eventNoticeLinks'
+import type { TeamNotice } from '../utils/changeNotice'
 import { isAdminOnlyNotice } from '../utils/noticeGroups'
 import { canDeleteChild, canRemoveGuardian, linkableChildren, type LinkableChild } from '../utils/childGuardianship'
 
@@ -183,8 +184,9 @@ interface AppContextValue {
   setYouthManagementMode: (childId: string, canSelfManage: boolean, emailOverride?: string) => ActionResult
   // Provas
   createRace: (race: NewRace) => Race
-  updateRace: (race: Race) => void
-  deleteRace: (raceId: string) => void
+  /** `notice`: comunicado à equipa, publicado só depois de a alteração ficar guardada (administradores) */
+  updateRace: (race: Race, notice?: TeamNotice) => void
+  deleteRace: (raceId: string, notice?: TeamNotice) => void
   registerForRace: (input: RegisterForRaceInput, opts?: { race?: Race }) => ActionResult
   cancelRegistration: (regId: string) => void
   /** Guarda (ou apaga, com '') a ligação para acompanhar em direto. Só o próprio, o responsável ou o admin; até ao dia da prova. */
@@ -204,8 +206,8 @@ interface AppContextValue {
   markAllBibsAtClubForRace: (raceId: string, pickupBy: string) => void
   // Treinos e eventos
   createEvent: (evt: NewEvent) => TeamEvent | null
-  updateEvent: (evt: TeamEvent) => void
-  deleteEvent: (eventId: string) => void
+  updateEvent: (evt: TeamEvent, notice?: TeamNotice) => void
+  deleteEvent: (eventId: string, notice?: TeamNotice) => void
   rsvpEvent: (eventId: string, status: 'going' | 'maybe' | 'not_going', note?: string) => void
   // Comunicados
   sendNotification: (notif: NewNotification) => void
@@ -1321,21 +1323,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return newRace
   }
 
-  const updateRace = (updated: Race) => {
+  /** Avisa a equipa de uma alteração ou cancelamento. Chamar só depois de o servidor aceitar a alteração. */
+  const announceChange = (notice: TeamNotice | undefined, link: { related_race_id?: string; related_event_id?: string } = {}) => {
+    if (!notice || !isAdminView) return
+    pushNotification({ ...notice, type: 'general', ...link })
+    showToast('Equipa avisada.')
+  }
+
+  const updateRace = (updated: Race, notice?: TeamNotice) => {
     if (!isAdminView && updated.created_by !== currentUser.id) {
       showToast('Só o autor ou um admin pode editar esta prova.', 'warning')
       return
     }
     const prevRace = races.find((r) => r.id === updated.id)
     setRaces((prev) => sortByDate(prev.map((r) => (r.id === updated.id ? updated : r)), 'start_time'))
-    persist(
+    persistThen(
       () => saveRace(updated, { create: false }),
-      () => restoreItem(setRaces, updated.id, prevRace)
+      () => restoreItem(setRaces, updated.id, prevRace),
+      () => announceChange(notice, { related_race_id: updated.id })
     )
     showToast('Prova atualizada.')
   }
 
-  const deleteRace = (raceId: string) => {
+  const deleteRace = (raceId: string, notice?: TeamNotice) => {
     const race = races.find((r) => r.id === raceId)
     if (!race) return
     if (!isAdminView && race.created_by !== currentUser.id) {
@@ -1348,13 +1358,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setRegistrations((prev) => prev.filter((reg) => reg.race_id !== raceId))
     setNotifications((prev) => prev.map((n) => (n.related_race_id === raceId ? { ...n, related_race_id: undefined } : n)))
     // Em modo configurado o servidor apaga as inscrições (cascade) e desliga os comunicados (set null)
-    persist(
+    persistThen(
       () => deleteRaceById(raceId),
       () => {
         restoreItem(setRaces, raceId, race)
         setRegistrations((prev) => [...prev, ...prevRegs.filter((r) => !prev.some((x) => x.id === r.id))])
         restoreItems(setNotifications, prevNotifs)
-      }
+      },
+      () => announceChange(notice)
     )
     showToast('Prova removida.', 'info')
   }
@@ -1698,30 +1709,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return newEvt
   }
 
-  const updateEvent = (evt: TeamEvent) => {
+  const updateEvent = (evt: TeamEvent, notice?: TeamNotice) => {
     if (!requireAdmin('editar eventos')) return
     const prevEvt = events.find((e) => e.id === evt.id)
     setEvents((prev) => sortByDate(prev.map((e) => (e.id === evt.id ? evt : e)), 'time'))
-    persist(
+    persistThen(
       () => saveEvent(evt, { create: false }),
-      () => restoreItem(setEvents, evt.id, prevEvt)
+      () => restoreItem(setEvents, evt.id, prevEvt),
+      () => announceChange(notice, { related_event_id: evt.id })
     )
     showToast('Evento atualizado.')
   }
 
-  const deleteEvent = (eventId: string) => {
+  const deleteEvent = (eventId: string, notice?: TeamNotice) => {
     if (!requireAdmin('remover eventos')) return
     const prevEvt = events.find((e) => e.id === eventId)
     const linkedNoticeIds = notifications.filter((n) => n.related_event_id === eventId).map((n) => n.id)
     setEvents((prev) => prev.filter((e) => e.id !== eventId))
     // Na base de dados a ligação fica a null (on delete set null); aqui faz-se o mesmo
     setNotifications((prev) => unlinkEventNotices(prev, eventId))
-    persist(
+    persistThen(
       () => deleteEventById(eventId),
       () => {
         if (prevEvt) restoreItem(setEvents, eventId, prevEvt)
         setNotifications((prev) => relinkEventNotices(prev, eventId, linkedNoticeIds))
-      }
+      },
+      () => announceChange(notice)
     )
     showToast('Evento removido.', 'info')
   }

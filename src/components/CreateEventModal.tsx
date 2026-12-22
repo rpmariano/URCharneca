@@ -5,6 +5,8 @@ import { Button, Field, Segmented, SheetHeader, Toggle, inputClass } from './ui'
 import type { TeamEvent, TeamEventType } from '../types'
 import { addDaysISO } from '../utils/formatters'
 import { todayISO } from '../utils/dates'
+import { eventChangeNotice } from '../utils/changeNotice'
+import { NotifyTeamToggle } from './NotifyTeamToggle'
 
 interface Props {
   event?: TeamEvent
@@ -28,6 +30,10 @@ export const CreateEventModal: React.FC<Props> = ({ event, defaultType = 'traini
   const [imageUrl, setImageUrl] = useState(event?.image_url || '')
   const [notify, setNotify] = useState(!editing)
 
+  const [notifyChange, setNotifyChange] = useState(true)
+  // Ao editar: se mudou o dia, a hora ou o local, propõe avisar a equipa (com o antes e o depois)
+  const change = event ? eventChangeNotice(event, { title: title.trim() || event.title, date, time, location: location.trim() }, new Date()) : null
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!title.trim() || !location.trim()) return
@@ -43,7 +49,7 @@ export const CreateEventModal: React.FC<Props> = ({ event, defaultType = 'traini
       image_url: imageUrl.trim() || undefined,
     }
     if (event) {
-      updateEvent({ ...event, ...payload })
+      updateEvent({ ...event, ...payload }, notifyChange && change ? change : undefined)
     } else {
       const created = createEvent(payload)
       if (created && notify) {
@@ -120,6 +126,8 @@ export const CreateEventModal: React.FC<Props> = ({ event, defaultType = 'traini
 
         <Toggle checked={requiresKit} onChange={setRequiresKit} label="Levar equipamento oficial" />
         {!editing && <Toggle checked={notify} onChange={setNotify} label="Publicar comunicado" hint="Avisa a equipa na página de comunicados." />}
+
+        <NotifyTeamToggle notice={change} checked={notifyChange} onChange={setNotifyChange} />
 
         <Button type="submit" block>
           {editing ? 'Guardar alterações' : 'Agendar'}

@@ -112,7 +112,7 @@ export const ProfilePage: React.FC = () => {
           onError={(m) => showToast(m, 'warning')}
         />
         <div className="min-w-0 flex-1 space-y-1.5">
-          <h2 className="t-title text-[var(--hdr-fg)]">{currentUser.name}</h2>
+          <h2 className="t-title text-[var(--hdr-fg)] break-words">{currentUser.name}</h2>
           <p className="text-[15px] text-[var(--hdr-fg)]">
             {currentUser.escalao} · {calculateAge(currentUser.birth_date)} anos
           </p>
@@ -134,7 +134,8 @@ export const ProfilePage: React.FC = () => {
           </div>
         </div>
         {(currentUser.dorsais_trofeu?.['2026/2027'] || currentUser.dorsal_trofeu) && (
-          <div className="bg-[#ffffff] text-[#0d1726] px-3 pt-1.5 pb-2 flex flex-col items-center shrink-0 min-w-[96px]">
+          // Telemóvel: linha própria por baixo do nome (ao lado, tapava apelidos como "Fernandes")
+          <div className="bg-[#ffffff] text-[#0d1726] px-3 pt-1.5 pb-2 flex items-center justify-between basis-full sm:basis-auto sm:flex-col shrink-0 min-w-[96px]">
             <span className="t-label t-strong" aria-hidden="true">Dorsal 26/27</span>
             <span className="t-num text-[30px] font-extrabold leading-tight" aria-hidden="true">{currentUser.dorsais_trofeu?.['2026/2027'] || currentUser.dorsal_trofeu}</span>
             <span className="sr-only">Dorsal do Troféu 2026/27: {currentUser.dorsais_trofeu?.['2026/2027'] || currentUser.dorsal_trofeu}</span>
@@ -268,7 +269,7 @@ export const ProfilePage: React.FC = () => {
             </div>
           )}
 
-          <div className={`grid gap-2 pt-1 ${canCreateChild(isAdminView) ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'}`}>
+          <div className="grid gap-2 pt-1 grid-cols-1 sm:grid-cols-2">
             {canCreateChild(isAdminView) && (
               <Button variant="secondary" size="sm" onClick={() => setSheet('child-new')}>
                 <Plus className="w-4 h-4" aria-hidden="true" /> Adicionar criança

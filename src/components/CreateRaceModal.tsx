@@ -7,6 +7,10 @@ import type { Race, RaceCategory, RaceVehicle } from '../types'
 import { CATEGORIA_LABELS } from '../types'
 import { addDaysISO, getRaceVehicles } from '../utils/formatters'
 import { todayISO } from '../utils/dates'
+import { splitList } from '../utils/splitList'
+import { raceChangeNotice } from '../utils/changeNotice'
+import { DistanceField } from './DistanceField'
+import { NotifyTeamToggle } from './NotifyTeamToggle'
 
 interface Props {
   /** Se definido, o formulário edita esta prova */
@@ -14,11 +18,6 @@ interface Props {
   onClose: () => void
 }
 
-const splitList = (v: string) =>
-  v
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)
 
 /** Formulário (bottom-sheet) para criar/editar uma prova; atletas só sugerem provas. Requer AppProvider. */
 export const CreateRaceModal: React.FC<Props> = ({ race, onClose }) => {
@@ -52,18 +51,22 @@ export const CreateRaceModal: React.FC<Props> = ({ race, onClose }) => {
   const [stage, setStage] = useState(race?.trophy_stage_number ? String(race.trophy_stage_number) : '')
   const [alsoRegister, setAlsoRegister] = useState(!editing && !isAdminView)
 
+  // "Também vou participar" com várias distâncias: a pessoa escolhe a sua
+  const [pickedDistance, setPickedDistance] = useState('')
+  const distanceList = splitList(distances)
+  const myDistance = distanceList.includes(pickedDistance) ? pickedDistance : distanceList.length === 1 ? distanceList[0] : ''
+  const [notifyChange, setNotifyChange] = useState(true)
+
   const showVan = isAdminView && category !== 'individual'
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!title.trim() || !location.trim()) return
+  const buildPayload = () => {
     const distList = splitList(distances)
     const cleanedVehicles =
       showVan && vanAvailable
         ? normalizeRaceVehiclesInput(vehicles.length > 0 ? vehicles : [createEmptyVehicle(0)])
         : []
     const totalSeats = cleanedVehicles.reduce((sum, v) => sum + v.seats, 0)
-    const payload = {
+    return {
       title: title.trim(),
       category,
       date,
@@ -87,9 +90,17 @@ export const CreateRaceModal: React.FC<Props> = ({ race, onClose }) => {
       open_to_children: openToChildren,
       children_distances: openToChildren ? splitList(childDistances) : undefined,
     }
+  }
+  // Ao editar: se mudou o dia, uma hora ou um local, propõe avisar a equipa (só administradores publicam comunicados)
+  const change = race && isAdminView ? raceChangeNotice(race, { ...race, ...buildPayload() }, new Date()) : null
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!title.trim() || !location.trim()) return
+    const payload = buildPayload()
 
     if (race) {
-      updateRace({ ...race, ...payload })
+      updateRace({ ...race, ...payload }, notifyChange && change ? change : undefined)
     } else {
       const created = createRace(payload)
       if (alsoRegister) {
@@ -100,7 +111,7 @@ export const CreateRaceModal: React.FC<Props> = ({ race, onClose }) => {
             athlete_name: currentUser.name,
             is_dependent: false,
             escalao: currentUser.escalao,
-            distance: created.distances[0],
+            distance: myDistance || created.distances[0],
             transport_mode: 'own_transport',
           },
           { race: created }
@@ -236,6 +247,9 @@ export const CreateRaceModal: React.FC<Props> = ({ race, onClose }) => {
         {!editing && (
           <Toggle checked={alsoRegister} onChange={setAlsoRegister} label="Também vou participar" hint="Fico já inscrito(a) nesta prova." />
         )}
+        {!editing && alsoRegister && <DistanceField options={distanceList} value={myDistance} onChange={setPickedDistance} />}
+
+        <NotifyTeamToggle notice={change} checked={notifyChange} onChange={setNotifyChange} />
 
         <Button type="submit" block>
           {editing ? 'Guardar alterações' : isAdminView ? 'Publicar prova' : 'Sugerir à equipa'}

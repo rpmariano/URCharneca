@@ -230,7 +230,7 @@ export const EventListItem: React.FC<{ event: TeamEvent; onOpen: () => void; sho
 }
 
 /** Três botões unidos de presença (Vou / Talvez / Não vou) para um treino ou evento. Requer AppProvider. */
-export const RsvpButtons: React.FC<{ event: TeamEvent; compact?: boolean }> = ({ event }) => {
+export const RsvpButtons: React.FC<{ event: TeamEvent; compact?: boolean; /** Os três a toda a largura */ fill?: boolean }> = ({ event, fill = false }) => {
   const { currentUser, rsvpEvent } = useApp()
   const mine = event.attendees.find((a) => a.athlete_id === currentUser.id)?.status
   const past = event.date < todayISO()
@@ -240,7 +240,7 @@ export const RsvpButtons: React.FC<{ event: TeamEvent; compact?: boolean }> = ({
     { value: 'not_going' as const, label: 'Não vou' },
   ]
   return (
-    <div className="pill-row" role="group" aria-label="A tua presença">
+    <div className={`pill-row ${fill ? '!grid grid-cols-3' : ''}`} role="group" aria-label="A tua presença">
       {opts.map((o) => {
         const on = mine === o.value
         return (

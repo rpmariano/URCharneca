@@ -188,7 +188,7 @@ export const Button: React.FC<
   React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: 'sm' | 'md' | 'lg'; block?: boolean }
 > = ({ variant = 'primary', size = 'md', block, className = '', type = 'button', ...rest }) => {
   const base =
-    'inline-flex items-center justify-center gap-2 t-strong pressable disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap'
+    'inline-flex items-center justify-center gap-2 t-strong pressable disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap [&>svg]:shrink-0'
   const sizes = size === 'sm' ? 't-small px-4 min-h-11' : size === 'lg' ? 'text-[17px] px-6 min-h-[54px]' : 'text-[16px] px-5 min-h-12'
   const variants: Record<ButtonVariant, string> = {
     primary: 'bg-[var(--run)] text-[var(--on-accent)] hover:enabled:bg-[var(--run-deep)]',

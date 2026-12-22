@@ -15,8 +15,8 @@ export function formatMeters(m: number): string {
 }
 
 /** Escalões do croqui em texto legível: "SUB 20 M, SENIORES F" -> "Sub-20 M, Seniores F". */
-export function tidyEscaloes(raw: string): string {
-  return raw
+export function tidyEscaloes(raw: string | null | undefined): string {
+  return (raw ?? '')
     .split(',')
     .map((p) =>
       p

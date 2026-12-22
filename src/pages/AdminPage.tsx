@@ -28,6 +28,8 @@ import { BIB_STATUS_LABELS, EVENT_TYPE_LABELS, REG_STATUS_LABELS, TRANSPORT_LABE
 import type { RegistrationBulkAction } from '../context/AppContext'
 import { calculateAge, countSeasonStages, formatShortDate, plural } from '../utils/formatters'
 import { seasonOf, todayISO } from '../utils/dates'
+import { suggestDistance } from '../utils/escalaoStart'
+import { DistanceField } from '../components/DistanceField'
 import { raceDisplayTitle, tidyText } from '../utils/display'
 import { openCreateEvent, openCreateRace } from '../utils/appEvents'
 import { DataTable, type Column } from '../layout/DataTable'
@@ -839,11 +841,23 @@ const EnrollInRace: React.FC<{ athlete: AthleteProfile }> = ({ athlete }) => {
   const available = races.filter(
     (r) => r.date >= today && !registrations.some((x) => x.race_id === r.id && !x.is_dependent && x.athlete_id === athlete.id)
   )
+  // A distância segue o escalão do atleta (croqui); sem certeza, é preciso escolhê-la
+  const chosen = races.find((r) => r.id === raceId)
+  const [picked, setPicked] = useState('')
+  const options = chosen?.distances ?? []
+  const distance = options.includes(picked) ? picked : suggestDistance(options, chosen?.croqui_starts, athlete.escalao, athlete.gender)
   if (available.length === 0) return null
   return (
-    <div className="flex gap-2 items-end">
-      <Field label="Inscrever em prova" className="flex-1 min-w-0">
-        <select className={inputClass} value={raceId} onChange={(e) => setRaceId(e.target.value)}>
+    <div className="space-y-3">
+      <Field label="Inscrever em prova">
+        <select
+          className={inputClass}
+          value={raceId}
+          onChange={(e) => {
+            setRaceId(e.target.value)
+            setPicked('')
+          }}
+        >
           <option value="">Escolher prova…</option>
           {available.map((r) => (
             <option key={r.id} value={r.id}>
@@ -852,8 +866,11 @@ const EnrollInRace: React.FC<{ athlete: AthleteProfile }> = ({ athlete }) => {
           ))}
         </select>
       </Field>
+      {chosen && (
+        <DistanceField options={options} value={distance} onChange={setPicked} starts={chosen.croqui_starts} escalao={athlete.escalao} gender={athlete.gender} />
+      )}
       <Button
-        disabled={!raceId}
+        disabled={!raceId || (options.length > 0 && !distance)}
         onClick={() => {
           const race = races.find((r) => r.id === raceId)
           if (!race) return
@@ -864,7 +881,7 @@ const EnrollInRace: React.FC<{ athlete: AthleteProfile }> = ({ athlete }) => {
             athlete_name: athlete.name,
             is_dependent: false,
             escalao: athlete.escalao,
-            distance: race.distances[0],
+            distance,
             transport_mode: transport,
           })
           setRaceId('')

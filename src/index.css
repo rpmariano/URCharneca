@@ -742,6 +742,15 @@ textarea:focus-visible {
   cursor: pointer;
   transition: color 150ms, border-color 150ms;
 }
+/* Telemóveis estreitos: os quatro separadores do Explorar cabem inteiros ("Eventos" ficava cortado) */
+@media (max-width: 400px) {
+  .line-tabs {
+    gap: 14px;
+  }
+  .line-tab {
+    font-size: 16px;
+  }
+}
 .line-tab:hover {
   color: var(--hdr-fg);
 }
@@ -785,6 +794,21 @@ textarea:focus-visible {
   background: var(--run);
   border-color: var(--run);
   color: #ffffff;
+}
+/* Sobre o bloco azul: contorno branco; o escolhido fica branco com texto azul */
+.on-blue .pill {
+  border-color: #ffffff;
+  color: #ffffff;
+}
+@media (hover: hover) {
+  .on-blue .pill:not([aria-pressed='true'], [aria-checked='true']):hover:enabled {
+    background: rgba(255, 255, 255, 0.15);
+  }
+}
+.on-blue .pill.pill:is([aria-pressed='true'], [aria-checked='true']) {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #004c94;
 }
 @media (prefers-reduced-motion: reduce) {
   .line-tab,

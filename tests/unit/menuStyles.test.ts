@@ -16,3 +16,23 @@ describe('botões dos submenus (.pill)', () => {
     expect(css.lastIndexOf('@media (hover: hover)', hoverAt)).toBeGreaterThan(css.indexOf('.pill {'))
   })
 })
+
+const read = (p: string) => readFileSync(new URL(`../../src/${p}`, import.meta.url), 'utf8')
+
+describe('erros visíveis corrigidos (auditoria de dezembro de 2026)', () => {
+  it('os ícones dos botões não encolhem quando o texto é comprido', () => {
+    expect(read('components/ui.tsx')).toMatch(/whitespace-nowrap \[&>svg\]:shrink-0/)
+  })
+  it('no telemóvel os separadores do Explorar ficam mais juntos, para "Eventos" caber', () => {
+    const at = css.indexOf('@media (max-width: 400px)')
+    expect(at).toBeGreaterThan(css.indexOf('.line-tabs {'))
+    expect(css.slice(at, at + 160)).toMatch(/\.line-tabs \{\s*gap: 14px/)
+  })
+  it('no telemóvel o dorsal do Perfil tem linha própria e não tapa o apelido', () => {
+    expect(read('pages/ProfilePage.tsx')).toMatch(/basis-full sm:basis-auto/)
+  })
+  it('uma prova ou treino já passado não convida a ser o primeiro', () => {
+    expect(read('components/RaceDetail.tsx')).toMatch(/isPast \? 'Ninguém da equipa se inscreveu/)
+    expect(read('components/EventDetail.tsx')).toMatch(/past \? 'Ninguém marcou presença/)
+  })
+})
