@@ -64,7 +64,7 @@ import { clearTrofeuResultsCache } from '../services/trofeuResultsService'
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient'
 import { TRANSPORT_LABELS } from '../types'
 import { docsRefresh } from '../utils/trofeuRefresh'
-import { computeVanAllocation, formatShortDate, plural } from '../utils/formatters'
+import { computeVanAllocation, formatShortDate, plural, vanRequestTime } from '../utils/formatters'
 import { todayISO } from '../utils/dates'
 import { relinkEventNotices, unlinkEventNotices } from '../utils/eventNoticeLinks'
 import type { TeamNotice } from '../utils/changeNotice'
@@ -1451,14 +1451,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const wantsVan = TRANSPORT_LABELS[transport]?.usesVanSeat
     if (existing) {
-      const hadVan = TRANSPORT_LABELS[existing.transport_mode]?.usesVanSeat
       const updatedReg: RaceRegistration = {
         ...existing,
         distance: input.distance,
         transport_mode: transport,
         vehicle_id: wantsVan ? input.vehicle_id : undefined,
-        // a fila da carrinha conta a partir do momento em que se pede lugar
-        van_requested_at: wantsVan ? (hadVan && existing.van_requested_at ? existing.van_requested_at : new Date().toISOString()) : undefined,
+        van_requested_at: vanRequestTime(existing, transport, new Date().toISOString()),
         carpool_seats: input.carpool_seats,
         bib_number: trofeuDorsal ? trofeuDorsal : existing.bib_number,
         bib_status: trofeuDorsal && existing.bib_status === 'pending' ? 'delivered' : existing.bib_status,
