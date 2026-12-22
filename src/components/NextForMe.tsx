@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { REG_STATUS_LABELS } from '../types'
-import { croquiTimesHold, startOfRegistration } from '../utils/escalaoStart'
+import { croquiTimesHold, startDoubt, startOfRegistration } from '../utils/escalaoStart'
 import { formatDayMonth, formatShortDate } from '../utils/formatters'
 import { raceDisplayTitle, tidyText } from '../utils/display'
 import type { NextItem } from '../utils/nextForMe'
@@ -39,9 +39,13 @@ export const NextForMe: React.FC<{ first: NextItem; then?: NextItem; desktop: bo
   // A hora da prova é a da primeira partida: com o croqui, usa-se também a da própria pessoa
   const startFor = (i: NextItem) => {
     const own = i.kind === 'race' ? i.regs.find((r) => !r.is_dependent || r.dependent_id === currentUser.id) : undefined
-    return i.kind === 'race' && own && croquiTimesHold(i.race) ? startOfRegistration(i.race.croqui_starts, own, currentUser.gender)?.time : undefined
+    return i.kind === 'race' && own ? startOfRegistration(i.race.croqui_starts, own, currentUser.gender)?.time : undefined
   }
+  // Croqui e hora da prova não batem certo: mostram-se as duas, para ninguém chegar depois da partida
+  const inDoubt = (i: NextItem) => i.kind === 'race' && !croquiTimesHold(i.race)
   const myStart = startFor(first)
+  const thenStart = then && startFor(then)
+  const thenTime = then && (thenStart && inDoubt(then) ? `${then.time.slice(0, 5)} (croqui: ${thenStart})` : (thenStart ?? then.time.slice(0, 5)))
 
   return (
     <section aria-labelledby="next-for-me-h" className={`block-blue on-blue ${desktop ? 'px-10 pt-7 pb-8 mt-6 mx-0' : 'px-5 pt-4 pb-5'}`}>
@@ -58,7 +62,7 @@ export const NextForMe: React.FC<{ first: NextItem; then?: NextItem; desktop: bo
             </strong>
             . {placeOf(first)}
           </p>
-          {myStart && <p className={`${text} font-bold text-[var(--hdr-fg)]`}>A tua partida é às {myStart}.</p>}
+          {myStart && <p className={`${text} font-bold text-[var(--hdr-fg)]`}>{inDoubt(first) ? `Atenção: ${startDoubt(myStart, first.time)}` : `A tua partida é às ${myStart}.`}</p>}
           {first.kind === 'race' && (
             <span className="flex flex-wrap gap-1.5">
               {regLabels(first, currentUser.id).map((l, n) => (
@@ -96,7 +100,7 @@ export const NextForMe: React.FC<{ first: NextItem; then?: NextItem; desktop: bo
         >
           <span className="flex-1 min-w-0">
             <span className="block font-bold">
-              Depois, {Number(formatDayMonth(then.date).day)} {formatDayMonth(then.date).month.toLowerCase()} às {startFor(then) ?? then.time.slice(0, 5)}: {titleOf(then)}
+              Depois, {Number(formatDayMonth(then.date).day)} {formatDayMonth(then.date).month.toLowerCase()} às {thenTime}: {titleOf(then)}
             </span>
             {then.kind === 'race' && <span className="block">{regLabels(then, currentUser.id).join(' · ')}</span>}
           </span>
