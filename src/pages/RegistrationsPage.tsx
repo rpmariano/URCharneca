@@ -204,7 +204,7 @@ export const RegistrationsPage: React.FC = () => {
 
       {/* Filtro por pessoa: botões retos por baixo do bloco azul, como os submenus do Explorar */}
       {entries.length > 0 && people.length > 1 && (
-        <div className="-mx-5 !mt-0 px-5 py-3 border-b border-[var(--rule)]">
+        <div className="!mt-0 py-3 border-b border-[var(--rule)]">
           <Segmented label="Filtrar por pessoa" value={person} onChange={setPerson} options={personOptions} />
         </div>
       )}

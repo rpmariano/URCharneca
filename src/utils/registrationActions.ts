@@ -47,3 +47,10 @@ export function actionPatch(action: RegistrationAction, pickupBy: string): Parti
   if (action === 'bib_at_club') return { bib_status: 'at_club', bib_pickup_by: pickupBy }
   return { bib_status: 'delivered' }
 }
+
+/** Quem, nesta janela, ainda não tem inscrição: "Ainda sem inscrição: tu e Tomás." Vazio se estão todos inscritos. */
+export function unregisteredText(self: boolean, children: readonly string[]): string {
+  const names = [...(self ? ['tu'] : []), ...children.map((n) => n.split(' ')[0])]
+  if (names.length === 0) return ''
+  return `Ainda sem inscrição: ${names.length > 1 ? `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}` : names[0]}.`
+}

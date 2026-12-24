@@ -94,8 +94,6 @@ const BAR_STYLE: React.CSSProperties = {
   color: 'var(--hdr-fg)',
   paddingTop: 'env(safe-area-inset-top, 0px)',
 }
-/** `text-wrap: pretty` global dos parágrafos anula o nowrap do `truncate`: força-o aqui. */
-const NOWRAP: React.CSSProperties = { textWrap: 'nowrap' }
 
 /**
  * Bloco azul fixo (sticky) no topo de cada ecrã: título em Archivo condensada, ações e o emblema à direita.
@@ -169,7 +167,8 @@ export const AppHeader: React.FC<{
 
 /**
  * Barra fixa dos detalhes de prova/evento: "Voltar" à esquerda, partilhar e emblema à direita.
- * O título aparece na barra depois de o topo da página (`.detail-hero`) sair do ecrã.
+ * O título aparece na barra depois de o topo da página (`.detail-hero`) sair do ecrã; no telemóvel, "Voltar" fica então
+ * só com a seta e o emblema sai, para o título se ler inteiro.
  * `overlay` mantém-se por compatibilidade (já não há capa por baixo).
  */
 export const DetailBar: React.FC<{
@@ -199,13 +198,12 @@ export const DetailBar: React.FC<{
           className="min-h-11 pl-2 pr-3 flex items-center gap-1.5 shrink-0 text-[15px] t-strong text-[var(--hdr-fg)] hover:underline underline-offset-4 cursor-pointer"
         >
           <ChevronLeft className="w-5 h-5" strokeWidth={2.5} aria-hidden="true" />
-          Voltar
+          <span className={scrolled ? 'max-lg:sr-only' : ''}>Voltar</span>
         </button>
         <p
-          className={`flex-1 min-w-0 truncate font-display text-[20px] leading-none font-extrabold [font-stretch:75%] text-[var(--hdr-fg)] transition-opacity duration-150 ${
+          className={`flex-1 min-w-0 line-clamp-2 break-words lg:line-clamp-1 font-display text-[20px] leading-none font-extrabold [font-stretch:75%] text-[var(--hdr-fg)] transition-opacity duration-150 ${
             scrolled ? 'opacity-100' : 'opacity-0'
           }`}
-          style={NOWRAP}
           aria-hidden="true"
         >
           {title}
@@ -214,7 +212,9 @@ export const DetailBar: React.FC<{
           <Share2 className="w-5 h-5" aria-hidden="true" />
         </HeaderButton>
         <CalendarButton />
-        <HeaderEmblem />
+        <span className={scrolled ? 'max-lg:hidden' : ''}>
+          <HeaderEmblem />
+        </span>
       </div>
     </header>
   )

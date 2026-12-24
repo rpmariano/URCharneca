@@ -1,5 +1,6 @@
 import type { Race, RaceRegistration, TransportMode } from '../types'
 import { TRANSPORT_LABELS } from '../types'
+import { tidyText } from './display'
 import { computeVanAllocation, vanRequestTime, type VanAllocationResult } from './formatters'
 
 /** Formas de ir a uma prova. Uma criança não leva carro, por isso não pode dar boleia. */
@@ -29,25 +30,35 @@ export function transportLabel(mode: TransportMode, aboutChild = false): string 
   return TRANSPORT_LABELS[mode].label
 }
 
-const HELP: Record<TransportMode, string> = {
+const HELP: Record<Exclude<TransportMode, 'meeting_point' | 'own_transport'>, string> = {
   van_roundtrip: 'Vais e voltas na carrinha do clube. Os lugares são dados por ordem de inscrição; os restantes ficam em lista de espera.',
   van_return_only: 'Vais por ti e voltas na carrinha do clube (ocupa um lugar).',
-  own_transport: 'Tratas tu do transporte: não ocupas lugar na carrinha.',
-  meeting_point: 'Encontras a equipa no ponto de encontro da prova, à hora combinada.',
   carpool_offer: 'Vais de carro e levas colegas: indica os lugares livres.',
   carpool_need: 'Precisas de boleia de um colega: aparece na lista de quem pede boleia.',
 }
 
-const CHILD_HELP: Partial<Record<TransportMode, string>> = {
+const CHILD_HELP: Partial<typeof HELP> = {
   van_roundtrip: 'Vai e volta na carrinha do clube. Os lugares são dados por ordem de inscrição; os restantes ficam em lista de espera.',
   van_return_only: 'Vai contigo e volta na carrinha do clube (ocupa um lugar).',
-  own_transport: 'Tratas tu do transporte: não ocupa lugar na carrinha.',
-  meeting_point: 'Encontra a equipa no ponto de encontro da prova, à hora combinada.',
   carpool_need: 'Precisa de boleia de um colega: aparece na lista de quem pede boleia.',
 }
 
-/** O que a opção escolhida significa. */
-export const transportHelp = (mode: TransportMode, aboutChild = false): string => (aboutChild && CHILD_HELP[mode]) || HELP[mode]
+/** Hora e local do encontro, ou o que ainda falta marcar. */
+function meetingHelp(race: Pick<Race, 'meeting_point' | 'meeting_time'>, aboutChild: boolean): string {
+  const time = race.meeting_time?.slice(0, 5)
+  const place = tidyText(race.meeting_point).trim().replace(/\.$/, '')
+  if (!time && !place) return 'O encontro ainda não está marcado. A hora e o local aparecem na página da prova.'
+  const when = time ? `${aboutChild ? 'Encontra' : 'Encontras'} a equipa às ${time}.` : 'A hora do encontro ainda não está marcada.'
+  return `${when} ${place ? `Local: ${place}.` : 'O local ainda não está marcado.'}`
+}
+
+/** O que a opção escolhida significa nesta prova. */
+export function transportHelp(mode: TransportMode, race: Pick<Race, 'van_available' | 'meeting_point' | 'meeting_time'>, aboutChild = false): string {
+  if (mode === 'meeting_point') return meetingHelp(race, aboutChild)
+  // Só se fala da carrinha quando há uma
+  if (mode === 'own_transport') return race.van_available ? `Tratas tu do transporte: não ${aboutChild ? 'ocupa' : 'ocupas'} lugar na carrinha.` : 'Tratas tu do transporte.'
+  return (aboutChild && CHILD_HELP[mode]) || HELP[mode]
+}
 
 /** Lugar na lista de espera da carrinha (1 = o próximo a subir); 0 se não está à espera. */
 export const vanWait = (van: VanAllocationResult, regId: string): number =>

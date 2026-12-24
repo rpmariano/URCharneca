@@ -1,3 +1,5 @@
+import { getDaysFromReference } from './dates'
+
 /**
  * Ligações de acompanhamento em direto (Strava Beacon, Garmin LiveTrack, partilha de localização do Google Maps...).
  * A localização em direto do WhatsApp não serve: é partilhada dentro de uma conversa e não gera ligação.
@@ -78,4 +80,10 @@ export function canEditRegistrationTracking(
 ): boolean {
   if (isAdmin || reg.athlete_id === userId) return true
   return reg.dependent_id === userId || childGuardianIds.includes(userId)
+}
+
+/** A ligação em direto cria-se no dia da prova: o botão só aparece de véspera, em vez de semanas antes. */
+export const canStartTracking = (raceDate: string, today: string): boolean => {
+  const days = getDaysFromReference(raceDate, today)
+  return days === 0 || days === 1
 }

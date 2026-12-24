@@ -2,7 +2,8 @@ import React, { useEffect, useId, useRef, useState } from 'react'
 import { Globe, MapPin } from 'lucide-react'
 import type { RaceRegistration } from '../types'
 import { useApp } from '../context/AppContext'
-import { canEditRegistrationTracking, trackingServiceName } from '../utils/tracking'
+import { todayISO } from '../utils/dates'
+import { canEditRegistrationTracking, canStartTracking, trackingServiceName } from '../utils/tracking'
 import { Button, SectionTitle, inputClass } from './ui'
 import { PersonAvatar } from './PersonAvatar'
 
@@ -26,7 +27,7 @@ const TrackingLink: React.FC<{ url: string; label: string }> = ({ url, label }) 
  * A ligação vem de uma app de partilha (Strava Beacon, Garmin LiveTrack, Google Maps) e costuma ser
  * criada no dia da prova, por isso não depende do prazo de inscrição.
  */
-export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean }> = ({ reg, isChild }) => {
+export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean; raceDate: string }> = ({ reg, isChild, raceDate }) => {
   const { setRegistrationTracking, showToast, currentUser, isAdminView, youthAthletes } = useApp()
   const [open, setOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -143,6 +144,8 @@ export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean 
       </div>
     )
   }
+
+  if (!canStartTracking(raceDate, todayISO())) return null
 
   return (
     <div ref={wrapRef} tabIndex={-1} role="group" aria-label={`Ligação em direto de ${who}`} className="pl-[60px]">

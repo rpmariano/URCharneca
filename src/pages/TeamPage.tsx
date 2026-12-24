@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Phone } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { AppHeader } from '../components/AppHeader'
+import { CallButton } from '../components/CallButton'
 import { PhotoSheet } from '../components/PhotoZoom'
 import { Avatar, EmptyState, Segmented } from '../components/ui'
 import { fetchTeamDirectory } from '../services/teamService'
 import { seasonOf, todayISO } from '../utils/dates'
-import { extraNickname, matchesMember, memberDorsal, telHref, type TeamMember } from '../utils/teamDirectory'
+import { extraNickname, matchesMember, memberDorsal, type TeamMember } from '../utils/teamDirectory'
 import { plural } from '../utils/formatters'
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'demo' } | { status: 'ready'; members: TeamMember[] }
@@ -72,7 +72,7 @@ export const TeamPage: React.FC = () => {
   return (
     <div className="page-read px-5 pb-28 space-y-5">
       <AppHeader title="Equipa" className="-mx-5">
-        <div className="px-5 pt-1 pb-5">
+        <div className="px-5 pt-1 pb-5 lg:max-w-[50%]">
           <label className="flex flex-col gap-1.5 min-w-0">
             <span className="t-small t-strong text-[var(--hdr-fg)]">Pesquisar</span>
             <input
@@ -90,7 +90,7 @@ export const TeamPage: React.FC = () => {
       </AppHeader>
 
       {/* Atletas / Crianças: botões retos por baixo do bloco azul, como os outros submenus */}
-      <div className="-mx-5 !mt-0 px-5 py-3 border-b border-[var(--rule)]">
+      <div className="!mt-0 py-3 border-b border-[var(--rule)]">
         <Segmented
           label="Grupo"
           value={group}
@@ -149,15 +149,7 @@ export const TeamPage: React.FC = () => {
                     </span>
                   </ZoomTarget>
                   {m.phone ? (
-                    <a
-                      href={telHref(m.phone)}
-                      className="min-h-11 min-w-11 px-2.5 sm:px-3 inline-flex items-center justify-center gap-1.5 border-2 border-[var(--text-1)] t-small t-strong text-[var(--text-1)] whitespace-nowrap pressable"
-                      aria-label={`Ligar a ${m.name}, ${m.phone}`}
-                    >
-                      <Phone className="w-5 h-5 sm:w-4 sm:h-4" aria-hidden="true" />
-                      {/* No telemóvel só o ícone: o número tirava espaço ao nome e aparece ao tocar */}
-                      <span className="t-num hidden sm:inline">{m.phone}</span>
-                    </a>
+                    <CallButton name={m.name} phone={m.phone} />
                   ) : (
                     <span className="t-small text-[var(--text-3)] hidden sm:inline">{m.kind === 'child' ? '' : 'Sem telefone'}</span>
                   )}
