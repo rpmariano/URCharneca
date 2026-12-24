@@ -20,7 +20,7 @@ const gendersOf = (text: string): Gender[] => {
 /** Lê um escalão da ficha ("Veteranos M40", "Juvenis (Sub-18)") ou do croqui ("M40", "SUB16 M/F", "SENIORES F"). */
 export function parseEscalao(text: string): Group | null {
   const t = text.trim()
-  const sub = /\bsub\s*-?\s*(\d{2})\b/i.exec(t)
+  const sub = /\bsub\s*-?\s*(\d{1,2})\b/i.exec(t)
   if (sub) return { kind: 'sub', age: Number(sub[1]), genders: gendersOf(t.slice(sub.index + sub[0].length)) }
   const vet = /\b([MF])\s*(\d{2})\b\s*(\+)?/i.exec(t)
   if (vet) return { kind: 'vet', age: Number(vet[2]), genders: [vet[1].toUpperCase() as Gender], open: Boolean(vet[3]) }

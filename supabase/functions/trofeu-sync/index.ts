@@ -447,7 +447,8 @@ async function handleDocs(db: Db, raceId: string | undefined, scanAhead: number,
         // As distâncias só se reescrevem com um croqui novo ou se ainda estão por definir (respeita correções à mão)
         if (rewriteDistances) {
           patch.distances = dist.distances
-          patch.children_distances = dist.children.length > 0 ? dist.children : null
+          // Sem partidas jovens fica a lista vazia: a coluna não aceita null e a gravação da etapa falhava inteira
+          patch.children_distances = dist.children
           distancesSet.push({ race_id: race.id, stage: race.trophy_stage_number, distances: dist.distances, children: dist.children })
         }
         patch.croqui_starts = dist.starts

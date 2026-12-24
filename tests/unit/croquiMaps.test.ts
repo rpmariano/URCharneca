@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { extractPdfJpegs } from '../../supabase/functions/trofeu-sync/parse'
+import { croquiDistances, extractPdfJpegs } from '../../supabase/functions/trofeu-sync/parse'
 import { croquiSchedule, unmatchedMaps } from '../../src/utils/croquiSchedule'
 
 const enc = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0))
@@ -55,5 +55,12 @@ describe('trofeu-sync: o croqui não estraga distâncias corrigidas à mão', ()
     expect(src).toContain('const rewriteDistances = freshCroqui || isPlaceholderDistances(race.distances)')
     expect(src).toMatch(/if \(rewriteDistances\) \{\s*patch\.distances = dist\.distances/)
     expect(src).toContain('const noMaps = race.course_maps == null')
+  })
+  it('um croqui só com partidas de adultos grava uma lista vazia: a coluna children_distances não aceita null', () => {
+    const adults = croquiDistances([{ time: '09:30', meters: 6200, escaloes: 'SENIORES M, M40' }])
+    expect(adults).toEqual({ distances: ['6,2 km às 09:30'], children: [] })
+    const src = readFileSync('supabase/functions/trofeu-sync/index.ts', 'utf8')
+    const written = [...src.matchAll(/children_distances\s*[=:]\s*(.+)/g)].map((m) => m[1].trim())
+    expect(written).toEqual(['dist.children'])
   })
 })
