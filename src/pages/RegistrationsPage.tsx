@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import type { ActivityKind } from '../types'
 import { REG_STATUS_LABELS, TRANSPORT_LABELS } from '../types'
+import { computeVanAllocation } from '../utils/formatters'
+import { vanWait } from '../utils/transport'
 import { todayISO } from '../utils/dates'
 import { raceDisplayTitle, tidyText } from '../utils/display'
 import { ActivityRow, countdownLabel } from '../components/ActivityItems'
@@ -25,6 +27,8 @@ interface Entry {
   /** quem está inscrito: o próprio ('me') ou o id da criança */
   person: string
   tag: { label: string; tone: 'ok' | 'warn' | 'info' | 'neutral' }
+  /** posição na lista de espera da carrinha, se não há lugar */
+  wait?: number
   to: string
 }
 
@@ -62,6 +66,7 @@ export const RegistrationsPage: React.FC = () => {
         who: r.is_dependent ? r.athlete_name : undefined,
         person: r.is_dependent ? r.dependent_id || r.athlete_id : 'me',
         tag: REG_STATUS_LABELS[r.status],
+        wait: race.date < today ? 0 : vanWait(computeVanAllocation(race, registrations.filter((x) => x.race_id === race.id)), r.id),
         to: `/prova/${race.id}`,
       })
     }
@@ -158,10 +163,15 @@ export const RegistrationsPage: React.FC = () => {
                   <KindMark kind={e.kind} /> {KIND_SINGULAR[e.kind]} · {e.detail}
                 </>,
               ]}
-              tags={<Tag tone={which === 'past' ? 'neutral' : e.tag.tone}>{e.tag.label}</Tag>}
+              tags={
+                <>
+                  <Tag tone={which === 'past' ? 'neutral' : e.tag.tone}>{e.tag.label}</Tag>
+                  {e.wait ? <Tag tone="warn">{`Carrinha: ${e.wait}.º em espera`}</Tag> : null}
+                </>
+              }
               imageUrl={e.imageUrl}
               onOpen={() => navigate(e.to)}
-              ariaLabel={[e.title, e.date.split('-').reverse().join('/'), who, e.tag.label].join(', ')}
+              ariaLabel={[e.title, e.date.split('-').reverse().join('/'), who, e.tag.label, ...(e.wait ? [`${e.wait}.º em espera na carrinha`] : [])].join(', ')}
             />
           )
         })}
