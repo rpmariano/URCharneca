@@ -110,6 +110,8 @@ describe('prova nova sem dados inventados', () => {
       const race = { distances: ['10 km'], children_distances: [only] }
       expect(registeredDistance(race, kid('Sub-16'))).toBe('Por confirmar')
       expect(registeredDistance(race, kid('Sub-12'))).toBe(only)
+      // Ficha sem escalão: não se sabe se é desta idade
+      expect(registeredDistance(race, kid(''))).toBe('Por confirmar')
     }
   })
   it('a sincronização do Troféu reconhece a distância que a app deixa por confirmar', () => {
