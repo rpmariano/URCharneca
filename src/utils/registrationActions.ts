@@ -11,6 +11,13 @@ export function needsAction(r: Pick<RaceRegistration, 'status' | 'bib_status'>, 
   return r.bib_status !== 'delivered'
 }
 
+/** O que dizer depois de feito, com o número das que mudaram mesmo. */
+export function actionDoneText(action: RegistrationAction, n: number): string {
+  if (action === 'confirm') return `${n} ${n === 1 ? 'inscrição confirmada' : 'inscrições confirmadas'}.`
+  if (action === 'bib_at_club') return `${n} ${n === 1 ? 'dorsal marcado' : 'dorsais marcados'} como no clube.`
+  return `${n} ${n === 1 ? 'dorsal marcado como entregue' : 'dorsais marcados como entregues'}.`
+}
+
 /** Só os campos que a ação muda. */
 export function actionPatch(action: RegistrationAction, pickupBy: string): Partial<RaceRegistration> {
   if (action === 'confirm') return { status: 'enrolled_by_admin' }

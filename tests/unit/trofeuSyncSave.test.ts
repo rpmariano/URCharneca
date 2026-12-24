@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { actionDoneText } from '../../src/utils/registrationActions'
 import { vanRequestTime } from '../../src/utils/formatters'
 import { rebaseEdit, rowChanges } from '../../src/utils/rowChanges'
 import { INITIAL_TROFEU_SEASONS, buildTrofeuRaces2026_2027 } from '../../src/data/trofeuData'
 import type { AthleteProfile, RaceRegistration, TeamEvent, TrofeuSyncLog, YouthAthlete } from '../../src/types'
 
 type Call = { table: string; op: 'select' | 'update' | 'upsert' | 'insert'; payload?: unknown; opts?: unknown; key?: string; filters?: string[] }
-const db = vi.hoisted(() => ({ calls: [] as unknown[], rows: {} as Record<string, unknown[]>, updated: null as unknown[] | null }))
+const db = vi.hoisted(() => ({ calls: [] as unknown[], rows: {} as Record<string, unknown[]>, updated: null as unknown[] | null, failTable: '' }))
 const calls = db.calls as Call[]
 
 // Cliente falso: regista o que seria gravado e devolve as linhas pedidas
@@ -26,6 +27,7 @@ vi.mock('../../src/lib/supabaseClient', () => ({
         in: (c: string, v: string[]) => (filters.push(`${c} in ${v.join()}`), q),
         then: (ok: (r: unknown) => unknown) => {
           db.calls.push(call)
+          if (call.op === 'update' && db.failTable === table) return Promise.resolve({ data: null, error: { message: 'Failed to fetch' }, status: 0 }).then(ok)
           return Promise.resolve({ data: call.op === 'select' ? db.rows[table] ?? [] : call.op === 'update' && db.updated ? db.updated : [{}], error: null, status: 200 }).then(ok)
         },
       }
@@ -47,6 +49,7 @@ beforeEach(() => {
   calls.length = 0
   db.rows = {}
   db.updated = null
+  db.failTable = ''
 })
 
 describe('sincronização do Troféu: só grava o que mudou', () => {
@@ -90,6 +93,16 @@ describe('dorsal em Gerir', () => {
     expect(ficha).toMatchObject({ table: 'profiles', key: 'a', payload: { dorsal_trofeu: '42', dorsais_trofeu: { '2025/2026': '7', '2026/2027': '42' }, needs_admin_review: false } })
     expect(epoca).toMatchObject({ table: 'trofeu_seasons', payload: { athlete_standings: [{ matched_profile_id: 'a', points: 99, dorsal: '42' }, { matched_profile_id: 'b', points: 5 }] } })
   })
+  it('se a classificação falhar, diz que a ficha ficou gravada', async () => {
+    db.rows.profiles = [{ dorsais_trofeu: {} }]
+    db.rows.trofeu_seasons = [{ athlete_standings: [{ matched_profile_id: 'a' }] }]
+    const o = { personId: 'a', youth: false, season: '2026/2027', dorsal: '42' }
+    expect(await saveTrofeuDorsal(o)).toEqual({ ok: true, data: { standings: true } })
+    db.failTable = 'trofeu_seasons'
+    expect(await saveTrofeuDorsal(o)).toEqual({ ok: true, data: { standings: false } })
+    db.failTable = 'profiles'
+    expect(await saveTrofeuDorsal(o)).toMatchObject({ ok: false, kind: 'network' })
+  })
   it('retirar o único dorsal volta a pedir revisão', async () => {
     db.rows.youth_athletes = [{ dorsais_trofeu: { '2026/2027': '42' } }]
     await saveTrofeuDorsal({ personId: 'c', youth: true, season: '2026/2027', dorsal: '' })
@@ -125,6 +138,11 @@ describe('ações de Gerir: só mudam o que a ação muda', () => {
     expect(calls.some((c) => c.op === 'upsert' || c.op === 'insert')).toBe(false)
     // a 2 foi cancelada e a 3 apagada entretanto: a app fica a saber
     expect(res.ok && [res.data.applied.map((r) => r.id), res.data.others?.map((r) => [r.id, r.status])]).toEqual([['1'], [['2', 'cancelled']]])
+  })
+  it('a mensagem conta só as que mudaram, no singular e no plural', () => {
+    expect(actionDoneText('confirm', 1)).toBe('1 inscrição confirmada.')
+    expect(actionDoneText('bib_at_club', 1)).toBe('1 dorsal marcado como no clube.')
+    expect(actionDoneText('bib_delivered', 3)).toBe('3 dorsais marcados como entregues.')
   })
   it('dorsais no clube: só os que faltam', async () => {
     db.updated = [reg('1', { bib_status: 'at_club' })]

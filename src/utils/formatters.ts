@@ -122,6 +122,11 @@ export function vanRequestTime(
   return (keepsTurn && existing.van_requested_at) || now
 }
 
+/** Veículo onde a pessoa tem lugar, que pode não ser o que escolheu; nenhum se está em lista de espera. */
+export function seatedVehicleName(vehicles: VehicleAllocation[], regId: string): string | undefined {
+  return vehicles.find((v) => v.passengers.some((p) => p.id === regId))?.vehicle.name
+}
+
 export function computeVanAllocation(
   race: Race,
   raceRegistrations: RaceRegistration[]
