@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { croquiDistances, extractPdfJpegs } from '../../supabase/functions/trofeu-sync/parse'
+import { croquiDistancePatch, croquiDistances, extractPdfJpegs } from '../../supabase/functions/trofeu-sync/parse'
 import { croquiSchedule, unmatchedMaps } from '../../src/utils/croquiSchedule'
 
 const enc = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0))
@@ -53,14 +53,17 @@ describe('trofeu-sync: o croqui não estraga distâncias corrigidas à mão', ()
   it('só reescreve as distâncias com um croqui novo ou por definir; horários e mapas lêem-se uma vez', () => {
     const src = readFileSync('supabase/functions/trofeu-sync/index.ts', 'utf8')
     expect(src).toContain('const rewriteDistances = freshCroqui || isPlaceholderDistances(race.distances)')
-    expect(src).toMatch(/if \(rewriteDistances\) \{\s*patch\.distances = dist\.distances/)
+    expect(src).toMatch(/if \(rewriteDistances\) \{\s*Object\.assign\(patch, croquiDistancePatch\(dist\)\)/)
     expect(src).toContain('const noMaps = race.course_maps == null')
   })
-  it('um croqui só com partidas de adultos grava uma lista vazia: a coluna children_distances não aceita null', () => {
-    const adults = croquiDistances([{ time: '09:30', meters: 6200, escaloes: 'SENIORES M, M40' }])
-    expect(adults).toEqual({ distances: ['6,2 km às 09:30'], children: [] })
-    const src = readFileSync('supabase/functions/trofeu-sync/index.ts', 'utf8')
-    const written = [...src.matchAll(/children_distances\s*[=:]\s*(.+)/g)].map((m) => m[1].trim())
-    expect(written).toEqual(['dist.children'])
+  it('um croqui só com partidas de adultos não mexe nas distâncias das crianças (nem grava null, que a coluna não aceita)', () => {
+    const adults = croquiDistancePatch(croquiDistances([{ time: '09:30', meters: 6200, escaloes: 'SENIORES M, M40' }]))
+    expect(adults).toEqual({ distances: ['6,2 km às 09:30'] })
+    const race = { distances: ['Por confirmar'], children_distances: ['Sub-12: 600 m', 'Sub-14: 1200 m'] }
+    expect({ ...race, ...adults }).toEqual({ distances: ['6,2 km às 09:30'], children_distances: ['Sub-12: 600 m', 'Sub-14: 1200 m'] })
+  })
+  it('um croqui com partidas jovens grava as distâncias delas', () => {
+    const starts = [{ time: '09:30', meters: 6200, escaloes: 'SENIORES M' }, { time: '10:30', meters: 650, escaloes: 'SUB12 M/F' }]
+    expect(croquiDistancePatch(croquiDistances(starts))).toEqual({ distances: ['6,2 km às 09:30'], children_distances: ['Sub-12: 650 m'] })
   })
 })

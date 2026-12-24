@@ -1245,6 +1245,14 @@ export function croquiDistances(starts: CroquiStart[]): { distances: string[]; c
   return { distances, children }
 }
 
+/**
+ * O que se grava na prova depois de ler o croqui. Sem partidas jovens, as distâncias das crianças ficam como estavam:
+ * podem estar escritas à mão ou vir noutro documento (e a coluna não aceita null, que fazia falhar a gravação toda).
+ */
+export function croquiDistancePatch(read: { distances: string[]; children: string[] }): { distances: string[]; children_distances?: string[] } {
+  return read.children.length > 0 ? { distances: read.distances, children_distances: read.children } : { distances: read.distances }
+}
+
 /** Distâncias ainda por definir (texto genérico antigo, "A confirmar" da sincronização ou "Por confirmar" da app). */
 export function isPlaceholderDistances(distances: string[] | null | undefined): boolean {
   if (!distances || distances.length === 0) return true
