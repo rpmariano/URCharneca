@@ -1,37 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React from 'react'
 import { useApp } from '../context/AppContext'
-import { fetchTeamDirectory } from '../services/teamService'
+import { useTeamDirectory } from '../hooks/useTeamDirectory'
 import type { RaceRegistration } from '../types'
-import { carpoolRow, type TeamContacts } from '../utils/carpool'
+import { carpoolRow } from '../utils/carpool'
 import { CallButton } from './CallButton'
 import { PersonAvatar } from './PersonAvatar'
 import { SectionTitle } from './ui'
-
-/** Telefones dos adultos da equipa, os mesmos da página Equipa. `null` enquanto não se sabem (a carregar ou sem rede). */
-function useTeamContacts(enabled: boolean): TeamContacts | null {
-  const { profiles } = useApp()
-  const [remote, setRemote] = useState<TeamContacts | null | 'demo'>(null)
-  useEffect(() => {
-    if (!enabled) return
-    let alive = true
-    fetchTeamDirectory().then(
-      (members) => alive && setRemote(members ? new Map(members.map((m) => [m.id, m])) : 'demo'),
-      // Sem a lista ficam os nomes, sem botão para ligar
-      () => alive && setRemote(null)
-    )
-    return () => {
-      alive = false
-    }
-  }, [enabled])
-  const local = useMemo<TeamContacts>(() => new Map(profiles.map((p) => [p.id, { name: p.name, phone: p.is_minor_account ? null : p.phone }])), [profiles])
-  return remote === 'demo' ? local : remote
-}
 
 /** Boleias entre colegas: quem dá e quem precisa, com o botão para ligar e combinar (até ao dia da prova). */
 export const CarpoolSection: React.FC<{ offers: RaceRegistration[]; needs: RaceRegistration[]; isPast: boolean }> = ({ offers, needs, isPast }) => {
   const { currentUser } = useApp()
   const any = offers.length + needs.length > 0
-  const contacts = useTeamContacts(any && !isPast)
+  // Os telefones são os da página Equipa; sem a lista (a carregar ou sem rede) ficam só os nomes
+  const { members } = useTeamDirectory(any && !isPast)
   if (!any) return null
   const group = (title: string, regs: RaceRegistration[]) =>
     regs.length > 0 && (
@@ -39,7 +20,7 @@ export const CarpoolSection: React.FC<{ offers: RaceRegistration[]; needs: RaceR
         <h3 className="pb-1.5 t-body t-strong text-[var(--text-1)]">{title}</h3>
         <ul className="rule-list m-0 p-0 list-none">
           {regs.map((r) => {
-            const row = carpoolRow(r, currentUser.id, isPast ? null : contacts)
+            const row = carpoolRow(r, currentUser.id, isPast ? null : members)
             return (
               <li key={r.id} className="flex items-center gap-3 min-h-14 py-2">
                 <PersonAvatar id={r.dependent_id || r.athlete_id} name={r.athlete_name} child={r.is_dependent} />

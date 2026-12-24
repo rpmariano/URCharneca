@@ -195,7 +195,7 @@ export const DetailBar: React.FC<{
         <button
           type="button"
           onClick={onBack}
-          className="min-h-11 pl-2 pr-3 flex items-center gap-1.5 shrink-0 text-[15px] t-strong text-[var(--hdr-fg)] hover:underline underline-offset-4 cursor-pointer"
+          className="min-h-11 min-w-11 pl-2 pr-3 flex items-center gap-1.5 shrink-0 text-[15px] t-strong text-[var(--hdr-fg)] hover:underline underline-offset-4 cursor-pointer"
         >
           <ChevronLeft className="w-5 h-5" strokeWidth={2.5} aria-hidden="true" />
           <span className={scrolled ? 'max-lg:sr-only' : ''}>Voltar</span>

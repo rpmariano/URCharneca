@@ -41,6 +41,8 @@ export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean;
   }, [open])
   const [value, setValue] = useState('')
   const [error, setError] = useState('')
+  // Acabou de retirar a ligação: até à véspera não há botão, e o bloco não pode sumir debaixo dos dedos
+  const [removed, setRemoved] = useState(false)
   const id = useId()
   const who = firstNameOf(reg.athlete_name)
 
@@ -53,6 +55,7 @@ export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean;
     setError('')
     setOpen(false)
     setValue('')
+    setRemoved(!next)
     showToast(res.message, 'success')
     // "Remover" não passa pelo editor aberto: o botão desaparece, por isso o foco vai para o bloco
     window.setTimeout(() => wrapRef.current?.focus(), 0)
@@ -145,7 +148,13 @@ export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean;
     )
   }
 
-  if (!canStartTracking(raceDate, todayISO())) return null
+  if (!canStartTracking(raceDate, todayISO())) {
+    return removed ? (
+      <div ref={wrapRef} tabIndex={-1} role="group" aria-label={`Ligação em direto de ${who}`} className="pl-[60px]">
+        <p className="t-small text-[var(--text-2)]">Ligação retirada. Podes partilhar outra na véspera da prova.</p>
+      </div>
+    ) : null
+  }
 
   return (
     <div ref={wrapRef} tabIndex={-1} role="group" aria-label={`Ligação em direto de ${who}`} className="pl-[60px]">

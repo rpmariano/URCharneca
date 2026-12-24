@@ -104,11 +104,11 @@ const registrationSteps = (race: Race, reg: RaceRegistration, van: ReturnType<ty
   const steps: Array<{ label: string; text: string; done: boolean }> = []
   const start = startStep(race, reg, gender)
   if (start) steps.push(start)
-  if (reg.transport_mode === 'meeting_point' && race.meeting_point) {
+  if (reg.transport_mode === 'meeting_point' && (race.meeting_point || race.meeting_time)) {
     steps.push({
       label: 'Encontro',
-      text: `${race.meeting_time ? `às ${race.meeting_time.slice(0, 5)}, ` : ''}${tidyText(race.meeting_point)}.`,
-      done: true,
+      text: `${[race.meeting_time ? `às ${race.meeting_time.slice(0, 5)}` : '', tidyText(race.meeting_point) || 'local a definir'].filter(Boolean).join(', ')}.`,
+      done: Boolean(race.meeting_point && race.meeting_time),
     })
   }
   const transport = vanStep(race, reg, van)
@@ -604,7 +604,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
     race.open_to_children && race.children_distances?.length && !isDistanceTbd(race.children_distances) && !race.children_distances.every((d) => startOfDistance(race.croqui_starts, d))
       ? race.children_distances.join(' · ')
       : ''
-  const hasFacts = !stage || Boolean(race.meeting_point) || waitsForCroqui || Boolean(childrenFact) || (deadlinePassed && !isPast) || Boolean(race.bib_pickup_info)
+  const hasFacts = !stage || Boolean(race.meeting_point || race.meeting_time) || waitsForCroqui || Boolean(childrenFact) || (deadlinePassed && !isPast) || Boolean(race.bib_pickup_info)
   const regState = !registrationOpen
     ? 'Fechadas'
     : race.registration_deadline && !isIndividual
@@ -851,8 +851,8 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
           <SectionTitle title="Informação" />
           <dl className="rule-list m-0">
             {!stage && <FactRow label="Tipo" title={<span className="inline-flex items-center gap-2"><KindMark kind={race.category} />{KIND_SINGULAR[race.category]}</span>} detail={CATEGORIA_LABELS[race.category].desc} />}
-            {race.meeting_point && (
-              <FactRow label="Encontro" title={race.meeting_time ? `Às ${race.meeting_time}` : 'Hora a definir'} detail={tidyText(race.meeting_point)} />
+            {(race.meeting_point || race.meeting_time) && (
+              <FactRow label="Encontro" title={race.meeting_time ? `Às ${race.meeting_time}` : 'Hora a definir'} detail={tidyText(race.meeting_point) || 'Local a definir'} />
             )}
             {waitsForCroqui && <FactRow label="Distâncias" title={hasCroqui ? 'Por confirmar' : 'Saem no croqui da prova'} detail={hasCroqui ? 'Vê o croqui em Documentos e croqui.' : 'Ainda não foi publicado.'} />}
             {childrenFact && <FactRow label="Crianças" title={childrenFact} />}
@@ -1319,7 +1319,8 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
               style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom, 0px))' }}
             >
               {leftOut && <p className="t-small text-[var(--text-1)]">{leftOut}</p>}
-              <Button block onClick={closeRegistration}>
+              {/* Com alguém por inscrever, a ação principal é o pedido dessa pessoa, não fechar a janela */}
+              <Button block variant={leftOut ? 'secondary' : 'primary'} onClick={closeRegistration}>
                 {registrationOpen ? 'Concluir' : 'Fechar'}
               </Button>
             </div>
