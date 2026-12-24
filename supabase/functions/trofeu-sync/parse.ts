@@ -1245,10 +1245,10 @@ export function croquiDistances(starts: CroquiStart[]): { distances: string[]; c
   return { distances, children }
 }
 
-/** Distâncias ainda por definir (texto genérico antigo ou "A confirmar"). */
+/** Distâncias ainda por definir (texto genérico antigo, "A confirmar" da sincronização ou "Por confirmar" da app). */
 export function isPlaceholderDistances(distances: string[] | null | undefined): boolean {
   if (!distances || distances.length === 0) return true
-  return distances.every((d) => /a confirmar|3[–-]9 km|corrida principal/i.test(d))
+  return distances.every((d) => /\b(?:a|por) confirmar\b|3[–-]9 km|corrida principal/i.test(d))
 }
 
 // ---------------------------------------------------------------------------

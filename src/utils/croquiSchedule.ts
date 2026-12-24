@@ -1,5 +1,5 @@
 import type { RaceDocument } from '../types'
-import { getDaysFromReference } from './formatters'
+import { getDaysFromReference } from './dates'
 
 /** Partida lida do croqui: hora, metros e escalões (texto do croqui, ex.: "SUB 20 M, SENIORES M, M35"). */
 export interface CroquiStart {

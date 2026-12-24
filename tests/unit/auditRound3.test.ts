@@ -4,8 +4,10 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import type { Race, RaceRegistration } from '../../src/types'
 import { noticeText } from '../../supabase/functions/send-push/rules'
+import { isPlaceholderDistances } from '../../supabase/functions/trofeu-sync/parse'
 import { raceCreatedText } from '../../src/utils/changeNotice'
-import { distancesFromInput, distancesToInput, isDistanceTbd, registeredDistance } from '../../src/utils/display'
+import { distancesFromInput, distancesToInput, isDistanceTbd } from '../../src/utils/display'
+import { registeredDistance } from '../../src/utils/escalaoStart'
 import { dayPlan } from '../../src/utils/nextForMe'
 import { formTransport } from '../../src/utils/transport'
 
@@ -66,8 +68,15 @@ describe('Explorar: a que horas sair de casa', () => {
   it('em lista de espera não promete lugar na carrinha', () => {
     expect(dayPlan(race(), [mine()], { ...who, waiting: () => true }).rows[0].text).toBe('Saída da carrinha, se houver lugar, Sociedade U.R. Charneca')
   })
+  it('quem pediu carrinha vê o encontro se ainda não tem lugar ou se a carrinha não tem hora', () => {
+    const meeting = { time: '08:30', text: 'Encontro da equipa, Parque da Abóboda' }
+    expect(dayPlan(race(), [mine()], who).rows).not.toContainEqual(meeting)
+    expect(dayPlan(race(), [mine()], { ...who, waiting: () => true }).rows).toContainEqual(meeting)
+    expect(dayPlan(race({ van_departure_time: undefined }), [mine()], who).rows).toContainEqual(meeting)
+    expect(dayPlan(race({ van_available: false }), [mine()], who).rows.map((r) => r.time)).toEqual(['08:30', '10:20'])
+  })
   it('sem horas marcadas não inventa nenhuma; com o croqui em dúvida mostra as duas', () => {
-    expect(dayPlan(race({ van_departure_time: undefined, croqui_starts: undefined }), [mine()], who)).toEqual({ rows: [], doubts: [] })
+    expect(dayPlan(race({ van_departure_time: undefined, meeting_time: undefined, croqui_starts: undefined }), [mine()], who)).toEqual({ rows: [], doubts: [] })
     const plan = dayPlan(race({ start_time: '10:00' }), [mine(), son()], who)
     expect(plan.rows.map((r) => r.time)).toEqual(['08:00'])
     expect(plan.doubts).toHaveLength(2)
@@ -89,12 +98,23 @@ describe('prova nova sem dados inventados', () => {
     expect(distancesToInput(['10 km', '5 km'])).toBe('10 km, 5 km')
   })
   it('quem se inscreveu antes de haver distância passa a ver a da prova', () => {
-    const reg = { distance: 'Por confirmar', is_dependent: false }
+    const reg = { distance: 'Por confirmar', is_dependent: false, escalao: 'Seniores' }
     expect(registeredDistance({ distances: ['Por confirmar'] }, reg)).toBe('Por confirmar')
     expect(registeredDistance({ distances: ['10 km'] }, reg)).toBe('10 km')
     expect(registeredDistance({ distances: ['10 km', '5 km'] }, reg)).toBe('Por confirmar')
-    expect(registeredDistance({ distances: ['10 km'], children_distances: ['Sub-12: 650 m'] }, { ...reg, is_dependent: true })).toBe('Por confirmar')
     expect(registeredDistance({ distances: ['10 km'] }, { ...reg, distance: '5 km' })).toBe('5 km')
+  })
+  it('uma criança nunca vê a distância de outro escalão', () => {
+    const kid = (escalao: string) => ({ distance: 'Por confirmar', is_dependent: true, escalao })
+    for (const only of ['Sub-12: 650 m', 'Sub 12: 650 m']) {
+      const race = { distances: ['10 km'], children_distances: [only] }
+      expect(registeredDistance(race, kid('Sub-16'))).toBe('Por confirmar')
+      expect(registeredDistance(race, kid('Sub-12'))).toBe(only)
+    }
+  })
+  it('a sincronização do Troféu reconhece a distância que a app deixa por confirmar', () => {
+    expect(isPlaceholderDistances(distancesFromInput(''))).toBe(true)
+    expect(isPlaceholderDistances(['10 km'])).toBe(false)
   })
   it('o formulário abre com a data, a hora e a distância em branco, e pede a data e a hora', async () => {
     const { CreateRaceModal } = await import('../../src/components/CreateRaceModal')
@@ -154,9 +174,30 @@ describe('alerta no telemóvel', () => {
     expect(noticeText('2026-12-25 às 18:00:00 — Parque')).toBe('Sex, 25 Dez às 18:00. Parque')
     expect(noticeText('2026-12-13 — Sede. Já não se realiza.')).toBe('Dom, 13 Dez. Sede. Já não se realiza.')
   })
+  it('texto escrito à mão: as listas e as datas que não são da app ficam como estão', () => {
+    expect(noticeText('Levar:\n— água\n— dorsal')).toBe('Levar:\n— água\n— dorsal')
+    expect(noticeText('Levar:\n  — água')).toBe('Levar:\n  — água')
+    expect(noticeText('2026-12-25 às 18:00-19:30, no Parque')).toBe('2026-12-25 às 18:00-19:30, no Parque')
+    expect(noticeText('2026-12-25-27 estágio')).toBe('2026-12-25-27 estágio')
+    expect(noticeText('Jantar — sede — 20h')).toBe('Jantar, sede, 20h')
+    expect(noticeText('2026-12-25 às 18:00')).toBe('Sex, 25 Dez às 18:00.')
+  })
   it('o resto do texto não muda, e uma data impossível fica como está', () => {
     expect(noticeText('Já te podes inscrever em "Corrida" (Qui, 7 Jan, Oeiras).')).toBe('Já te podes inscrever em "Corrida" (Qui, 7 Jan, Oeiras).')
     expect(noticeText('2026-02-31 às 18:00 — Sede')).toBe('2026-02-31 às 18:00, Sede')
     expect(noticeText(null)).toBe('')
+  })
+})
+
+describe('editar uma prova', () => {
+  it('quem já tinha hora não a pode apagar; uma prova antiga sem hora guarda-se na mesma', async () => {
+    const { CreateRaceModal } = await import('../../src/components/CreateRaceModal')
+    const timeInput = (start_time: string) => {
+      const edited = { ...race(), title: 'X', location: 'Y', distances: ['10 km'], category: 'equipa', start_time } as Race
+      const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(CreateRaceModal, { race: edited, onClose: () => {} })))
+      return html.match(/<input[^>]*type="time"[^>]*>/)?.[0] ?? ''
+    }
+    expect(timeInput('09:30')).toMatch(/required/)
+    expect(timeInput('')).not.toMatch(/required/)
   })
 })

@@ -78,11 +78,13 @@ export function dayPlan(
   const at = (time: string, text: string, place?: string) => rows.push({ time: time.slice(0, 5), text: [text, tidyText(place)].filter(Boolean).join(', ') })
 
   const riders = regs.filter((r) => r.transport_mode === 'van_roundtrip')
-  if (race.van_available && race.van_departure_time && riders.length > 0) {
-    at(race.van_departure_time, riders.every(who.waiting) ? 'Saída da carrinha, se houver lugar' : 'Saída da carrinha', race.van_departure_location)
+  const vanLeaves = race.van_available ? race.van_departure_time : undefined
+  if (vanLeaves && riders.length > 0) {
+    at(vanLeaves, riders.every(who.waiting) ? 'Saída da carrinha, se houver lugar' : 'Saída da carrinha', race.van_departure_location)
   }
-  // Quem vai na carrinha já sai com a equipa; os outros encontram-na lá
-  if (race.meeting_time && race.meeting_point && riders.length < regs.length) at(race.meeting_time, 'Encontro da equipa', race.meeting_point)
+  // Só quem tem lugar numa carrinha com hora marcada dispensa o encontro; os outros precisam dessa hora
+  const withVan = vanLeaves ? riders.filter((r) => !who.waiting(r)).length : 0
+  if (race.meeting_time && race.meeting_point && withVan < regs.length) at(race.meeting_time, 'Encontro da equipa', race.meeting_point)
 
   for (const reg of regs) {
     const gender = who.genderOf(reg)
