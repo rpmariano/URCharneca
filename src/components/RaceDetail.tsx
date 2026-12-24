@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { confirmAction, confirmWithOption } from './ConfirmHost'
 import { Bus, CheckCheck, ChevronDown, ChevronUp, Copy, Download, Globe, FileDown, FileText, Map as MapIcon, Megaphone, Pencil, RefreshCw, Trash2, Trophy, UserPlus } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -24,7 +24,7 @@ import { isDistanceTbd, raceDisplayTitle, raceTime, raceTitleParts, tidyText } f
 import { buildBibListPdf, buildBibRows } from '../utils/bibList'
 import { saveFile } from '../utils/saveFile'
 import { croquiSchedule, formatMeters, isDocNew, unmatchedMaps } from '../utils/croquiSchedule'
-import { croquiTimesHold, distanceOptions, registeredDistance, startDoubt, startForEscalao, startOfDistance, startOfRegistration, suggestDistance } from '../utils/escalaoStart'
+import { distanceOptions, registeredDistance, startForEscalao, startOfDistance, startStep, suggestDistance } from '../utils/escalaoStart'
 import { cancelNotice, raceChangeNotice } from '../utils/changeNotice'
 import { bibForName, buildBibIndex } from '../utils/stageSearch'
 import { PhotoSheet } from './PhotoZoom'
@@ -46,6 +46,7 @@ import { fetchStageResults } from '../services/trofeuResultsService'
 import { isSupabaseConfigured } from '../lib/supabaseClient'
 import type { TrofeuStageResults } from '../types'
 import { DetailBar } from './AppHeader'
+import { CarpoolSection } from './CarpoolSection'
 import { ActivityPhoto, countdownLabel } from './ActivityItems'
 import { RaceVehiclesEditor, createEmptyVehicle, normalizeRaceVehiclesInput } from './RaceVehiclesEditor'
 import { Sheet } from './Sheet'
@@ -53,7 +54,7 @@ import { ContextualHint } from './OnboardingCards'
 import { PlaceLink } from './PlaceLink'
 import { DistanceField } from './DistanceField'
 import { confirmBulk } from './confirmBulk'
-import { needsAction } from '../utils/registrationActions'
+import { needsAction, unregisteredText } from '../utils/registrationActions'
 import { formTransport, myVanText, startingTransport, transportHelp, transportLabel, transportOptions, vanOutlook, vanWait } from '../utils/transport'
 import { NotifyTeamToggle } from './NotifyTeamToggle'
 import { useDesktopShell } from '../layout/useDesktopShell'
@@ -101,25 +102,8 @@ const vanStep = (race: Race, reg: RaceRegistration, van: ReturnType<typeof compu
  */
 const registrationSteps = (race: Race, reg: RaceRegistration, van: ReturnType<typeof computeVanAllocation>, gender?: 'M' | 'F') => {
   const steps: Array<{ label: string; text: string; done: boolean }> = []
-  const start = startOfRegistration(race.croqui_starts, reg, gender)
-  if (start && !croquiTimesHold(race)) {
-    steps.push({
-      label: 'Partida',
-      text: startDoubt(start.time, race),
-      done: false,
-    })
-  } else if (start) steps.push({ label: 'Partida', text: `às ${start.time}.`, done: true })
-  else if (race.start_time) {
-    // Com várias partidas no croqui e sem saber qual é a da pessoa, a hora da prova é só a da primeira
-    const many = (race.croqui_starts?.length ?? 0) > 1
-    const first = (race.croqui_starts ?? []).map((s) => s.time).sort()[0]
-    const sure = croquiTimesHold(race)
-    steps.push({
-      label: many ? 'Primeira partida' : 'Partida',
-      text: sure ? `às ${race.start_time.slice(0, 5)}.` : startDoubt(first, race),
-      done: sure,
-    })
-  }
+  const start = startStep(race, reg, gender)
+  if (start) steps.push(start)
   if (reg.transport_mode === 'meeting_point' && race.meeting_point) {
     steps.push({
       label: 'Encontro',
@@ -382,10 +366,28 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
   }, [race.croqui_starts, race.open_to_children, myChildren, currentUser.escalao, currentUser.gender])
   // O transporte que o adulto marca para si passa a ser o proposto às crianças; ao fechar a janela, esquece-se
   const [myTransport, setMyTransport] = useState<TransportMode>()
+  // Inscrições abertas em "Alterar": enquanto houver alguma, "Concluir" não aparece, para não se perder a alteração
+  const [editingRegs, setEditingRegs] = useState<ReadonlySet<string>>(new Set())
+  const markEditing = useCallback((id: string, on: boolean) => {
+    setEditingRegs((prev) => {
+      if (prev.has(id) === on) return prev
+      const next = new Set(prev)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }, [])
   const closeRegistration = () => {
     setSheetOpen(false)
     setMyTransport(undefined)
   }
+  // Quem ainda não tem inscrição, para "Concluir" não parecer que ficaram todos inscritos
+  const leftOut = !registrationOpen
+    ? ''
+    : unregisteredText(
+        !myReg,
+        race.open_to_children ? myChildren.filter((c) => !myChildRegs.some((r) => r.dependent_id === c.id)).map((c) => c.name) : []
+      )
   const defaultTransport: TransportMode = race.van_available ? 'van_roundtrip' : 'own_transport'
 
   const handleCopyWhatsApp = async () => {
@@ -815,9 +817,10 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                       <PersonAvatar id={r.dependent_id || r.athlete_id} name={r.athlete_name} child={r.is_dependent} />
                       <div className="min-w-0 flex-1">
                         <div className="t-body t-strong text-[var(--text-1)] truncate">{r.athlete_name}</div>
-                        <div className="t-small text-[var(--text-2)] truncate">
+                        <div className="t-small text-[var(--text-2)] break-words">
                           {distanceLabel(registeredDistance(race, r))} · {TRANSPORT_LABELS[r.transport_mode].short}
-                          {vehName ? ` (${vehName})` : ''}
+                          {/* Antes da prova, o veículo já vem na linha "Transporte" */}
+                          {isPast && vehName ? ` (${vehName})` : ''}
                         </div>
                       </div>
                       <Tag tone={REG_STATUS_LABELS[r.status].tone}>{REG_STATUS_LABELS[r.status].label}</Tag>
@@ -834,7 +837,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                         ))}
                       </ul>
                     )}
-                    {!isPast && <TrackingEditor reg={r} isChild={r.is_dependent} />}
+                    {!isPast && <TrackingEditor reg={r} isChild={r.is_dependent} raceDate={race.date} />}
                   </div>
                 )
               })}
@@ -1104,20 +1107,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
           </section>
         )}
 
-        {(van.carpoolOffers.length > 0 || van.carpoolNeeds.length > 0) && (
-          <section className="py-6">
-            <SectionTitle title="Boleias entre colegas" />
-            <dl className="rule-list m-0">
-              {van.carpoolOffers.length > 0 && (
-                <FactRow
-                  label="Oferecem"
-                  title={van.carpoolOffers.map((r) => `${r.athlete_name}${r.carpool_seats ? ` (${r.carpool_seats})` : ''}`).join(', ')}
-                />
-              )}
-              {van.carpoolNeeds.length > 0 && <FactRow label="Precisam" title={van.carpoolNeeds.map((r) => r.athlete_name).join(', ')} />}
-            </dl>
-          </section>
-        )}
+        <CarpoolSection offers={van.carpoolOffers} needs={van.carpoolNeeds} isPast={isPast} />
 
         {/* Ligações para acompanhar em direto (até ao dia da prova) */}
         {!isPast && <LiveTrackingList regs={raceRegs} />}
@@ -1227,12 +1217,12 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
       >
         {/* Admin com pedidos por confirmar: confirmá-los é a ação principal, ao lado da sua própria inscrição */}
         {confirmPending && (
-          <Button className="flex-1 lg:flex-none lg:w-[240px] lg:min-h-[54px] lg:text-[17px]" aria-label={`Confirmar ${pendingCount} ${pendingCount === 1 ? 'pendente' : 'pendentes'}`} onClick={async () => (await confirmBulk('confirm', pendingCount, raceDisplayTitle(race))) && confirmAllPendingForRace(race.id)}>
+          <Button className="flex-1 max-lg:px-3 lg:flex-none lg:w-[240px] lg:min-h-[54px] lg:text-[17px]" aria-label={`Confirmar ${pendingCount} ${pendingCount === 1 ? 'pendente' : 'pendentes'}`} onClick={async () => (await confirmBulk('confirm', pendingCount, raceDisplayTitle(race))) && confirmAllPendingForRace(race.id)}>
             <CheckCheck className="w-4 h-4" aria-hidden="true" /> Confirmar {pendingCount}
             {desktop && (pendingCount === 1 ? ' pendente' : ' pendentes')}
           </Button>
         )}
-        <Button className={`${confirmPending ? 'flex-1 lg:flex-none lg:w-[240px]' : 'min-w-[44%] lg:w-[332px]'} lg:min-w-0 lg:min-h-[54px] lg:text-[17px]`} disabled={!canRegisterSomeone} variant={myRegs.length > 0 || confirmPending ? 'secondary' : 'primary'} onClick={() => setSheetOpen(true)}>
+        <Button className={`${confirmPending ? 'flex-1 max-lg:px-2 max-lg:whitespace-normal max-lg:leading-tight lg:flex-none lg:w-[240px]' : 'min-w-[44%] lg:w-[332px]'} lg:min-w-0 lg:min-h-[54px] lg:text-[17px]`} disabled={!canRegisterSomeone} variant={myRegs.length > 0 || confirmPending ? 'secondary' : 'primary'} onClick={() => setSheetOpen(true)}>
           {ctaLabel}
         </Button>
       </StickyActionBar>}
@@ -1267,6 +1257,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                 distances={distanceOptions(race, Boolean(currentUser.is_minor_account), currentUser.escalao, currentUser.gender)}
                 defaultTransport={defaultTransport}
                 onTransportPick={setMyTransport}
+                onEditing={markEditing}
                 locked={!registrationOpen}
                 onSubmit={(distance, transport, seats, vehicleId) =>
                   registerForRace({
@@ -1311,6 +1302,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                       escalao={child.escalao}
                       distances={distanceOptions(race, true, child.escalao, child.gender)}
                       defaultTransport={myTransport || myReg?.transport_mode || defaultTransport}
+                      onEditing={markEditing}
                       locked={!registrationOpen}
                       onSubmit={(distance, transport, _seats, vehicleId) => registerChild(child, distance, transport, vehicleId)}
                       onCancel={reg ? () => cancelRegistration(reg.id) : undefined}
@@ -1321,11 +1313,22 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                 <p className="t-small text-[var(--text-2)]">Esta prova não está aberta a crianças.</p>
               ))}
           </div>
+          {myRegs.length > 0 && editingRegs.size === 0 && (
+            <div
+              className="shrink-0 px-5 pt-3 space-y-2 border-t-[3px] border-[var(--rule-strong)]"
+              style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom, 0px))' }}
+            >
+              {leftOut && <p className="t-small text-[var(--text-1)]">{leftOut}</p>}
+              <Button block onClick={closeRegistration}>
+                {registrationOpen ? 'Concluir' : 'Fechar'}
+              </Button>
+            </div>
+          )}
         </Sheet>
       )}
 
       {vehiclesSheetOpen && (
-        <Sheet onClose={() => setVehiclesSheetOpen(false)} ariaLabel="Gerir carrinhas e condutores">
+        <Sheet persistent onClose={() => setVehiclesSheetOpen(false)} ariaLabel="Gerir carrinhas e condutores">
           <SheetHeader
             title="Carrinhas e veículos"
             subtitle={raceName}
@@ -1424,6 +1427,8 @@ const RegistrationRow: React.FC<{
   defaultTransport: TransportMode
   /** avisa do transporte marcado antes de enviar, para as crianças a cargo o acompanharem */
   onTransportPick?: (mode: TransportMode | undefined) => void
+  /** avisa que uma inscrição já feita está a ser alterada (ou que deixou de estar) */
+  onEditing?: (personId: string, on: boolean) => void
   locked?: boolean
   onSubmit: (distance: string, transport: TransportMode, carpoolSeats?: number, vehicleId?: string) => void
   onCancel?: () => void
@@ -1442,12 +1447,19 @@ const RegistrationRow: React.FC<{
   distances,
   defaultTransport,
   onTransportPick,
+  onEditing,
   locked,
   onSubmit,
   onCancel,
 }) => {
   const [editingState, setEditing] = useState(false)
   const editing = editingState || !existing
+  const changing = editingState && Boolean(existing) && !locked
+  useEffect(() => {
+    if (!personId || !changing) return
+    onEditing?.(personId, true)
+    return () => onEditing?.(personId, false)
+  }, [personId, changing, onEditing])
   // A distância inscrita, a única que existe ou a do escalão; sem certeza fica por escolher
   const [distance, setDistance] = useState(
     existing && distances.includes(existing.distance) ? existing.distance : suggestDistance(distances, race.croqui_starts, escalao, gender)
@@ -1505,7 +1517,7 @@ const RegistrationRow: React.FC<{
         <PersonAvatar id={personId} name={name} child={child} />
         <div className="min-w-0 flex-1">
           <div className="t-item text-[var(--text-1)] truncate">{name}</div>
-          <div className="t-small text-[var(--text-2)] truncate">
+          <div className="t-small text-[var(--text-2)] break-words">
             {existing && !editing
               ? `${distanceLabel(registeredDistance(race, existing))} · ${TRANSPORT_LABELS[existing.transport_mode].short}${existingVehicleName ? ` (${existingVehicleName})` : ''}`
               : child && !isSelf
@@ -1560,7 +1572,7 @@ const RegistrationRow: React.FC<{
                 </label>
               ))}
             </div>
-            <p className="t-small text-[var(--text-1)] pt-2.5">{transportHelp(transport, aboutChild)}</p>
+            <p className="t-small text-[var(--text-1)] pt-2.5">{transportHelp(transport, race, aboutChild)}</p>
             {/* Dito antes de enviar: com a carrinha cheia, o pedido entra na lista de espera */}
             <div role="status">
               {outlook && outlook.wait > 0 && (
@@ -1630,9 +1642,9 @@ const RegistrationRow: React.FC<{
               Alterar
             </Button>
             {onCancel && (
-              <Button
-                size="sm"
-                variant="danger"
+              <button
+                type="button"
+                className="inline-flex items-center min-h-11 px-2 t-small t-strong text-[var(--danger)] underline underline-offset-4 cursor-pointer"
                 onClick={async () => {
                   const ok = await confirmAction({
                     title: `Cancelar a inscrição de ${firstName}?`,
@@ -1651,7 +1663,7 @@ const RegistrationRow: React.FC<{
                 }}
               >
                 Cancelar inscrição
-              </Button>
+              </button>
             )}
           </div>
         )

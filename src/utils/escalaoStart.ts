@@ -152,3 +152,27 @@ export function registeredDistance(
   if (parseEscalao(list[0])?.kind === 'sub' && !parseEscalao(reg.escalao)) return reg.distance
   return suggestDistance(list, race.croqui_starts, reg.escalao) || reg.distance
 }
+
+/**
+ * A linha "Partida" de uma inscrição. Só é certa com o croqui (ou fora do Troféu, onde partem todos juntos): sem ele, a
+ * hora de uma etapa é a prevista para a primeira partida, e cada escalão parte à sua.
+ */
+export function startStep(
+  race: { start_time?: string | null; category?: string; croqui_starts?: CroquiStart[] | null; documents?: ReadonlyArray<{ type: string }> | null },
+  reg: { distance: string; escalao: string },
+  gender?: Gender
+): { label: string; text: string; done: boolean } | null {
+  const time = (race.start_time ?? '').slice(0, 5)
+  const holds = croquiTimesHold(race)
+  const own = startOfRegistration(race.croqui_starts, reg, gender)
+  if (own) return holds ? { label: 'Partida', text: `às ${own.time}.`, done: true } : { label: 'Partida', text: startDoubt(own.time, { ...race, start_time: time }), done: false }
+  if (!time) return null
+  const times = (race.croqui_starts ?? []).map((s) => s.time).sort()
+  if (times.length === 0 && race.category === 'trofeu_cascais') {
+    const read = race.documents?.some((d) => d.type === 'croqui')
+    return { label: 'Primeira partida', text: `prevista para as ${time}. A hora de cada escalão ${read ? 'está' : 'sai'} no croqui.`, done: false }
+  }
+  // Com várias partidas no croqui e sem saber qual é a da pessoa, a hora da prova é só a da primeira
+  const label = times.length > 1 ? 'Primeira partida' : 'Partida'
+  return holds ? { label, text: `às ${time}.`, done: true } : { label, text: startDoubt(times[0], { ...race, start_time: time }), done: false }
+}
