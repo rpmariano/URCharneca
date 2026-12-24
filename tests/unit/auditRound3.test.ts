@@ -110,7 +110,19 @@ describe('prova nova sem dados inventados', () => {
   })
   it('ao publicar diz que a equipa foi avisada', () => {
     expect(raceCreatedText({ title: 'Corrida do Tejo', category: 'equipa' })).toBe('Prova "Corrida do Tejo" publicada. A equipa foi avisada.')
-    expect(raceCreatedText({ title: 'Corrida do Tejo', category: 'individual' })).toContain('sugerida')
+    expect(raceCreatedText({ title: 'Corrida do Tejo', category: 'individual' })).toBe('Prova "Corrida do Tejo" sugerida à equipa.')
+  })
+})
+
+describe('mensagem só depois de gravar', () => {
+  it('criar uma prova avisa a equipa e quem a criou depois de o servidor a aceitar', async () => {
+    const { readFileSync } = await import('node:fs')
+    const src = readFileSync('src/context/AppContext.tsx', 'utf8').replace(/\r\n/g, '\n')
+    const body = src.slice(src.indexOf('const createRace ='), src.indexOf('const announceChange ='))
+    expect(body).toMatch(/persistThen\(/)
+    expect(body.indexOf('persistThen(')).toBeLessThan(body.indexOf('pushNotification('))
+    expect(body.indexOf('pushNotification(')).toBeLessThan(body.indexOf('onSaved?.(newRace)'))
+    expect(body).not.toMatch(/showToast\(/)
   })
 })
 

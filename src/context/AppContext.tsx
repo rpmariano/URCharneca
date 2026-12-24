@@ -189,7 +189,7 @@ interface AppContextValue {
   /** Opção exclusiva do administrador: ativa/desativa o login e gestão autónoma da conta pelo menor (requer email associado). */
   setYouthManagementMode: (childId: string, canSelfManage: boolean, emailOverride?: string) => ActionResult
   // Provas
-  createRace: (race: NewRace) => Race
+  createRace: (race: NewRace, onSaved?: (race: Race) => void) => Race
   /** `notice`: comunicado à equipa, publicado só depois de a alteração ficar guardada (administradores) */
   /** `opened`: a prova tal como estava quando o formulário abriu */
   updateRace: (race: Race, notice?: TeamNotice, opened?: Race) => void
@@ -1307,7 +1307,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // ---------------------------------------------------------------------------
   // Provas
   // ---------------------------------------------------------------------------
-  const createRace = (raceInput: NewRace): Race => {
+  /** `onSaved` corre depois de o servidor aceitar a prova (e de sair o comunicado): só então se diz que está publicada. */
+  const createRace = (raceInput: NewRace, onSaved?: (race: Race) => void): Race => {
     // Atletas só podem sugerir provas (inscrição individual)
     const category = isAdminView ? raceInput.category : 'individual'
     const newRace: Race = {
@@ -1321,23 +1322,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       created_by_name: currentUser.name,
     }
     setRaces((prev) => sortByDate([...prev, newRace], 'start_time'))
-    persist(
-      () => saveRace(newRace, { create: true }),
-      () => setRaces((prev) => prev.filter((x) => x.id !== newRace.id))
-    )
-
     const suggested = category === 'individual'
-    pushNotification({
-      title: suggested ? `Prova sugerida por ${currentUser.name}: ${newRace.title}` : `Inscrições abertas: ${newRace.title}`,
-      message: suggested
-        ? `${currentUser.name} sugeriu "${newRace.title}" (${formatShortDate(newRace.date)}, ${newRace.location}). Inscrição individual: marca presença na app para irmos juntos.`
-        : `Já te podes inscrever em "${newRace.title}" (${formatShortDate(newRace.date)}, ${newRace.location}).${
-            newRace.van_available ? ' Com carrinha do clube.' : ''
-          }${newRace.open_to_children ? ' Aberta a crianças.' : ''}`,
-      type: suggested ? 'individual_share' : 'race_open',
-      related_race_id: newRace.id,
-      pinned: category === 'trofeu_cascais',
-    })
+    persistThen(
+      () => saveRace(newRace, { create: true }),
+      () => setRaces((prev) => prev.filter((x) => x.id !== newRace.id)),
+      () => {
+        pushNotification({
+          title: suggested ? `Prova sugerida por ${currentUser.name}: ${newRace.title}` : `Inscrições abertas: ${newRace.title}`,
+          message: suggested
+            ? `${currentUser.name} sugeriu "${newRace.title}" (${formatShortDate(newRace.date)}, ${newRace.location}). Inscrição individual: marca presença na app para irmos juntos.`
+            : `Já te podes inscrever em "${newRace.title}" (${formatShortDate(newRace.date)}, ${newRace.location}).${
+                newRace.van_available ? ' Com carrinha do clube.' : ''
+              }${newRace.open_to_children ? ' Aberta a crianças.' : ''}`,
+          type: suggested ? 'individual_share' : 'race_open',
+          related_race_id: newRace.id,
+          pinned: category === 'trofeu_cascais',
+        })
+        onSaved?.(newRace)
+      }
+    )
     return newRace
   }
 
