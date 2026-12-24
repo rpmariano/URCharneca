@@ -1,4 +1,4 @@
-import { getDaysFromReference } from './formatters'
+import { getDaysFromReference } from './dates'
 import { todayISO } from './dates'
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']

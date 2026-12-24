@@ -20,11 +20,11 @@ import type { VehicleAllocation } from '../utils/formatters'
 import { seasonOf, todayISO } from '../utils/dates'
 import { markRaceSeen } from '../utils/openRaces'
 import { openCreateNotice, openCreateRace } from '../utils/appEvents'
-import { isDistanceTbd, raceDisplayTitle, raceTime, registeredDistance, raceTitleParts, tidyText } from '../utils/display'
+import { isDistanceTbd, raceDisplayTitle, raceTime, raceTitleParts, tidyText } from '../utils/display'
 import { buildBibListPdf, buildBibRows } from '../utils/bibList'
 import { saveFile } from '../utils/saveFile'
 import { croquiSchedule, formatMeters, isDocNew, unmatchedMaps } from '../utils/croquiSchedule'
-import { croquiTimesHold, distanceOptions, startDoubt, startForEscalao, startOfDistance, startOfRegistration, suggestDistance } from '../utils/escalaoStart'
+import { croquiTimesHold, distanceOptions, registeredDistance, startDoubt, startForEscalao, startOfDistance, startOfRegistration, suggestDistance } from '../utils/escalaoStart'
 import { cancelNotice, raceChangeNotice } from '../utils/changeNotice'
 import { bibForName, buildBibIndex } from '../utils/stageSearch'
 import { PhotoSheet } from './PhotoZoom'
@@ -291,6 +291,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
   const distancesTbd = isDistanceTbd(race.distances)
   // Só as provas do Troféu têm croqui; nas outras, a distância fica por confirmar até alguém a escrever
   const waitsForCroqui = distancesTbd && race.category === 'trofeu_cascais'
+  const hasCroqui = Boolean(race.documents?.some((d) => d.type === 'croqui'))
   // Depois do dia da prova ninguém inscreve, altera ou cancela (nem o admin). Antes: o admin sempre; atletas até ao prazo
   const registrationOpen = !isPast && (isAdminView || !(race.category !== 'individual' && deadlinePassed))
   const canEditRace = isAdminView || race.created_by === currentUser.id
@@ -767,7 +768,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
       <DetailHero
         date={race.date}
         title={raceName}
-        when={`${formatLongDate(race.date)}, ${race.start_time}${countdown ? `. ${countdown}` : ''}`}
+        when={`${[formatLongDate(race.date), race.start_time].filter(Boolean).join(', ')}${countdown ? `. ${countdown}` : ''}`}
         desktop={desktop}
         imageUrl={race.image_url}
         extra={
@@ -850,7 +851,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
             {race.meeting_point && (
               <FactRow label="Encontro" title={race.meeting_time ? `Às ${race.meeting_time}` : 'Hora a definir'} detail={tidyText(race.meeting_point)} />
             )}
-            {waitsForCroqui && <FactRow label="Distâncias" title="Saem no croqui da prova" detail="Ainda não foi publicado." />}
+            {waitsForCroqui && <FactRow label="Distâncias" title={hasCroqui ? 'Por confirmar' : 'Saem no croqui da prova'} detail={hasCroqui ? 'Vê o croqui em Documentos e croqui.' : 'Ainda não foi publicado.'} />}
             {childrenFact && <FactRow label="Crianças" title={childrenFact} />}
             {deadlinePassed && !isPast && race.registration_deadline && (
               <FactRow label="Prazo" title="Inscrições fechadas" detail={`O prazo terminou a ${formatShortDate(race.registration_deadline)}`} />
@@ -936,7 +937,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
           <section className="py-6 space-y-3">
             <div className="flex items-end justify-between gap-2 pb-2">
               <h2 className="t-heading text-[var(--text-1)]">Documentos e croqui</h2>
-              {race.documents?.some((d) => d.type === 'croqui') ? (
+              {hasCroqui ? (
                 <Tag tone="ok">Croqui disponível</Tag>
               ) : (
                 <Tag tone="warn">Aguarda croqui</Tag>
@@ -1206,7 +1207,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
           // Telemóvel, com pedidos por confirmar: os dois botões ocupam a barra toda (a data está no topo da página)
           confirmPending && !desktop ? null : <>
             <div className="t-body t-strong text-[var(--text-1)] truncate">
-              {formatShortDate(race.date)} · {race.start_time}
+              {[formatShortDate(race.date), race.start_time].filter(Boolean).join(' · ')}
             </div>
             <div className="t-small text-[var(--text-2)] truncate">
               {isPast

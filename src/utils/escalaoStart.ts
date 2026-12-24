@@ -1,4 +1,5 @@
 import { formatMeters, type CroquiStart } from './croquiSchedule'
+import { isDistanceTbd } from './display'
 
 type Gender = 'M' | 'F'
 interface Group {
@@ -134,4 +135,20 @@ export function distanceOptions(
   if (!own || race.children_distances.some((d) => startOfDistance(race.croqui_starts, d) === own)) return race.children_distances
   const adult = race.distances.filter((d) => startOfDistance(race.croqui_starts, d) === own)
   return [...adult, ...race.children_distances]
+}
+
+/**
+ * Distância de uma inscrição. Quem se inscreveu com ela por confirmar passa a ver a da prova assim que se sabe, se for
+ * só uma e não for de outro escalão ("Sub-12: 650 m" não serve a um Sub-16); com várias, continua por escolher.
+ */
+export function registeredDistance(
+  race: { distances: string[]; children_distances?: string[]; croqui_starts?: CroquiStart[] | null } | undefined,
+  reg: { distance: string; is_dependent: boolean; escalao: string }
+): string {
+  if (!race || !isDistanceTbd([reg.distance])) return reg.distance
+  const list = reg.is_dependent && race.children_distances?.length ? race.children_distances : race.distances
+  if (list.length !== 1 || isDistanceTbd(list)) return reg.distance
+  // Distância de um escalão jovem e pessoa sem escalão na ficha: não se sabe se é a dela
+  if (parseEscalao(list[0])?.kind === 'sub' && !parseEscalao(reg.escalao)) return reg.distance
+  return suggestDistance(list, race.croqui_starts, reg.escalao) || reg.distance
 }

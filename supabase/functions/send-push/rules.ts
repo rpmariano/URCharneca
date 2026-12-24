@@ -16,11 +16,13 @@ export function noticeUrl(relatedRaceId: string | null | undefined): string {
 
 const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 const MONTHS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
-const LEADING_DATE = /^(\d{4})-(\d{2})-(\d{2})(?!\d)(?:\s+às\s+(\d{1,2}:\d{2})(?::\d{2})?(?![\d:]))?\s*(?:[—–,-]\s*)?/
+// Só o formato que a app escreve: a data, a hora e um travessão (ou mais nada). O que se escreve à mão não se altera
+const LEADING_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:\s+às\s+(\d{1,2}:\d{2})(?::\d{2})?)?(?:\s+—(?:\s+|$)|$)/
 
 /**
  * Texto do comunicado no alerta. Os de treinos e eventos começam pela data técnica ("2026-12-25 às 18:00 — Quinta…"),
- * de que a app precisa; no telemóvel lê-se como na app: "Sex, 25 Dez às 18:00. Quinta…". Também sem travessões.
+ * de que a app precisa; no telemóvel lê-se como na app: "Sex, 25 Dez às 18:00. Quinta…". Um travessão a meio da
+ * frase passa a vírgula; no início de uma linha é uma lista e fica.
  */
 export function noticeText(message: string | null | undefined): string {
   let text = (message ?? '').trim()
@@ -35,7 +37,7 @@ export function noticeText(message: string | null | undefined): string {
       text = rest ? `${when}. ${rest}` : `${when}.`
     }
   }
-  return text.replace(/\s+—\s+/g, ', ')
+  return text.replace(/(\S)[^\S\r\n]+—[^\S\r\n]+/g, '$1, ')
 }
 
 /** Pessoas de uma inscrição que recebem os alertas dela (sem repetidos nem vazios); os responsáveis juntam-se depois. */
