@@ -2,10 +2,12 @@ import React from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { REG_STATUS_LABELS } from '../types'
+import { REG_STATUS_LABELS, type RaceRegistration } from '../types'
 import { croquiTimesHold, startDoubt, startOfRegistration } from '../utils/escalaoStart'
 import { formatDayMonth, formatShortDate } from '../utils/formatters'
 import { raceDisplayTitle, tidyText } from '../utils/display'
+import { computeVanAllocation } from '../utils/formatters'
+import { vanWait } from '../utils/transport'
 import type { NextItem } from '../utils/nextForMe'
 import { RsvpButtons, countdownLabel } from './ActivityItems'
 import { Button, DateBlock, HeroTag } from './ui'
@@ -13,12 +15,15 @@ import { Button, DateBlock, HeroTag } from './ui'
 const titleOf = (i: NextItem) => (i.kind === 'race' ? raceDisplayTitle(i.race) : tidyText(i.event.title))
 const placeOf = (i: NextItem) => tidyText(i.kind === 'race' ? i.race.location : i.event.location)
 
-/** Estado das minhas inscrições na prova: "Inscrito", ou com o nome quando é de uma criança a cargo. */
-const regLabels = (i: Extract<NextItem, { kind: 'race' }>, userId: string) =>
-  i.regs.map((r) => {
-    const label = REG_STATUS_LABELS[r.status].label
-    return r.is_dependent && r.dependent_id !== userId ? `${r.athlete_name.split(' ')[0]}: ${label}` : label
+/** Estado das minhas inscrições na prova: "Inscrito", ou com o nome quando é de uma criança a cargo. Diz também se espera lugar na carrinha. */
+const regLabels = (i: Extract<NextItem, { kind: 'race' }>, userId: string, all: RaceRegistration[]) => {
+  const van = computeVanAllocation(i.race, all.filter((r) => r.race_id === i.id))
+  return i.regs.flatMap((r) => {
+    const child = r.is_dependent && r.dependent_id !== userId ? `${r.athlete_name.split(' ')[0]}: ` : ''
+    const wait = vanWait(van, r.id)
+    return [`${child}${REG_STATUS_LABELS[r.status].label}`, ...(wait > 0 ? [`${child || 'Carrinha: '}${wait}.º em espera${child ? ' na carrinha' : ''}`] : [])]
   })
+}
 
 /**
  * "A seguir para ti": o primeiro bloco do Explorar. Mostra o próximo treino, evento ou prova da pessoa (com a
@@ -30,7 +35,7 @@ export const NextForMe: React.FC<{ first: NextItem; then?: NextItem; desktop: bo
   desktop,
   onOpenRace,
 }) => {
-  const { currentUser } = useApp()
+  const { currentUser, registrations } = useApp()
   const navigate = useNavigate()
   const open = (i: NextItem) => (i.kind === 'race' ? onOpenRace(i.id) : navigate(`/evento/${i.id}`))
   const countdown = countdownLabel(first.date)
@@ -65,7 +70,7 @@ export const NextForMe: React.FC<{ first: NextItem; then?: NextItem; desktop: bo
           {myStart && <p className={`${text} font-bold text-[var(--hdr-fg)]`}>{first.kind === 'race' && inDoubt(first) ? `A tua partida: ${startDoubt(myStart, first.race)}` : `A tua partida é às ${myStart}.`}</p>}
           {first.kind === 'race' && (
             <span className="flex flex-wrap gap-1.5">
-              {regLabels(first, currentUser.id).map((l, n) => (
+              {regLabels(first, currentUser.id, registrations).map((l, n) => (
                 <HeroTag key={`${n}-${l}`}>{l}</HeroTag>
               ))}
             </span>
@@ -102,7 +107,7 @@ export const NextForMe: React.FC<{ first: NextItem; then?: NextItem; desktop: bo
             <span className="block font-bold">
               Depois, {Number(formatDayMonth(then.date).day)} {formatDayMonth(then.date).month.toLowerCase()} às {thenTime}: {titleOf(then)}
             </span>
-            {then.kind === 'race' && <span className="block">{regLabels(then, currentUser.id).join(' · ')}</span>}
+            {then.kind === 'race' && <span className="block">{regLabels(then, currentUser.id, registrations).join(' · ')}</span>}
           </span>
           <ChevronRight className="w-5 h-5 shrink-0" aria-hidden="true" />
         </button>

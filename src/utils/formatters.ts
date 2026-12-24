@@ -113,13 +113,19 @@ export function getRaceVehicles(race: Race): RaceVehicle[] {
  * proposto em 20261125_van_requests.sql, com a mesma regra, não está aplicado.
  */
 export function vanRequestTime(
-  existing: Pick<RaceRegistration, 'status' | 'transport_mode' | 'van_requested_at'>,
+  existing: Pick<RaceRegistration, 'status' | 'transport_mode' | 'van_requested_at' | 'created_at'>,
   transport: RaceRegistration['transport_mode'],
   now: string
 ): string | undefined {
   if (!TRANSPORT_LABELS[transport]?.usesVanSeat) return undefined
   const keepsTurn = existing.status !== 'cancelled' && TRANSPORT_LABELS[existing.transport_mode]?.usesVanSeat
-  return (keepsTurn && existing.van_requested_at) || now
+  // Pedidos antigos não têm hora própria: na fila contam pela da inscrição, e é essa que se mantém
+  return keepsTurn ? existing.van_requested_at || existing.created_at || now : now
+}
+
+/** Veículo onde a pessoa tem lugar, que pode não ser o que escolheu; nenhum se está em lista de espera. */
+export function seatedVehicleName(vehicles: VehicleAllocation[], regId: string): string | undefined {
+  return vehicles.find((v) => v.passengers.some((p) => p.id === regId))?.vehicle.name
 }
 
 export function computeVanAllocation(

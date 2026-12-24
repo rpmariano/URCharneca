@@ -718,7 +718,7 @@ export async function saveTrofeuSync(data: {
  * Dorsal do Troféu de uma pessoa: lê a ficha e a classificação atuais e altera só o dorsal. Gravar a ficha e a época
  * inteiras a partir da memória da app repunha dados antigos (contactos, resultados entretanto recolhidos).
  */
-export async function saveTrofeuDorsal(o: { personId: string; youth: boolean; season: string; dorsal: string }): Promise<DbResult<undefined>> {
+export async function saveTrofeuDorsal(o: { personId: string; youth: boolean; season: string; dorsal: string }): Promise<DbResult<{ standings: boolean }>> {
   const table = o.youth ? 'youth_athletes' : 'profiles'
   const cur = await exec(supabase.from(table).select('dorsal_trofeu, dorsais_trofeu').eq('id', o.personId))
   if (!cur.ok) return cur
@@ -731,10 +731,12 @@ export async function saveTrofeuDorsal(o: { personId: string; youth: boolean; se
   )
   if (!saved.ok) return saved
   const season = await exec(supabase.from('trofeu_seasons').select('athlete_standings').eq('season', o.season), { allowEmpty: true })
-  if (!season.ok) return season
+  // A ficha já tem o dorsal: se a classificação falhar, diz-se isso, e não que nada foi guardado
+  if (!season.ok) return { ok: true, data: { standings: false } }
   const standings = withDorsal(season.data[0]?.athlete_standings, o.personId, o.dorsal)
-  if (!standings) return OK
-  return dropOk(await exec(supabase.from('trofeu_seasons').update({ athlete_standings: standings }).eq('season', o.season).select('season')))
+  if (!standings) return { ok: true, data: { standings: true } }
+  const res = await exec(supabase.from('trofeu_seasons').update({ athlete_standings: standings }).eq('season', o.season).select('season'))
+  return { ok: true, data: { standings: res.ok } }
 }
 
 // ---------------------------------------------------------------------------

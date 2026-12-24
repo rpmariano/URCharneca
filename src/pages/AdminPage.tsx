@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { confirmAction } from '../components/ConfirmHost'
+import { confirmBulk } from '../components/confirmBulk'
+import { needsAction } from '../utils/registrationActions'
 import { AppHeader, HeaderSegmented } from '../components/AppHeader'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { useUrlTab } from '../layout/useUrlTab'
@@ -214,12 +216,12 @@ const PanelTab: React.FC<{ onTab: (t: Tab) => void }> = ({ onTab }) => {
                 {(pending > 0 || bibs > 0) && (
                   <div className="flex gap-2">
                     {pending > 0 && (
-                      <Button size="sm" className="flex-1" onClick={() => confirmAllPendingForRace(race.id)}>
+                      <Button size="sm" className="flex-1" onClick={async () => (await confirmBulk('confirm', pending, raceDisplayTitle(race))) && confirmAllPendingForRace(race.id)}>
                         Confirmar {pending}
                       </Button>
                     )}
                     {bibs > 0 && (
-                      <Button size="sm" variant="secondary" className="flex-1" onClick={() => markAllBibsAtClubForRace(race.id, currentUser.name)}>
+                      <Button size="sm" variant="secondary" className="flex-1" onClick={async () => (await confirmBulk('bib_at_club', bibs, raceDisplayTitle(race), true)) && markAllBibsAtClubForRace(race.id, currentUser.name)}>
                         Dorsais no clube
                       </Button>
                     )}
@@ -1469,12 +1471,15 @@ const RegistrationsTable: React.FC = () => {
   ]
 
   // As ações do contexto são por prova: agrupar a seleção.
-  const run = (action: RegistrationBulkAction) => {
+  const run = async (action: RegistrationBulkAction) => {
     const byRace = new Map<string, string[]>()
     for (const r of registrations) {
       if (!picked.has(r.id)) continue
       byRace.set(r.race_id, [...(byRace.get(r.race_id) ?? []), r.id])
     }
+    const count = registrations.filter((r) => picked.has(r.id) && needsAction(r, action)).length
+    const only = byRace.size === 1 ? raceById.get([...byRace.keys()][0]) : undefined
+    if (!(await confirmBulk(action, count, only ? raceDisplayTitle(only) : `Em ${byRace.size} provas.`))) return
     byRace.forEach((ids, rid) => applyToRegistrations(rid, ids, action))
     setPicked(new Set())
   }

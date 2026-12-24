@@ -6,7 +6,7 @@ import { Field, inputClass } from './ui'
 
 /**
  * Escolha da distância na inscrição. Sem certeza do escalão começa por escolher (nunca a primeira da lista);
- * com croqui, diz a partida do escalão. Com uma só distância não aparece, a não ser que seja de outro escalão.
+ * com croqui, diz a partida do escalão. Com uma só distância não há escolha: mostra-se qual é.
  */
 export const DistanceField: React.FC<{
   options: readonly string[]
@@ -17,7 +17,14 @@ export const DistanceField: React.FC<{
   gender?: 'M' | 'F'
 }> = ({ options, value, onChange, starts, escalao, gender }) => {
   if (options.length === 0) return null
-  if (options.length === 1 && suggestDistance(options, starts, escalao ?? '', gender)) return null
+  if (options.length === 1 && suggestDistance(options, starts, escalao ?? '', gender)) {
+    return (
+      <div className="space-y-1">
+        <div className="t-small t-strong text-[var(--text-1)]">Distância</div>
+        <div className="t-body text-[var(--text-1)]">{options[0]}</div>
+      </div>
+    )
+  }
   const own = escalao ? startForEscalao(starts, escalao, gender) : undefined
   return (
     <Field

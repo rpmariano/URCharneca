@@ -1,0 +1,74 @@
+import type { Race, RaceRegistration, TransportMode } from '../types'
+import { TRANSPORT_LABELS } from '../types'
+import { computeVanAllocation, vanRequestTime, type VanAllocationResult } from './formatters'
+
+/** Formas de ir a uma prova. Uma criança não leva carro, por isso não pode dar boleia. */
+export function transportOptions(race: Pick<Race, 'van_available'>, child = false): TransportMode[] {
+  const base: TransportMode[] = ['own_transport', 'meeting_point', ...(child ? [] : (['carpool_offer'] as const)), 'carpool_need']
+  return race.van_available ? ['van_roundtrip', 'van_return_only', ...base] : base
+}
+
+/** Transporte com que o formulário abre: a criança cujo adulto dá boleia vai no carro dele. */
+export const startingTransport = (mode: TransportMode, child = false): TransportMode => (child && mode === 'carpool_offer' ? 'own_transport' : mode)
+
+/** Nome da opção; a de uma criança a cargo fala dela, e não de quem preenche. */
+export function transportLabel(mode: TransportMode, aboutChild = false): string {
+  if (aboutChild && mode === 'own_transport') return 'Vai por meios próprios'
+  if (aboutChild && mode === 'carpool_need') return 'Precisa de boleia'
+  return TRANSPORT_LABELS[mode].label
+}
+
+const HELP: Record<TransportMode, string> = {
+  van_roundtrip: 'Vais e voltas na carrinha do clube. Os lugares são dados por ordem de inscrição; os restantes ficam em lista de espera.',
+  van_return_only: 'Vais por ti e voltas na carrinha do clube (ocupa um lugar).',
+  own_transport: 'Tratas tu do transporte: não ocupas lugar na carrinha.',
+  meeting_point: 'Encontras a equipa no ponto de encontro da prova, à hora combinada.',
+  carpool_offer: 'Vais de carro e levas colegas: indica os lugares livres.',
+  carpool_need: 'Precisas de boleia de um colega: aparece na lista de quem pede boleia.',
+}
+
+const CHILD_HELP: Partial<Record<TransportMode, string>> = {
+  van_roundtrip: 'Vai e volta na carrinha do clube. Os lugares são dados por ordem de inscrição; os restantes ficam em lista de espera.',
+  van_return_only: 'Vai contigo e volta na carrinha do clube (ocupa um lugar).',
+  own_transport: 'Tratas tu do transporte: não ocupa lugar na carrinha.',
+  meeting_point: 'Encontra a equipa no ponto de encontro da prova, à hora combinada.',
+  carpool_need: 'Precisa de boleia de um colega: aparece na lista de quem pede boleia.',
+}
+
+/** O que a opção escolhida significa. */
+export const transportHelp = (mode: TransportMode, aboutChild = false): string => (aboutChild && CHILD_HELP[mode]) || HELP[mode]
+
+/** Lugar na lista de espera da carrinha (1 = o próximo a subir); 0 se não está à espera. */
+export const vanWait = (van: VanAllocationResult, regId: string): number =>
+  van.capacity > 0 ? van.waitlistPassengers.findIndex((r) => r.id === regId) + 1 : 0
+
+/**
+ * O que acontece se a inscrição for enviada assim: com lugar (`wait` 0) ou em que lugar da espera fica.
+ * `null` se não pede carrinha ou se ainda não há lugares definidos.
+ */
+export function vanOutlook(race: Race, raceRegs: RaceRegistration[], existing: RaceRegistration | undefined, transport: TransportMode): { wait: number } | null {
+  if (!race.van_available || !TRANSPORT_LABELS[transport]?.usesVanSeat) return null
+  // Um pedido novo entra atrás de todos os que já existem
+  const last = '9999-12-31T23:59:59Z'
+  const id = existing?.id ?? 'pedido-novo'
+  const mine = {
+    ...existing,
+    id,
+    status: 'interested',
+    transport_mode: transport,
+    van_requested_at: existing ? vanRequestTime(existing, transport, last) : last,
+  } as RaceRegistration
+  const van = computeVanAllocation(race, [...raceRegs.filter((r) => r.id !== id), mine])
+  return van.capacity > 0 ? { wait: vanWait(van, id) } : null
+}
+
+/** O lugar destas inscrições na carrinha, em poucas palavras; vazio se nenhuma a pediu. */
+export function myVanText(van: VanAllocationResult, regs: RaceRegistration[]): string {
+  if (van.capacity === 0) return ''
+  const seated = regs.filter((r) => van.confirmedPassengers.some((p) => p.id === r.id)).length
+  const waits = regs.map((r) => vanWait(van, r.id)).filter((w) => w > 0)
+  if (seated + waits.length === 0) return ''
+  if (waits.length === 0) return seated === 1 ? 'Com lugar na carrinha' : `${seated} lugares na carrinha`
+  if (seated === 0 && waits.length === 1) return `Carrinha: ${waits[0]}.º em espera`
+  return seated === 0 ? `Carrinha: ${waits.length} em espera` : `${seated} na carrinha, ${waits.length} em espera`
+}

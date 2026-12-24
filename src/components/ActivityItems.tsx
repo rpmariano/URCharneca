@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext'
 import type { Race, TeamEvent } from '../types'
 import { EVENT_TYPE_LABELS, REG_STATUS_LABELS } from '../types'
 import { computeVanAllocation, formatShortDate, getDaysFromReference } from '../utils/formatters'
+import { myVanText } from '../utils/transport'
 import { todayISO } from '../utils/dates'
 import { raceDisplayTitle, raceTitleParts, tidyText } from '../utils/display'
 import { DateBlock, KindMark, KIND_SINGULAR, Tag, kindOfEvent } from './ui'
@@ -105,7 +106,10 @@ const useRaceRowData = (race: Race) => {
         ? ''
         : 'Sê o primeiro a inscrever-te'
       : `${regs.length} ${regs.length === 1 ? 'inscrito' : 'inscritos'}`
-  const vanText = race.van_available ? (van.availableSeats > 0 ? `carrinha ${van.confirmedPassengers.length}/${van.capacity}` : 'carrinha cheia') : ''
+  // O meu lugar na carrinha: quem o tem não precisa de ler "carrinha cheia"; quem espera vê a posição numa etiqueta
+  const myVan = past ? '' : myVanText(van, mine)
+  const waiting = myVan.includes('espera') ? myVan : ''
+  const vanText = myVan && !waiting ? myVan.replace('Com', 'com') : race.van_available ? (van.availableSeats > 0 ? `carrinha ${van.confirmedPassengers.length}/${van.capacity}` : 'carrinha cheia') : ''
   const title = raceDisplayTitle(race)
 
   return {
@@ -125,12 +129,13 @@ const useRaceRowData = (race: Race) => {
     tags: (
       <>
         {myLabel && <Tag tone={past ? 'neutral' : myState?.tone ?? 'neutral'}>{myLabel}</Tag>}
+        {waiting && <Tag tone="warn">{waiting}</Tag>}
         {race.open_to_children && <Tag>Crianças</Tag>}
         {isAdminView && pending > 0 && <Tag tone="danger">{pending} por confirmar</Tag>}
       </>
     ),
     hasTags: Boolean(myLabel || race.open_to_children || (isAdminView && pending > 0)),
-    ariaLabel: [title, formatShortDate(race.date), race.start_time, tidyText(race.location), myLabel].filter(Boolean).join(', '),
+    ariaLabel: [title, formatShortDate(race.date), race.start_time, tidyText(race.location), myLabel, waiting].filter(Boolean).join(', '),
   }
 }
 
@@ -166,13 +171,16 @@ export const RaceCard: React.FC<{ race: Race; onOpen?: () => void; isNew?: boole
 /** Etapa do Troféu numa lista ("A seguir no Troféu"): número da etapa grande, nome e data. */
 export const TrophyStageRow: React.FC<{ race: Race; onOpen: () => void; wide?: boolean }> = ({ race, onOpen, wide }) => {
   const { stage, name } = raceTitleParts(race)
+  const { registrations } = useApp()
   const mine = useMyRaceRegs(race.id)
+  const myVan = myVanText(computeVanAllocation(race, registrations.filter((r) => r.race_id === race.id)), mine)
+  const waiting = myVan.includes('espera') ? myVan : ''
   const myState = mine.length === 1 ? REG_STATUS_LABELS[mine[0].status] : undefined
   return (
     <button
       type="button"
       onClick={onOpen}
-      aria-label={[stage ? `Etapa ${stage}` : '', name, formatShortDate(race.date), myState?.label].filter(Boolean).join(', ')}
+      aria-label={[stage ? `Etapa ${stage}` : '', name, formatShortDate(race.date), myState?.label, waiting].filter(Boolean).join(', ')}
       className={`row-link w-full grid items-center text-left ${
         wide ? 'grid-cols-[60px_minmax(0,1fr)_auto] gap-[18px] min-h-[88px]' : 'grid-cols-[52px_minmax(0,1fr)_auto] gap-3.5 min-h-[66px]'
       } py-2`}
@@ -181,6 +189,7 @@ export const TrophyStageRow: React.FC<{ race: Race; onOpen: () => void; wide?: b
       <span className="min-w-0 flex flex-col items-start gap-1">
         <span className={`t-strong text-[var(--text-1)] leading-[1.3] ${wide ? 'text-[18px]' : 'text-[16px]'}`}>{name}</span>
         {myState && <Tag tone={myState.tone}>{myState.label}</Tag>}
+        {waiting && <Tag tone="warn">{waiting}</Tag>}
       </span>
       <span className="t-small t-strong text-[var(--link)] whitespace-nowrap" aria-hidden="true">
         {stage ? `Etapa ${stage}` : ''}
