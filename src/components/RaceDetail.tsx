@@ -9,6 +9,7 @@ import type { Race, RaceRegistration, RaceVehicle, TransportMode, YouthAthlete }
 import { BIB_STATUS_LABELS, CATEGORIA_LABELS, REG_STATUS_LABELS, TRANSPORT_LABELS } from '../types'
 import {
   computeVanAllocation,
+  seatedVehicleName,
   formatLongDate,
   formatShortDate,
   generateAdminInscriptionCSV,
@@ -801,9 +802,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
             <SectionTitle title={isIndividual ? 'A minha presença' : 'A minha inscrição'} />
             <div className="rule-list">
               {myRegs.map((r) => {
-                const vehName = r.vehicle_id
-                  ? van.vehicles.find((v) => v.vehicle.id === r.vehicle_id)?.vehicle.name
-                  : undefined
+                const vehName = seatedVehicleName(van.vehicles, r.id)
                 const personGender = r.is_dependent && r.dependent_id !== currentUser.id ? myChildren.find((c) => c.id === r.dependent_id)?.gender : currentUser.gender
                 const status = isPast ? [] : registrationSteps(race, r, van, personGender)
                 return (
@@ -1470,9 +1469,7 @@ const RegistrationRow: React.FC<{
     ? `Pedir inscrição ${gender === 'F' ? 'da' : gender === 'M' ? 'do' : 'de'} ${firstName}`
     : 'Pedir inscrição'
   const usesVanSeat = Boolean(TRANSPORT_LABELS[transport]?.usesVanSeat)
-  const existingVehicleName = existing?.vehicle_id
-    ? vehicleAllocations.find((va) => va.vehicle.id === existing.vehicle_id)?.vehicle.name
-    : undefined
+  const existingVehicleName = existing ? seatedVehicleName(vehicleAllocations, existing.id) : undefined
 
   return (
     <div

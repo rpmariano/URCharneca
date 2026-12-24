@@ -71,7 +71,7 @@ import { relinkEventNotices, unlinkEventNotices } from '../utils/eventNoticeLink
 import type { TeamNotice } from '../utils/changeNotice'
 import { isAdminOnlyNotice } from '../utils/noticeGroups'
 import { rebaseEdit } from '../utils/rowChanges'
-import { actionPatch, needsAction, type RegistrationAction } from '../utils/registrationActions'
+import { actionDoneText, actionPatch, needsAction, type RegistrationAction } from '../utils/registrationActions'
 import { canDeleteChild, canRemoveGuardian, linkableChildren, type LinkableChild } from '../utils/childGuardianship'
 
 /** v7: gestão de múltiplos veículos, lugares vagos e condutores por prova */
@@ -1471,9 +1471,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         (saved) => {
           setRegistrations((prev) => prev.map((reg) => (reg.id === saved.id ? saved : reg)))
           if (saved.status === 'cancelled') showToast('Esta inscrição tinha sido cancelada entretanto. É preciso inscrever de novo.', 'warning')
+          else showToast('Inscrição atualizada.')
         }
       )
-      showToast('Inscrição atualizada.')
+      if (!configured) showToast('Inscrição atualizada.')
       return { success: true, message: 'Inscrição atualizada.' }
     }
 
@@ -1498,20 +1499,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       notes: input.notes,
       created_at: new Date().toISOString(),
     }
-    setRegistrations((prev) => [...prev, newReg])
-    persist(
-      () => saveRegistration(newReg, { create: true, asAdmin: currentUser.role === 'admin' }),
-      () => setRegistrations((prev) => prev.filter((x) => x.id !== newReg.id)),
-      // o servidor pode acertar campos (ex.: hora do pedido de lugar na carrinha): fica a versão guardada
-      (saved) => setRegistrations((prev) => prev.map((reg) => (reg.id === saved.id ? saved : reg)))
-    )
     const msg =
       race.category === 'individual'
         ? `${input.athlete_name}: presença marcada.`
         : initialStatus === 'enrolled_by_admin'
         ? `${input.athlete_name} inscrito(a).`
         : `Pedido de inscrição de ${input.athlete_name} enviado ao clube.`
-    showToast(msg)
+    setRegistrations((prev) => [...prev, newReg])
+    persist(
+      () => saveRegistration(newReg, { create: true, asAdmin: currentUser.role === 'admin' }),
+      () => setRegistrations((prev) => prev.filter((x) => x.id !== newReg.id)),
+      // o servidor pode acertar campos (ex.: hora do pedido de lugar na carrinha): fica a versão guardada
+      (saved) => {
+        setRegistrations((prev) => prev.map((reg) => (reg.id === saved.id ? saved : reg)))
+        showToast(msg)
+      }
+    )
+    // Com a base de dados ligada, só se diz que ficou feito depois de ela aceitar
+    if (!configured) showToast(msg)
     return { success: true, message: msg }
   }
 
@@ -1609,13 +1614,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     )
   }
 
-  /** Aplica a ação já no ecrã e grava-a; `then` recebe as inscrições que mudaram mesmo na base de dados. */
+  /**
+   * Aplica a ação já no ecrã e grava-a; só depois diz quantas ficaram feitas.
+   * `then` recebe as inscrições que mudaram mesmo na base de dados.
+   */
   const runRegistrationAction = (regs: RaceRegistration[], action: RegistrationAction, pickupBy: string, then?: (applied: RaceRegistration[]) => void) => {
     const ids = regs.map((r) => r.id)
     const patch = actionPatch(action, pickupBy)
     setRegistrations((prev) => prev.map((r) => (ids.includes(r.id) ? { ...r, ...patch } : r)))
     if (!configured) {
       then?.(regs)
+      showToast(actionDoneText(action, regs.length))
       return
     }
     persist(
@@ -1625,6 +1634,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         // As que mudaram entretanto (ex.: o atleta cancelou) ficam como estão na base de dados
         const now = new Map([...(others ?? regs), ...applied].map((r) => [r.id, r]))
         setRegistrations((prev) => prev.flatMap((r) => (ids.includes(r.id) ? now.get(r.id) ?? [] : r)))
+        if (applied.length > 0) showToast(actionDoneText(action, applied.length))
         const skipped = ids.length - applied.length
         if (skipped > 0) {
           showToast(`${skipped} ${plural(skipped, 'inscrição tinha mudado e ficou como estava', 'inscrições tinham mudado e ficaram como estavam')}.`, 'warning')
@@ -1638,14 +1648,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!requireAdmin('confirmar inscrições')) return
     const race = races.find((r) => r.id === raceId)
     const pendingRegs = registrations.filter((r) => r.race_id === raceId && r.status === 'interested')
-    const count = pendingRegs.length
-    if (!race || count === 0) {
+    if (!race || pendingRegs.length === 0) {
       showToast('Não há inscrições pendentes nesta prova.', 'info')
       return
     }
     // Sem comunicado à equipa: cada atleta inscrito recebe o seu próprio alerta "Inscrição confirmada" (servidor)
     runRegistrationAction(pendingRegs, 'confirm', currentUser.name)
-    showToast(`${count} ${plural(count, 'inscrição confirmada', 'inscrições confirmadas')}.`)
   }
 
   const applyToRegistrations = (raceId: string, regIds: string[], action: RegistrationBulkAction) => {
@@ -1672,21 +1680,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             })
         : undefined
     runRegistrationAction(eligible, action, currentUser.name, notice)
-    if (action === 'confirm') {
-      showToast(`${eligible.length} ${plural(eligible.length, 'inscrição confirmada', 'inscrições confirmadas')}.`)
-    } else if (action === 'bib_at_club') {
-      showToast(`${eligible.length} ${plural(eligible.length, 'dorsal marcado', 'dorsais marcados')} como no clube.`)
-    } else {
-      showToast(`${eligible.length} ${plural(eligible.length, 'dorsal marcado como entregue', 'dorsais marcados como entregues')}.`)
-    }
   }
 
   const markAllBibsAtClubForRace = (raceId: string, pickupBy: string) => {
     if (!requireAdmin('gerir dorsais')) return
     const race = races.find((r) => r.id === raceId)
     const pendingBibs = registrations.filter((r) => r.race_id === raceId && needsAction(r, 'bib_at_club'))
-    const count = pendingBibs.length
-    if (!race || count === 0) return
+    if (!race || pendingBibs.length === 0) return
     runRegistrationAction(pendingBibs, 'bib_at_club', pickupBy, () =>
       pushNotification({
         title: `Dorsais no clube: ${race.title}`,
@@ -1697,7 +1697,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         push: false,
       })
     )
-    showToast(`${count} dorsais marcados como no clube.`)
   }
 
   // ---------------------------------------------------------------------------
@@ -2067,17 +2066,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             }
       )
     )
+    const doneText = cleanDorsal ? `Dorsal #${cleanDorsal} (${season}) associado.` : `Dorsal de ${season} removido.`
+    const undoStandings = () => {
+      if (prevStandings) setTrofeuSeasons((prev) => prev.map((s) => (s.season === season ? { ...s, athlete_standings: prevStandings } : s)))
+    }
     if (youthTarget || adultTarget) {
       persist(
         () => saveTrofeuDorsal({ personId, youth: isYouth, season, dorsal: cleanDorsal }),
         () => {
           if (isYouth) restoreItem(setYouthAthletes, personId, youthTarget)
           else restoreItem(setProfiles, personId, adultTarget)
-          if (prevStandings) setTrofeuSeasons((prev) => prev.map((s) => (s.season === season ? { ...s, athlete_standings: prevStandings } : s)))
+          undoStandings()
+        },
+        ({ standings }) => {
+          if (standings) {
+            showToast(doneText)
+            return
+          }
+          undoStandings()
+          showToast('O dorsal ficou guardado na ficha. Para o pôr também na classificação, carrega em Atualizar.', 'warning')
         }
       )
     }
-    showToast(cleanDorsal ? `Dorsal #${cleanDorsal} (${season}) associado.` : `Dorsal de ${season} removido.`)
+    if (!configured) showToast(doneText)
   }
 
   /** Com a base de dados ligada, os documentos vêm do site oficial (função no servidor) e recarrega-se o que mudou. */

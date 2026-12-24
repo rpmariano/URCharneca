@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeVanAllocation, getRaceVehicles, vanRequestTime } from '../../src/utils/formatters'
+import { computeVanAllocation, getRaceVehicles, seatedVehicleName, vanRequestTime } from '../../src/utils/formatters'
 import type { Race, RaceRegistration, TransportMode } from '../../src/types'
 
 const race = (over: Partial<Race> = {}): Race =>
@@ -177,6 +177,12 @@ describe('computeVanAllocation', () => {
       expect(r.vehicles[0].passengers.map((x) => x.id)).toEqual([a.id])
       expect(r.vehicles[1].passengers.map((x) => x.id)).toEqual([b.id])
       for (const v of r.vehicles) expect(v.passengers.length).toBeLessThanOrEqual(v.vehicle.seats)
+    })
+
+    it('mostra o veiculo onde a pessoa tem lugar, nao o que escolheu; nenhum a quem espera', () => {
+      const regs = [1, 2, 3, 4].map((i) => reg({ created_at: `2030-01-01T0${i}:00:00Z`, vehicle_id: 'v1' }))
+      const { vehicles } = computeVanAllocation(two(), regs)
+      expect(regs.map((r) => seatedVehicleName(vehicles, r.id))).toEqual(['Carrinha 1', 'Carrinha 2', 'Carrinha 2', undefined])
     })
 
     it('vehicle_id desconhecido e tratado como sem escolha', () => {
