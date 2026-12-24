@@ -1,4 +1,6 @@
 import type { Race, RaceRegistration, TeamEvent } from '../types'
+import { tidyText } from './display'
+import { croquiTimesHold, startDoubt, startOfRegistration } from './escalaoStart'
 import { isNoticeEventPast } from './noticeEventDate'
 
 export type NextItem =
@@ -49,4 +51,47 @@ export function nextForMe(input: {
 export function splitNext(items: readonly NextItem[]): { first?: NextItem; then?: NextItem } {
   const first = items[0]
   return { first, then: first && items.find((i) => i.kind !== first.kind) }
+}
+
+/** As horas que contam no dia da prova (`rows`, por ordem) e as partidas em que o croqui e a app não coincidem (`doubts`). */
+export interface DayPlan {
+  rows: Array<{ time: string; text: string }>
+  doubts: string[]
+}
+
+/**
+ * A que horas é preciso estar onde: a saída da carrinha, o encontro da equipa e a partida de cada pessoa inscrita (a
+ * própria e as crianças a cargo). Só entra o que diz respeito a estas inscrições e tem hora marcada.
+ */
+export function dayPlan(
+  race: Race,
+  regs: readonly RaceRegistration[],
+  who: {
+    userId: string
+    genderOf: (reg: RaceRegistration) => 'M' | 'F' | undefined
+    /** Está em lista de espera para a carrinha? */
+    waiting: (reg: RaceRegistration) => boolean
+  }
+): DayPlan {
+  const rows: DayPlan['rows'] = []
+  const doubts: string[] = []
+  const at = (time: string, text: string, place?: string) => rows.push({ time: time.slice(0, 5), text: [text, tidyText(place)].filter(Boolean).join(', ') })
+
+  const riders = regs.filter((r) => r.transport_mode === 'van_roundtrip')
+  if (race.van_available && race.van_departure_time && riders.length > 0) {
+    at(race.van_departure_time, riders.every(who.waiting) ? 'Saída da carrinha, se houver lugar' : 'Saída da carrinha', race.van_departure_location)
+  }
+  // Quem vai na carrinha já sai com a equipa; os outros encontram-na lá
+  if (race.meeting_time && race.meeting_point && riders.length < regs.length) at(race.meeting_time, 'Encontro da equipa', race.meeting_point)
+
+  for (const reg of regs) {
+    const gender = who.genderOf(reg)
+    const start = startOfRegistration(race.croqui_starts, reg, gender)
+    if (!start) continue
+    const mine = !reg.is_dependent || reg.dependent_id === who.userId
+    const label = mine ? 'A tua partida' : `Partida ${gender === 'F' ? 'da' : gender === 'M' ? 'do' : 'de'} ${reg.athlete_name.split(' ')[0]}`
+    if (croquiTimesHold(race)) at(start.time, label)
+    else doubts.push(`${label}: ${startDoubt(start.time, race)}`)
+  }
+  return { rows: rows.sort((a, b) => a.time.localeCompare(b.time)), doubts }
 }

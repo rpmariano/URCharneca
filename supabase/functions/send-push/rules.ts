@@ -14,6 +14,30 @@ export function noticeUrl(relatedRaceId: string | null | undefined): string {
   return relatedRaceId ? `prova/${relatedRaceId}` : 'comunicados'
 }
 
+const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
+const MONTHS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
+const LEADING_DATE = /^(\d{4})-(\d{2})-(\d{2})(?!\d)(?:\s+às\s+(\d{1,2}:\d{2})(?::\d{2})?(?![\d:]))?\s*(?:[—–,-]\s*)?/
+
+/**
+ * Texto do comunicado no alerta. Os de treinos e eventos começam pela data técnica ("2026-12-25 às 18:00 — Quinta…"),
+ * de que a app precisa; no telemóvel lê-se como na app: "Sex, 25 Dez às 18:00. Quinta…". Também sem travessões.
+ */
+export function noticeText(message: string | null | undefined): string {
+  let text = (message ?? '').trim()
+  const m = text.match(LEADING_DATE)
+  if (m) {
+    const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])]
+    const day = new Date(Date.UTC(y, mo - 1, d))
+    // Uma data impossível fica como foi escrita
+    if (day.getUTCFullYear() === y && day.getUTCMonth() === mo - 1 && day.getUTCDate() === d) {
+      const when = `${WEEKDAYS[day.getUTCDay()]}, ${d} ${MONTHS[mo - 1]}${m[4] ? ` às ${m[4]}` : ''}`
+      const rest = text.slice(m[0].length).trim()
+      text = rest ? `${when}. ${rest}` : `${when}.`
+    }
+  }
+  return text.replace(/\s+—\s+/g, ', ')
+}
+
 /** Pessoas de uma inscrição que recebem os alertas dela (sem repetidos nem vazios); os responsáveis juntam-se depois. */
 export function registrationPeople(reg: { athlete_id: string | null; dependent_id: string | null }): string[] {
   return [...new Set([reg.athlete_id, reg.dependent_id].filter((v): v is string => Boolean(v)))]
