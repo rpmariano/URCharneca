@@ -47,6 +47,7 @@ import {
   memberAccess,
   memberCooldownOk,
   extractPdfJpegs,
+  croquiDistancePatch,
   isPlaceholderDistances,
   parseCroquiStarts,
   validateHistoryCompetitions,
@@ -446,8 +447,7 @@ async function handleDocs(db: Db, raceId: string | undefined, scanAhead: number,
       if (dist) {
         // As distâncias só se reescrevem com um croqui novo ou se ainda estão por definir (respeita correções à mão)
         if (rewriteDistances) {
-          patch.distances = dist.distances
-          patch.children_distances = dist.children.length > 0 ? dist.children : null
+          Object.assign(patch, croquiDistancePatch(dist))
           distancesSet.push({ race_id: race.id, stage: race.trophy_stage_number, distances: dist.distances, children: dist.children })
         }
         patch.croqui_starts = dist.starts
