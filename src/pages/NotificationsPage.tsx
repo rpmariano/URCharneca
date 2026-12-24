@@ -8,7 +8,7 @@ import { openCreateNotice } from '../utils/appEvents'
 import { PersonAvatar } from '../components/PersonAvatar'
 import { Button, DateBlock, EmptyState, PageHeader, Segmented, Tag } from '../components/ui'
 import { HeaderButton } from '../components/AppHeader'
-import { formatNoticeEvent, noticeEventDate, noticeRelatedEvent, withoutLeadingDate } from '../utils/noticeEventDate'
+import { formatNoticeEvent, noticeBody, noticeEventDate, noticeRelatedEvent } from '../utils/noticeEventDate'
 import { BP, useMediaQuery } from '../layout/useMediaQuery'
 import { raceDisplayTitle, tidyText } from '../utils/display'
 import { groupNoticesByDate, localDay, visibleNotices } from '../utils/noticeGroups'
@@ -146,10 +146,9 @@ export const NotificationsPage: React.FC = () => {
                     <span
                       className={`t-small text-[var(--text-2)] whitespace-pre-line ${isOpen && !wide ? 'block pt-1' : 'line-clamp-2'}`}
                     >
-                      {tidyText(ev ? withoutLeadingDate(n.message) : n.message)}
+                      {tidyText(noticeBody(n.message, Boolean(ev)))}
                     </span>
                     <span className="flex flex-wrap items-center gap-x-1.5 t-small text-[var(--text-3)] pt-1">
-                      {n.pinned && <span className="shrink-0 t-strong text-[var(--text-1)]">Fixado ·</span>}
                       {/* Com data de evento, a data de publicação fica visível mas discreta, para não se confundir */}
                       <span className="min-w-0 break-words">
                         {n.created_by_name}
@@ -213,7 +212,7 @@ export const NotificationsPage: React.FC = () => {
                     <span className="t-body t-strong text-[var(--text-1)]">{formatNoticeEvent(selectedEv)}</span>
                   </div>
                 )}
-                <p className="t-body text-[var(--text-1)] whitespace-pre-line max-w-[65ch]">{tidyText(selectedEv ? withoutLeadingDate(selected.message) : selected.message)}</p>
+                <p className="t-body text-[var(--text-1)] whitespace-pre-line max-w-[65ch]">{tidyText(noticeBody(selected.message, Boolean(selectedEv)))}</p>
                 {actionsFor(selected) && <div className="flex flex-wrap gap-2 pt-2">{actionsFor(selected)}</div>}
               </>
             ) : (

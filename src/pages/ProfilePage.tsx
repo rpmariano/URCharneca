@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { confirmAction } from '../components/ConfirmHost'
 import { useNavigate } from 'react-router-dom'
-import { BookOpen, Check, CircleHelp, IdCard, Link2, LogOut, Moon, Pencil, Plus, RotateCcw, ShieldCheck, Sun, Trophy, Unlink, UsersRound } from 'lucide-react'
+import { BookOpen, Check, CircleHelp, IdCard, Link2, LogOut, Moon, Pencil, Plus, RotateCcw, ShieldCheck, Sun, Unlink, UsersRound } from 'lucide-react'
 import { isSupabaseConfigured } from '../lib/supabaseClient'
 import { useApp } from '../context/AppContext'
 import { calculateAge } from '../utils/formatters'
@@ -90,6 +90,10 @@ export const ProfilePage: React.FC = () => {
     setSheet('child-link')
     setLinkOptions((await loadLinkableChildren()) ?? [])
   }
+  // Dorsais de outras épocas: o mais recente já está no cartão, em cima
+  const olderBibs = Object.entries(currentUser.dorsais_trofeu ?? {})
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .filter(([season], i) => (currentUser.dorsais_trofeu?.['2026/2027'] || currentUser.dorsal_trofeu ? season !== '2026/2027' : i > 0))
   const editing = editingChild ? myChildren.find((c) => c.id === editingChild) || null : null
   const close = () => setSheet('none')
 
@@ -152,28 +156,21 @@ export const ProfilePage: React.FC = () => {
           onAction={() => navigate('/trofeu')}
         />
         <p className="t-small text-[var(--text-3)]">
-          Este dorsal é exclusivo para as provas do Troféu de Atletismo de Cascais e muda todos os anos.
+          O dorsal do Troféu só serve para as provas do Troféu de Cascais e muda todos os anos.
         </p>
-        {currentUser.dorsais_trofeu && Object.keys(currentUser.dorsais_trofeu).length > 0 && (
+        {olderBibs.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
-            {Object.entries(currentUser.dorsais_trofeu)
-              .sort((a, b) => b[0].localeCompare(a[0]))
-              .map(([season, num]) => (
-                <Tag key={season} tone={season === '2026/2027' ? 'ok' : 'neutral'}>
-                  {season}: #{num}
-                </Tag>
-              ))}
+            {olderBibs.map(([season, num]) => (
+              <Tag key={season} tone="neutral">
+                {season}: #{num}
+              </Tag>
+            ))}
           </div>
         )}
         {myTrofeuHistory.length === 0 ? (
-          <div className="rule-top pt-3 space-y-2">
-            <p className="t-small text-[var(--text-2)]">
-              Ainda sem pontuação registada no Troféu de Cascais para este perfil ou crianças a cargo.
-            </p>
-            <Button size="sm" variant="secondary" onClick={() => navigate('/trofeu')}>
-              <Trophy className="w-4 h-4" aria-hidden="true" /> Consultar classificações
-            </Button>
-          </div>
+          <p className="rule-top pt-3 t-small text-[var(--text-2)]">
+            Ainda sem pontuação registada no Troféu de Cascais para este perfil ou crianças a cargo.
+          </p>
         ) : (
           <div className="rule-list">
             {myTrofeuHistory.map((st) => (

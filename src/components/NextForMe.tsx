@@ -112,6 +112,12 @@ export const NextForMe: React.FC<{ first: NextItem; then?: NextItem; desktop: bo
           <ChevronRight className="w-5 h-5 shrink-0" aria-hidden="true" />
         </button>
       )}
+      {/* Este treino ou evento não se repete nas secções de baixo: a resposta dá-se aqui */}
+      {then?.kind === 'event' && (
+        <div className={desktop ? 'mt-3 max-w-[420px]' : 'mt-2'}>
+          <RsvpButtons event={then.event} fill />
+        </div>
+      )}
     </section>
   )
 }

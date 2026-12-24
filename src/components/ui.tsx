@@ -351,7 +351,7 @@ export const SearchPill: React.FC<{
   onChange: (v: string) => void
   placeholder?: string
   trailing?: React.ReactNode
-}> = ({ value, onChange, placeholder = 'Procurar', trailing }) => (
+}> = ({ value, onChange, placeholder = 'Pesquisar', trailing }) => (
   <div className="flex items-center gap-2 pl-3.5 pr-0 h-12 bg-[#ffffff] border-2 border-[#ffffff] text-[#0d1726]">
     <Search className="w-5 h-5 shrink-0" aria-hidden="true" />
     <input
@@ -360,7 +360,7 @@ export const SearchPill: React.FC<{
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
       aria-label={placeholder}
-      className="flex-1 min-w-0 h-11 bg-transparent t-body text-[#0d1726] placeholder:text-[#4d5a70] border-0 focus:shadow-none"
+      className="own-clear flex-1 min-w-0 h-11 !min-h-0 bg-transparent t-body text-[#0d1726] placeholder:text-[#4d5a70] border-0 focus:shadow-none"
       style={{ boxShadow: 'none', color: '#0d1726' }}
     />
     {value && (
