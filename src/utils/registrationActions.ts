@@ -12,7 +12,7 @@ export function needsAction(r: Pick<RaceRegistration, 'status' | 'bib_status'>, 
 }
 
 /** Pergunta antes de fazer, com a consequência; `null` se a ação não avisa ninguém (dorsais entregues). */
-export function bulkConfirmText(action: RegistrationAction, n: number, where: string, pinned = false): { title: string; details: string[]; confirmLabel: string } | null {
+export function bulkConfirmText(action: RegistrationAction, n: number, where: string, pinned = false, races = 1): { title: string; details: string[]; confirmLabel: string } | null {
   const one = n === 1
   if (action === 'confirm') {
     return {
@@ -26,7 +26,7 @@ export function bulkConfirmText(action: RegistrationAction, n: number, where: st
       title: `Marcar ${n} ${one ? 'dorsal' : 'dorsais'} como no clube?`,
       details: [
         where,
-        `É publicado um comunicado${pinned ? ' fixado' : ''} a toda a equipa e ${one ? 'o atleta recebe' : 'cada atleta recebe'} um alerta para levantar o dorsal.`,
+        `${races > 1 ? `São publicados ${races} comunicados, um por prova,` : `É publicado um comunicado${pinned ? ' fixado' : ''}`} a toda a equipa e ${one ? 'o atleta recebe' : 'cada atleta recebe'} um alerta para levantar o dorsal.`,
       ],
       confirmLabel: `Marcar ${n}`,
     }

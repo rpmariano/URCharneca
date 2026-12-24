@@ -1388,7 +1388,7 @@ const ChildrenTab: React.FC = () => {
 // ---------------------------------------------------------------------------
 /** Inscrições e dorsais em tabela (só desktop): filtros, seleção múltipla e ações em bloco por prova. */
 const RegistrationsTable: React.FC = () => {
-  const { races, registrations, applyToRegistrations } = useApp()
+  const { races, registrations, showToast, applyToRegistrations } = useApp()
   const navigate = useNavigate()
   const today = todayISO()
   const [q, setQ] = useState('')
@@ -1473,13 +1473,19 @@ const RegistrationsTable: React.FC = () => {
   // As ações do contexto são por prova: agrupar a seleção.
   const run = async (action: RegistrationBulkAction) => {
     const byRace = new Map<string, string[]>()
+    let count = 0
     for (const r of registrations) {
-      if (!picked.has(r.id)) continue
+      // Só as que mudam: as provas onde nada muda não entram na pergunta nem dão um aviso à parte
+      if (!picked.has(r.id) || !needsAction(r, action)) continue
+      count++
       byRace.set(r.race_id, [...(byRace.get(r.race_id) ?? []), r.id])
     }
-    const count = registrations.filter((r) => picked.has(r.id) && needsAction(r, action)).length
+    if (count === 0) {
+      showToast('Nenhuma das inscrições escolhidas precisa desta ação.', 'info')
+      return
+    }
     const only = byRace.size === 1 ? raceById.get([...byRace.keys()][0]) : undefined
-    if (!(await confirmBulk(action, count, only ? raceDisplayTitle(only) : `Em ${byRace.size} provas.`))) return
+    if (!(await confirmBulk(action, count, only ? raceDisplayTitle(only) : `Em ${byRace.size} provas.`, false, byRace.size))) return
     byRace.forEach((ids, rid) => applyToRegistrations(rid, ids, action))
     setPicked(new Set())
   }
@@ -1534,7 +1540,7 @@ const RegistrationsTable: React.FC = () => {
 
       {picked.size > 0 && (
         <div className="desk-bulkbar" role="region" aria-label="Ações sobre a seleção">
-          <span className="t-small t-strong t-num">{picked.size} selecionadas</span>
+          <span className="t-small t-strong t-num">{picked.size} {picked.size === 1 ? 'selecionada' : 'selecionadas'}</span>
           <Button size="sm" onClick={() => run('confirm')}>
             Confirmar
           </Button>

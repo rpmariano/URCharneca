@@ -593,9 +593,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
       ? race.children_distances.join(' · ')
       : ''
   const hasFacts = !stage || Boolean(race.meeting_point) || distancesTbd || Boolean(childrenFact) || deadlinePassed || Boolean(race.bib_pickup_info)
-  const regState = isPast
-    ? 'Realizada'
-    : !registrationOpen
+  const regState = !registrationOpen
     ? 'Fechadas'
     : race.registration_deadline && !isIndividual
     ? `Até ${formatShortDate(race.registration_deadline).split(', ')[1]}`
@@ -780,7 +778,12 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
             ? [{ label: race.distances.length > 1 ? 'Distâncias' : 'Distância', value: distancesTbd ? 'Por confirmar' : race.distances.join(' · ') }]
             : []),
           { label: 'Local', value: <PlaceLink place={race.location} /> },
-          { label: 'Inscrições', value: regState, accent: regState === 'Abertas' || regState.startsWith('Até') },
+          // Prova passada: quantos foram, e não o estado das inscrições ("Realizada" já está por baixo do título)
+          ...(!isPast
+            ? [{ label: 'Inscrições', value: regState, accent: regState === 'Abertas' || regState.startsWith('Até') }]
+            : raceRegs.length > 0
+            ? [{ label: isIndividual ? 'Participantes' : 'Inscritos', value: raceRegs.length }]
+            : []),
         ]}
       />
 
@@ -1188,7 +1191,8 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
        </div>
       </div>
 
-      <StickyActionBar
+      {/* Prova passada de quem não foi: a barra não teria nenhuma ação */}
+      {(!isPast || myRegs.length > 0) && <StickyActionBar
         summary={
           // Telemóvel, com pedidos por confirmar: os dois botões ocupam a barra toda (a data está no topo da página)
           confirmPending && !desktop ? null : <>
@@ -1197,7 +1201,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
             </div>
             <div className="t-small text-[var(--text-2)] truncate">
               {isPast
-                ? 'Prova realizada'
+                ? `${raceRegs.length} ${raceRegs.length === 1 ? 'inscrito' : 'inscritos'}`
                 : !registrationOpen
                 ? 'Inscrições fechadas'
                 : myVan
@@ -1218,13 +1222,10 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
             {desktop && (pendingCount === 1 ? ' pendente' : ' pendentes')}
           </Button>
         )}
-        {/* Prova realizada: sem botão para quem não estava inscrito; quem estava só vê a inscrição */}
-        {(!isPast || myRegs.length > 0) && (
-          <Button className={`${confirmPending ? 'flex-1 lg:flex-none lg:w-[240px]' : 'min-w-[44%] lg:w-[332px]'} lg:min-w-0 lg:min-h-[54px] lg:text-[17px]`} disabled={!canRegisterSomeone} variant={myRegs.length > 0 || confirmPending ? 'secondary' : 'primary'} onClick={() => setSheetOpen(true)}>
-            {ctaLabel}
-          </Button>
-        )}
-      </StickyActionBar>
+        <Button className={`${confirmPending ? 'flex-1 lg:flex-none lg:w-[240px]' : 'min-w-[44%] lg:w-[332px]'} lg:min-w-0 lg:min-h-[54px] lg:text-[17px]`} disabled={!canRegisterSomeone} variant={myRegs.length > 0 || confirmPending ? 'secondary' : 'primary'} onClick={() => setSheetOpen(true)}>
+          {ctaLabel}
+        </Button>
+      </StickyActionBar>}
 
       {sheetOpen && (
         <Sheet persistent onClose={() => setSheetOpen(false)} ariaLabel={isIndividual ? 'A minha presença' : 'Inscrição'}>

@@ -4,6 +4,7 @@ import type { Race, TeamEvent } from '../types'
 import { EVENT_TYPE_LABELS, REG_STATUS_LABELS } from '../types'
 import { computeVanAllocation, formatShortDate, getDaysFromReference } from '../utils/formatters'
 import { myVanText } from '../utils/transport'
+import { isMyRegistration } from '../utils/nextForMe'
 import { todayISO } from '../utils/dates'
 import { raceDisplayTitle, raceTitleParts, tidyText } from '../utils/display'
 import { DateBlock, KindMark, KIND_SINGULAR, Tag, kindOfEvent } from './ui'
@@ -11,13 +12,8 @@ import { DateBlock, KindMark, KIND_SINGULAR, Tag, kindOfEvent } from './ui'
 /** Inscrições ativas do utilizador (e das crianças a seu cargo) numa prova */
 export const useMyRaceRegs = (raceId: string) => {
   const { registrations, currentUser, youthAthletes } = useApp()
-  const myChildIds = youthAthletes.filter((c) => c.associated_adult_ids.includes(currentUser.id)).map((c) => c.id)
-  return registrations.filter(
-    (r) =>
-      r.race_id === raceId &&
-      r.status !== 'cancelled' &&
-      ((!r.is_dependent && r.athlete_id === currentUser.id) || (r.is_dependent && myChildIds.includes(r.dependent_id || '')))
-  )
+  const myChildIds = new Set(youthAthletes.filter((c) => c.associated_adult_ids.includes(currentUser.id)).map((c) => c.id))
+  return registrations.filter((r) => r.race_id === raceId && r.status !== 'cancelled' && isMyRegistration(r, currentUser.id, myChildIds))
 }
 
 /** "Hoje", "Amanhã" ou "Faltam N dias" (até duas semanas); vazio para datas mais distantes ou passadas. */
@@ -102,15 +98,15 @@ const useRaceRowData = (race: Race) => {
     regs.length === 0
       ? mine.length > 0
         ? 'Já estás inscrito'
-        : past
-        ? ''
-        : 'Sê o primeiro a inscrever-te'
+        : ''
       : `${regs.length} ${regs.length === 1 ? 'inscrito' : 'inscritos'}`
   // O meu lugar na carrinha: quem o tem não precisa de ler "carrinha cheia"; quem espera vê a posição numa etiqueta
   const myVan = past ? '' : myVanText(van, mine)
   const waiting = myVan.includes('espera') ? myVan : ''
   const vanText = myVan && !waiting ? myVan.replace('Com', 'com') : race.van_available ? (van.availableSeats > 0 ? `carrinha ${van.confirmedPassengers.length}/${van.capacity}` : 'carrinha cheia') : ''
   const title = raceDisplayTitle(race)
+  // As etapas do Troféu são todas para crianças também: a etiqueta só distingue nas outras provas
+  const forChildren = Boolean(race.open_to_children) && race.category !== 'trofeu_cascais'
 
   return {
     title,
@@ -130,11 +126,11 @@ const useRaceRowData = (race: Race) => {
       <>
         {myLabel && <Tag tone={past ? 'neutral' : myState?.tone ?? 'neutral'}>{myLabel}</Tag>}
         {waiting && <Tag tone="warn">{waiting}</Tag>}
-        {race.open_to_children && <Tag>Crianças</Tag>}
+        {forChildren && <Tag>Crianças</Tag>}
         {isAdminView && pending > 0 && <Tag tone="danger">{pending} por confirmar</Tag>}
       </>
     ),
-    hasTags: Boolean(myLabel || race.open_to_children || (isAdminView && pending > 0)),
+    hasTags: Boolean(myLabel || forChildren || (isAdminView && pending > 0)),
     ariaLabel: [title, formatShortDate(race.date), race.start_time, tidyText(race.location), myLabel, waiting].filter(Boolean).join(', '),
   }
 }

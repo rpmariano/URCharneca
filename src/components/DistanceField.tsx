@@ -1,6 +1,7 @@
 import React from 'react'
 import type { CroquiStart } from '../utils/croquiSchedule'
 import { startForEscalao, suggestDistance } from '../utils/escalaoStart'
+import { isDistanceTbd } from '../utils/display'
 import { formatMeters } from '../utils/croquiSchedule'
 import { Field, inputClass } from './ui'
 
@@ -21,7 +22,7 @@ export const DistanceField: React.FC<{
     return (
       <div className="space-y-1">
         <div className="t-small t-strong text-[var(--text-1)]">Distância</div>
-        <div className="t-body text-[var(--text-1)]">{options[0]}</div>
+        <div className="t-body text-[var(--text-1)]">{isDistanceTbd([options[0]]) ? 'Por confirmar' : options[0]}</div>
       </div>
     )
   }

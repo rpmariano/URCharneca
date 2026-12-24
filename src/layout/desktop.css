@@ -252,6 +252,10 @@
     background: var(--band-bg);
     color: var(--band-fg);
     --focus: #f2d94e;
+    /* Os botões de contorno usam a cor do texto: sem isto ficavam escuros sobre a barra escura e não se viam */
+    --text-1: var(--band-fg);
+    --bg-app: var(--band-bg);
+    --surface-raised: rgba(255, 255, 255, 0.14);
   }
 
   /* Tabelas densas: régua escura no topo, réguas finas entre linhas */

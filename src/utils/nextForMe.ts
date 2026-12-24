@@ -7,6 +7,13 @@ export type NextItem =
 
 const localISO = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
+/** A inscrição é da pessoa ou de uma criança a cargo? A de um menor com conta própria fica gravada como dependente dele. */
+export const isMyRegistration = (
+  r: Pick<RaceRegistration, 'is_dependent' | 'dependent_id' | 'athlete_id'>,
+  userId: string,
+  childIds: ReadonlySet<string>
+): boolean => (r.is_dependent ? r.dependent_id === userId || childIds.has(r.dependent_id || '') : r.athlete_id === userId)
+
 /**
  * O que a pessoa tem a seguir, por ordem: as provas em que está inscrita (ela ou as crianças a cargo) e os
  * treinos e eventos da equipa a que não disse "Não vou". Uma prova conta até ao fim do dia (os escalões
@@ -26,10 +33,7 @@ export function nextForMe(input: {
   for (const race of races) {
     if (race.date < today) continue
     const regs = registrations.filter(
-      (r) =>
-        r.race_id === race.id &&
-        r.status !== 'cancelled' &&
-        (r.is_dependent ? r.dependent_id === userId || childIds.has(r.dependent_id || '') : r.athlete_id === userId)
+      (r) => r.race_id === race.id && r.status !== 'cancelled' && isMyRegistration(r, userId, childIds)
     )
     if (regs.length > 0) items.push({ kind: 'race', id: race.id, date: race.date, time: race.start_time, race, regs })
   }

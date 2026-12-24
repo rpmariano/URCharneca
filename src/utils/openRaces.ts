@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useApp } from '../context/AppContext'
 import type { Race } from '../types'
 import { todayISO } from './dates'
+import { isMyRegistration } from './nextForMe'
 
 const KEY = 'urc_seen_open_races_v1'
 const EVENT = 'urc-seen-races-changed'
@@ -49,11 +50,7 @@ export const useOpenRaces = (): { open: Race[]; fresh: Race[]; isFresh: (id: str
     const childIds = new Set(youthAthletes.filter((c) => c.associated_adult_ids.includes(currentUser.id)).map((c) => c.id))
     const joined = new Set(
       registrations
-        .filter(
-          (r) =>
-            r.status !== 'cancelled' &&
-            ((!r.is_dependent && r.athlete_id === currentUser.id) || (r.is_dependent && childIds.has(r.dependent_id || '')))
-        )
+        .filter((r) => r.status !== 'cancelled' && isMyRegistration(r, currentUser.id, childIds))
         .map((r) => r.race_id)
     )
     return races

@@ -47,6 +47,14 @@ export function withoutLeadingDate(message: string): string {
   return t.slice(m[0].length).replace(/^\s*[—–,-]\s*/, '')
 }
 
+/** Lugares que havia quando a prova foi publicada: deixam de ser verdade à primeira inscrição. */
+const SEATS_AT_PUBLISH = /Há \d+ vagas? de transporte\./
+
+/** Texto do comunicado como se mostra: sem a data que já está em evidência e sem contas de lugares desatualizadas. */
+export function noticeBody(message: string, dateShown: boolean): string {
+  return (dateShown ? withoutLeadingDate(message) : message).replace(SEATS_AT_PUBLISH, 'Com carrinha do clube.')
+}
+
 /** Prefixos com que a app publica os comunicados de treinos, reuniões e eventos ("Novo treino: …"). */
 const EVENT_TITLE_PREFIX = /^(?:novo treino|treino|reunião|nova reunião|evento|novo evento)\s*:\s*/i
 

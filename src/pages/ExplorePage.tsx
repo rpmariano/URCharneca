@@ -6,10 +6,10 @@ import { useApp } from '../context/AppContext'
 import type { ActivityKind, Race, TeamEvent } from '../types'
 import { addDaysISO, formatLongDate, formatShortDate, getUpcomingBirthdays, plural } from '../utils/formatters'
 import { todayISO } from '../utils/dates'
-import { formatNoticeEvent, isNoticeEventPast, noticeEventDate, withoutLeadingDate } from '../utils/noticeEventDate'
+import { formatNoticeEvent, isNoticeEventPast, noticeBody, noticeEventDate } from '../utils/noticeEventDate'
 import { localDay } from '../utils/noticeGroups'
 import { useOpenRaces } from '../utils/openRaces'
-import { nextForMe, splitNext } from '../utils/nextForMe'
+import { isMyRegistration, nextForMe, splitNext } from '../utils/nextForMe'
 import { useNow } from '../utils/useNow'
 import { useDesktopShell } from '../layout/useDesktopShell'
 import { BP, useMediaQuery } from '../layout/useMediaQuery'
@@ -64,10 +64,11 @@ const RACE_SUBMENU: Array<{ value: Category; label: string; icon: typeof Sparkle
   { value: 'individual', label: 'Comunidade', icon: KIND_ICON.individual },
 ]
 
-const RANGES: Array<{ value: DateRange; label: string; hint: string }> = [
+/** `hint` com um número: até que dia vai o intervalo, a contar de hoje. */
+const RANGES: Array<{ value: DateRange; label: string; hint: string | number }> = [
   { value: 'upcoming', label: 'Próximas', hint: 'De hoje em diante' },
-  { value: 'week', label: 'Próximos 7 dias', hint: 'Esta semana' },
-  { value: 'month', label: 'Próximos 30 dias', hint: 'Este mês' },
+  { value: 'week', label: 'Próximos 7 dias', hint: 7 },
+  { value: 'month', label: 'Próximos 30 dias', hint: 30 },
   { value: 'past', label: 'Passadas', hint: 'Atividades já realizadas' },
   { value: 'custom', label: 'Intervalo de datas', hint: 'Escolher o início e o fim' },
 ]
@@ -315,8 +316,9 @@ export const ExplorePage: React.FC = () => {
     const childIds = new Set(youthAthletes.filter((c) => c.associated_adult_ids.includes(currentUser.id)).map((c) => c.id))
     return splitNext(nextForMe({ races, registrations, events, userId: currentUser.id, childIds, now }))
   }, [races, registrations, events, youthAthletes, currentUser.id, now])
-  const nextEvent = upcomingEvents.find((e) => e.type !== 'training' && e.id !== mine.first?.id) || null
-  const nextTrainings = upcomingEvents.filter((e) => e.type === 'training' && e.id !== mine.first?.id).slice(0, 3)
+  const shownAbove = new Set([mine.first?.id, mine.then?.id])
+  const nextEvent = upcomingEvents.find((e) => e.type !== 'training' && !shownAbove.has(e.id)) || null
+  const nextTrainings = upcomingEvents.filter((e) => e.type === 'training' && !shownAbove.has(e.id)).slice(0, 3)
 
   // Comunicados de treinos, eventos e provas que já aconteceram saem daqui (ficam no histórico, em Comunicados)
   const topNotice = useMemo(
@@ -368,10 +370,10 @@ export const ExplorePage: React.FC = () => {
   // ----- Pista: prova em destaque, etapas do Troféu e classificação -----
   // Sem nada marcado para a pessoa, o destaque é a próxima prova com inscrições abertas; sem nenhuma, a próxima por data
   const heroRace = mine.first ? undefined : (openRaces[0] ?? upcomingRaces[0])
-  const shownRaceId = mine.first?.kind === 'race' ? mine.first.id : heroRace?.id
+  const shownRaceId = [mine.first, mine.then].find((i) => i?.kind === 'race')?.id ?? heroRace?.id
   const otherOpenRaces = openRaces.filter((r) => r.id !== heroRace?.id)
   const heroMine = registrations.some(
-    (r) => heroRace && r.race_id === heroRace.id && r.status !== 'cancelled' && !r.is_dependent && r.athlete_id === currentUser.id
+    (r) => heroRace && r.race_id === heroRace.id && r.status !== 'cancelled' && isMyRegistration(r, currentUser.id, new Set())
   )
   const heroOpen = Boolean(heroRace && openRaces.some((r) => r.id === heroRace.id))
   const nextStages = useMemo(
@@ -588,7 +590,7 @@ export const ExplorePage: React.FC = () => {
                   setQuery(v)
                   if (v.trim()) closeCalendar()
                 }}
-                placeholder="Procurar"
+                placeholder="Pesquisar"
               />
             </div>
             <button
@@ -764,7 +766,7 @@ export const ExplorePage: React.FC = () => {
                     </span>
                     {topNoticeEvent && <span className="block t-small t-strong text-[var(--text-1)] mt-0.5">{formatNoticeEvent(topNoticeEvent)}</span>}
                     <span className="t-small text-[var(--text-2)] line-clamp-2 mt-0.5">
-                      {tidyText(topNoticeEvent ? withoutLeadingDate(topNotice.message) : topNotice.message)}
+                      {tidyText(noticeBody(topNotice.message, Boolean(topNoticeEvent)))}
                     </span>
                     <span className="block t-small text-[var(--text-2)] mt-1.5">
                       {topNotice.pinned ? 'Fixado · ' : ''}
@@ -951,7 +953,7 @@ export const ExplorePage: React.FC = () => {
                     </span>
                     <span className="flex-1 min-w-0">
                       <span className="block t-body t-strong text-[var(--text-1)]">{r.label}</span>
-                      <span className="block t-small text-[var(--text-2)]">{r.hint}</span>
+                      <span className="block t-small text-[var(--text-2)]">{typeof r.hint === 'number' ? `Até ${formatShortDate(addDaysISO(today, r.hint)).split(', ')[1]}` : r.hint}</span>
                     </span>
                   </button>
                 )

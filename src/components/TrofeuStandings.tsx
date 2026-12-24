@@ -474,11 +474,11 @@ export const AthleteStandingsView: React.FC<{
           <Search className="w-5 h-5 text-[var(--text-3)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
           <input
             type="search"
-            className="w-full bg-[var(--surface-card)] border-2 border-[var(--border-card-strong)] pl-11 pr-11 min-h-12 lg:min-h-11 t-body text-[var(--text-1)] placeholder:text-[var(--text-muted)]"
+            className="own-clear w-full bg-[var(--surface-card)] border-2 border-[var(--border-card-strong)] pl-11 pr-11 min-h-12 lg:min-h-11 t-body text-[var(--text-1)] placeholder:text-[var(--text-muted)]"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Procurar atleta"
-            aria-label="Procurar atletas do Troféu"
+            placeholder="Pesquisar atleta"
+            aria-label="Pesquisar atletas do Troféu"
           />
           {q && (
             <button
