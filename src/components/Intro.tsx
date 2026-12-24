@@ -268,7 +268,7 @@ const Kids: React.FC<SlideProps> = ({ active }) => {
     <Frame
       tone="gold"
       title="Também para as crianças"
-      text="Cria o perfil de cada criança a teu cargo e inscreve-a nas provas abertas a crianças, com carrinha incluída."
+      text="O administrador cria o perfil da criança. Depois associa-la a ti no Perfil e podes inscrevê-la nas provas abertas a crianças, também na carrinha."
       art={
         <div className="relative w-full px-6 flex flex-col items-center gap-5">
           <div className="flex items-center gap-4">
@@ -290,10 +290,10 @@ const Kids: React.FC<SlideProps> = ({ active }) => {
           <div className="bg-[var(--bg-app)] border-t-[3px] border-[var(--rule-strong)] p-3 w-full flex items-center gap-3">
             <Baby className="w-5 h-5 text-[var(--text-1)] shrink-0" aria-hidden="true" />
             <span className="t-small text-[var(--text-1)] flex-1">Prova aberta a crianças</span>
-            {linked ? <Tag tone="ok">Inscrita</Tag> : <Tag tone="neutral">Por inscrever</Tag>}
+            {linked ? <Tag tone="ok">Já a podes inscrever</Tag> : <Tag tone="neutral">Por associar</Tag>}
           </div>
           <Button variant={linked ? 'secondary' : 'primary'} size="sm" onClick={() => setLinked((v) => !v)}>
-            {linked ? 'Desfazer' : 'Experimenta: adicionar criança'}
+            {linked ? 'Desfazer' : 'Experimenta: associar criança'}
           </Button>
         </div>
       }

@@ -32,7 +32,7 @@ import { calculateAge, countSeasonStages, formatShortDate, plural } from '../uti
 import { seasonOf, todayISO } from '../utils/dates'
 import { suggestDistance } from '../utils/escalaoStart'
 import { DistanceField } from '../components/DistanceField'
-import { raceDisplayTitle, tidyText } from '../utils/display'
+import { raceDisplayTitle, registeredDistance, tidyText } from '../utils/display'
 import { openCreateEvent, openCreateRace } from '../utils/appEvents'
 import { DataTable, type Column } from '../layout/DataTable'
 import { CsvExportDialog, type CsvField } from '../components/CsvExportDialog'
@@ -1454,7 +1454,7 @@ const RegistrationsTable: React.FC = () => {
       },
     },
     { id: 'date', header: 'Data', sortValue: (r) => raceById.get(r.race_id)?.date ?? '', render: (r) => formatShortDate(raceById.get(r.race_id)?.date ?? '') },
-    { id: 'distance', header: 'Distância', className: 'col-opt', sortValue: (r) => r.distance, render: (r) => r.distance },
+    { id: 'distance', header: 'Distância', className: 'col-opt', sortValue: (r) => registeredDistance(raceById.get(r.race_id), r), render: (r) => registeredDistance(raceById.get(r.race_id), r) },
     { id: 'status', header: 'Estado', sortValue: (r) => REG_STATUS_LABELS[r.status].label, render: (r) => <Tag tone={REG_STATUS_LABELS[r.status].tone}>{REG_STATUS_LABELS[r.status].label}</Tag> },
     {
       id: 'bib',

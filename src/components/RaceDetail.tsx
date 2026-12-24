@@ -20,7 +20,7 @@ import type { VehicleAllocation } from '../utils/formatters'
 import { seasonOf, todayISO } from '../utils/dates'
 import { markRaceSeen } from '../utils/openRaces'
 import { openCreateNotice, openCreateRace } from '../utils/appEvents'
-import { isDistanceTbd, raceDisplayTitle, raceTime, raceTitleParts, tidyText } from '../utils/display'
+import { isDistanceTbd, raceDisplayTitle, raceTime, registeredDistance, raceTitleParts, tidyText } from '../utils/display'
 import { buildBibListPdf, buildBibRows } from '../utils/bibList'
 import { saveFile } from '../utils/saveFile'
 import { croquiSchedule, formatMeters, isDocNew, unmatchedMaps } from '../utils/croquiSchedule'
@@ -54,7 +54,7 @@ import { PlaceLink } from './PlaceLink'
 import { DistanceField } from './DistanceField'
 import { confirmBulk } from './confirmBulk'
 import { needsAction } from '../utils/registrationActions'
-import { myVanText, startingTransport, transportHelp, transportLabel, transportOptions, vanOutlook, vanWait } from '../utils/transport'
+import { formTransport, myVanText, startingTransport, transportHelp, transportLabel, transportOptions, vanOutlook, vanWait } from '../utils/transport'
 import { NotifyTeamToggle } from './NotifyTeamToggle'
 import { useDesktopShell } from '../layout/useDesktopShell'
 import { PersonAvatar } from './PersonAvatar'
@@ -243,7 +243,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
   const [sheetOpen, setSheetOpen] = useState(() => Boolean((location.state as { register?: boolean } | null)?.register))
   const [vehiclesSheetOpen, setVehiclesSheetOpen] = useState(false)
   const [vanAvailDraft, setVanAvailDraft] = useState(race.van_available)
-  const [vanDepDraft, setVanDepDraft] = useState(race.van_departure_time || '08:00')
+  const [vanDepDraft, setVanDepDraft] = useState(race.van_departure_time || '')
   const [vanLocDraft, setVanLocDraft] = useState(race.van_departure_location || 'Sociedade U.R. Charneca')
   const [vehiclesDraft, setVehiclesDraft] = useState<RaceVehicle[]>(() => getRaceVehicles(race))
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -254,7 +254,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
   const openVehiclesSheet = () => {
     const existingVehicles = getRaceVehicles(race)
     setVanAvailDraft(race.van_available)
-    setVanDepDraft(race.van_departure_time || '08:00')
+    setVanDepDraft(race.van_departure_time || '')
     setVanLocDraft(race.van_departure_location || 'Sociedade U.R. Charneca')
     setVehiclesDraft(existingVehicles.length > 0 ? existingVehicles : [])
     setNotifyVan(true)
@@ -271,7 +271,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
       van_available: cleaned.length > 0,
       van_capacity: totalSeats,
       vehicles: cleaned,
-      van_departure_time: cleaned.length > 0 ? vanDepDraft : race.van_departure_time,
+      van_departure_time: cleaned.length > 0 ? vanDepDraft || undefined : race.van_departure_time,
       van_departure_location: cleaned.length > 0 ? vanLocDraft.trim() : race.van_departure_location,
     }
   }
@@ -289,6 +289,8 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
   const isPast = race.date < today
   const deadlinePassed = Boolean(race.registration_deadline && race.registration_deadline < today)
   const distancesTbd = isDistanceTbd(race.distances)
+  // Só as provas do Troféu têm croqui; nas outras, a distância fica por confirmar até alguém a escrever
+  const waitsForCroqui = distancesTbd && race.category === 'trofeu_cascais'
   // Depois do dia da prova ninguém inscreve, altera ou cancela (nem o admin). Antes: o admin sempre; atletas até ao prazo
   const registrationOpen = !isPast && (isAdminView || !(race.category !== 'individual' && deadlinePassed))
   const canEditRace = isAdminView || race.created_by === currentUser.id
@@ -377,6 +379,12 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
       return start ? [{ label: p.label, time: start.time, distance: formatMeters(start.meters) }] : []
     })
   }, [race.croqui_starts, race.open_to_children, myChildren, currentUser.escalao, currentUser.gender])
+  // O transporte que o adulto marca para si passa a ser o proposto às crianças; ao fechar a janela, esquece-se
+  const [myTransport, setMyTransport] = useState<TransportMode>()
+  const closeRegistration = () => {
+    setSheetOpen(false)
+    setMyTransport(undefined)
+  }
   const defaultTransport: TransportMode = race.van_available ? 'van_roundtrip' : 'own_transport'
 
   const handleCopyWhatsApp = async () => {
@@ -436,12 +444,13 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
   const byDistance = useMemo(() => {
     const map = new Map<string, RaceRegistration[]>()
     for (const r of raceRegs) {
-      const list = map.get(r.distance) || []
+      const distance = registeredDistance(race, r)
+      const list = map.get(distance) || []
       list.push(r)
-      map.set(r.distance, list)
+      map.set(distance, list)
     }
     return [...map.entries()]
-  }, [raceRegs])
+  }, [race, raceRegs])
 
   const registerChild = (child: YouthAthlete, distance: string, transport: TransportMode, vehicleId?: string) =>
     registerForRace({
@@ -592,7 +601,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
     race.open_to_children && race.children_distances?.length && !isDistanceTbd(race.children_distances) && !race.children_distances.every((d) => startOfDistance(race.croqui_starts, d))
       ? race.children_distances.join(' · ')
       : ''
-  const hasFacts = !stage || Boolean(race.meeting_point) || distancesTbd || Boolean(childrenFact) || (deadlinePassed && !isPast) || Boolean(race.bib_pickup_info)
+  const hasFacts = !stage || Boolean(race.meeting_point) || waitsForCroqui || Boolean(childrenFact) || (deadlinePassed && !isPast) || Boolean(race.bib_pickup_info)
   const regState = !registrationOpen
     ? 'Fechadas'
     : race.registration_deadline && !isIndividual
@@ -806,7 +815,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                       <div className="min-w-0 flex-1">
                         <div className="t-body t-strong text-[var(--text-1)] truncate">{r.athlete_name}</div>
                         <div className="t-small text-[var(--text-2)] truncate">
-                          {distanceLabel(r.distance)} · {TRANSPORT_LABELS[r.transport_mode].short}
+                          {distanceLabel(registeredDistance(race, r))} · {TRANSPORT_LABELS[r.transport_mode].short}
                           {vehName ? ` (${vehName})` : ''}
                         </div>
                       </div>
@@ -841,7 +850,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
             {race.meeting_point && (
               <FactRow label="Encontro" title={race.meeting_time ? `Às ${race.meeting_time}` : 'Hora a definir'} detail={tidyText(race.meeting_point)} />
             )}
-            {distancesTbd && <FactRow label="Distâncias" title="Saem no croqui da prova" detail="Ainda não foi publicado." />}
+            {waitsForCroqui && <FactRow label="Distâncias" title="Saem no croqui da prova" detail="Ainda não foi publicado." />}
             {childrenFact && <FactRow label="Crianças" title={childrenFact} />}
             {deadlinePassed && !isPast && race.registration_deadline && (
               <FactRow label="Prazo" title="Inscrições fechadas" detail={`O prazo terminou a ${formatShortDate(race.registration_deadline)}`} />
@@ -1228,8 +1237,8 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
       </StickyActionBar>}
 
       {sheetOpen && (
-        <Sheet persistent onClose={() => setSheetOpen(false)} ariaLabel={isIndividual ? 'A minha presença' : 'Inscrição'}>
-          <SheetHeader title={isIndividual ? 'A minha presença' : 'Inscrição'} subtitle={raceName} onClose={() => setSheetOpen(false)} />
+        <Sheet persistent onClose={closeRegistration} ariaLabel={isIndividual ? 'A minha presença' : 'Inscrição'}>
+          <SheetHeader title={isIndividual ? 'A minha presença' : 'Inscrição'} subtitle={raceName} onClose={closeRegistration} />
           <div className="flex-1 overflow-y-auto px-5 py-4 space-y-6">
             {!registrationOpen && !myReg && (
               <p className="t-body text-[var(--text-2)]">{isPast ? 'Esta prova já se realizou.' : 'As inscrições estão fechadas.'}</p>
@@ -1256,6 +1265,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                 gender={currentUser.gender}
                 distances={distanceOptions(race, Boolean(currentUser.is_minor_account), currentUser.escalao, currentUser.gender)}
                 defaultTransport={defaultTransport}
+                onTransportPick={setMyTransport}
                 locked={!registrationOpen}
                 onSubmit={(distance, transport, seats, vehicleId) =>
                   registerForRace({
@@ -1299,7 +1309,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                       vehicleAllocations={van.vehicles}
                       escalao={child.escalao}
                       distances={distanceOptions(race, true, child.escalao, child.gender)}
-                      defaultTransport={myReg?.transport_mode || defaultTransport}
+                      defaultTransport={myTransport || myReg?.transport_mode || defaultTransport}
                       locked={!registrationOpen}
                       onSubmit={(distance, transport, _seats, vehicleId) => registerChild(child, distance, transport, vehicleId)}
                       onCancel={reg ? () => cancelRegistration(reg.id) : undefined}
@@ -1411,6 +1421,8 @@ const RegistrationRow: React.FC<{
   vehicleAllocations?: VehicleAllocation[]
   distances: string[]
   defaultTransport: TransportMode
+  /** avisa do transporte marcado antes de enviar, para as crianças a cargo o acompanharem */
+  onTransportPick?: (mode: TransportMode | undefined) => void
   locked?: boolean
   onSubmit: (distance: string, transport: TransportMode, carpoolSeats?: number, vehicleId?: string) => void
   onCancel?: () => void
@@ -1428,6 +1440,7 @@ const RegistrationRow: React.FC<{
   vehicleAllocations = [],
   distances,
   defaultTransport,
+  onTransportPick,
   locked,
   onSubmit,
   onCancel,
@@ -1439,7 +1452,12 @@ const RegistrationRow: React.FC<{
     existing && distances.includes(existing.distance) ? existing.distance : suggestDistance(distances, race.croqui_starts, escalao, gender)
   )
   const needsDistance = distances.length > 0 && !distance
-  const [transport, setTransport] = useState<TransportMode>(startingTransport(existing?.transport_mode || defaultTransport, child))
+  const [picked, setPicked] = useState<TransportMode | undefined>()
+  const transport = formTransport(picked, existing?.transport_mode, defaultTransport, child)
+  const pickTransport = (mode: TransportMode | undefined) => {
+    setPicked(mode)
+    onTransportPick?.(mode)
+  }
   const [vehicleId, setVehicleId] = useState(existing?.vehicle_id || '')
   const [seats, setSeats] = useState(existing?.carpool_seats || 3)
 
@@ -1488,7 +1506,7 @@ const RegistrationRow: React.FC<{
           <div className="t-item text-[var(--text-1)] truncate">{name}</div>
           <div className="t-small text-[var(--text-2)] truncate">
             {existing && !editing
-              ? `${distanceLabel(existing.distance)} · ${TRANSPORT_LABELS[existing.transport_mode].short}${existingVehicleName ? ` (${existingVehicleName})` : ''}`
+              ? `${distanceLabel(registeredDistance(race, existing))} · ${TRANSPORT_LABELS[existing.transport_mode].short}${existingVehicleName ? ` (${existingVehicleName})` : ''}`
               : child && !isSelf
               ? 'Criança a meu cargo'
               : 'Eu'}
@@ -1534,7 +1552,7 @@ const RegistrationRow: React.FC<{
                     name={radioName}
                     value={t}
                     checked={transport === t}
-                    onChange={() => setTransport(t)}
+                    onChange={() => pickTransport(t)}
                     className="w-[22px] h-[22px] m-0"
                   />
                   <span className="text-[16px] t-strong text-[var(--text-1)] leading-tight">{transportLabel(t, aboutChild)}</span>
@@ -1582,6 +1600,7 @@ const RegistrationRow: React.FC<{
               <Button
                 variant="ghost"
                 onClick={() => {
+                  pickTransport(undefined)
                   setEditing(false)
                   done()
                 }}

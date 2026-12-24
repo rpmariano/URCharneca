@@ -18,7 +18,7 @@ import {
   Urgency,
   type ExportedVapidKeys,
 } from 'jsr:@negrel/webpush@0.5.0'
-import { isAdminOnlyNotice, noticeUrl, registrationPeople, shouldPushRace } from './rules.ts'
+import { isAdminOnlyNotice, noticeText, noticeUrl, registrationPeople, shouldPushRace } from './rules.ts'
 
 // deno-lint-ignore no-explicit-any
 type Db = any
@@ -97,7 +97,7 @@ async function planFor(db: Db, type: string, id: string): Promise<Plan | null> {
     return {
       payload: {
         title: clip(n.title, 80),
-        body: clip(n.message || ''),
+        body: clip(noticeText(n.message)),
         // Comunicado sobre uma prova abre a prova; os outros abrem a lista de comunicados
         url: noticeUrl(n.related_race_id),
         tag: `comunicado-${n.id}`,

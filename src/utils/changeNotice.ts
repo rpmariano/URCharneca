@@ -34,6 +34,10 @@ export function eventChangeNotice(
   return { title: `Alteração: ${tidyText(after.title)}`, message: lines.join(' ') }
 }
 
+/** Mensagem para quem cria uma prova. Ao publicar, diz também que a equipa foi avisada: o comunicado sai sozinho. */
+export const raceCreatedText = (race: Pick<Race, 'title' | 'category'>): string =>
+  `Prova "${tidyText(race.title)}" ${race.category === 'individual' ? 'sugerida à equipa.' : 'publicada. A equipa foi avisada.'}`
+
 type RaceWhen = Pick<
   Race,
   'date' | 'start_time' | 'location' | 'meeting_point' | 'meeting_time' | 'van_available' | 'van_departure_time' | 'van_departure_location'

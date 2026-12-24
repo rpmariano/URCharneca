@@ -1,14 +1,15 @@
 import React, { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { Sheet } from './Sheet'
 import { Button, Field, SheetHeader, Toggle, inputClass, Segmented } from './ui'
 import { RaceVehiclesEditor, createEmptyVehicle, normalizeRaceVehiclesInput } from './RaceVehiclesEditor'
 import type { Race, RaceCategory, RaceVehicle } from '../types'
 import { CATEGORIA_LABELS } from '../types'
-import { addDaysISO, getRaceVehicles } from '../utils/formatters'
-import { todayISO } from '../utils/dates'
+import { getRaceVehicles } from '../utils/formatters'
+import { distancesFromInput, distancesToInput } from '../utils/display'
 import { splitList } from '../utils/splitList'
-import { raceChangeNotice } from '../utils/changeNotice'
+import { raceChangeNotice, raceCreatedText } from '../utils/changeNotice'
 import { DistanceField } from './DistanceField'
 import { NotifyTeamToggle } from './NotifyTeamToggle'
 
@@ -21,15 +22,17 @@ interface Props {
 
 /** Formulário (bottom-sheet) para criar/editar uma prova; atletas só sugerem provas. Requer AppProvider. */
 export const CreateRaceModal: React.FC<Props> = ({ race, onClose }) => {
-  const { isAdminView, currentUser, profiles, createRace, updateRace, registerForRace } = useApp()
+  const { isAdminView, currentUser, profiles, createRace, updateRace, registerForRace, showToast } = useApp()
+  const navigate = useNavigate()
   const editing = Boolean(race)
 
   const [category, setCategory] = useState<RaceCategory>(race?.category || (isAdminView ? 'equipa' : 'individual'))
   const [title, setTitle] = useState(race?.title || '')
-  const [date, setDate] = useState(race?.date || addDaysISO(todayISO(), 14))
-  const [startTime, setStartTime] = useState(race?.start_time || '09:30')
+  // Uma prova nova começa em branco: uma data, hora ou distância de exemplo acabava publicada a toda a equipa
+  const [date, setDate] = useState(race?.date || '')
+  const [startTime, setStartTime] = useState(race?.start_time || '')
   const [location, setLocation] = useState(race?.location || '')
-  const [distances, setDistances] = useState(race?.distances.join(', ') || '10 km')
+  const [distances, setDistances] = useState(distancesToInput(race?.distances))
   const [deadline, setDeadline] = useState(race?.registration_deadline || '')
   const [externalUrl, setExternalUrl] = useState(race?.external_url || '')
   const [imageUrl, setImageUrl] = useState(race?.image_url || '')
@@ -38,7 +41,7 @@ export const CreateRaceModal: React.FC<Props> = ({ race, onClose }) => {
   const [meetingTime, setMeetingTime] = useState(race?.meeting_time || '')
   const [vanAvailable, setVanAvailable] = useState(race ? race.van_available : false)
   const [vehicles, setVehicles] = useState<RaceVehicle[]>(() => (race ? getRaceVehicles(race) : []))
-  const [vanDeparture, setVanDeparture] = useState(race?.van_departure_time || '07:30')
+  const [vanDeparture, setVanDeparture] = useState(race?.van_departure_time || '')
   const [vanLocation, setVanLocation] = useState(race?.van_departure_location || 'Sociedade U.R. Charneca')
   // Provas do Clube e do Troféu abrem a crianças por omissão; provas da comunidade não.
   // Enquanto o admin não mexer no interruptor, acompanha a categoria escolhida.
@@ -60,7 +63,6 @@ export const CreateRaceModal: React.FC<Props> = ({ race, onClose }) => {
   const showVan = isAdminView && category !== 'individual'
 
   const buildPayload = () => {
-    const distList = splitList(distances)
     const cleanedVehicles =
       showVan && vanAvailable
         ? normalizeRaceVehiclesInput(vehicles.length > 0 ? vehicles : [createEmptyVehicle(0)])
@@ -72,7 +74,7 @@ export const CreateRaceModal: React.FC<Props> = ({ race, onClose }) => {
       date,
       start_time: startTime,
       location: location.trim(),
-      distances: distList.length ? distList : ['10 km'],
+      distances: distancesFromInput(distances, race?.distances),
       registration_deadline: deadline || undefined,
       external_url: externalUrl.trim() || undefined,
       image_url: imageUrl.trim() || undefined,
@@ -82,7 +84,7 @@ export const CreateRaceModal: React.FC<Props> = ({ race, onClose }) => {
       van_available: cleanedVehicles.length > 0,
       van_capacity: totalSeats,
       vehicles: cleanedVehicles,
-      van_departure_time: cleanedVehicles.length > 0 ? vanDeparture : undefined,
+      van_departure_time: cleanedVehicles.length > 0 ? vanDeparture || undefined : undefined,
       van_departure_location: cleanedVehicles.length > 0 ? vanLocation.trim() : undefined,
       bib_pickup_info: bibInfo.trim() || undefined,
       counts_for_trophy: category === 'trofeu_cascais',
@@ -102,7 +104,9 @@ export const CreateRaceModal: React.FC<Props> = ({ race, onClose }) => {
     if (race) {
       updateRace({ ...race, ...payload }, notifyChange && change ? change : undefined, race)
     } else {
-      const created = createRace(payload)
+      const created = createRace(payload, (saved) =>
+        showToast(raceCreatedText(saved), 'success', { label: 'Ver a prova', onClick: () => navigate(`/prova/${saved.id}`) })
+      )
       if (alsoRegister) {
         registerForRace(
           {
@@ -157,8 +161,8 @@ export const CreateRaceModal: React.FC<Props> = ({ race, onClose }) => {
           <Field label="Data *">
             <input type="date" className={inputClass} required value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
-          <Field label="Hora de partida">
-            <input type="time" className={inputClass} value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+          <Field label={editing ? 'Hora de partida' : 'Hora de partida *'}>
+            <input type="time" className={inputClass} required={!editing} value={startTime} onChange={(e) => setStartTime(e.target.value)} />
           </Field>
         </div>
 
@@ -166,8 +170,8 @@ export const CreateRaceModal: React.FC<Props> = ({ race, onClose }) => {
           <input className={inputClass} required value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Ex: Oeiras" />
         </Field>
 
-        <Field label="Distâncias" hint="Separadas por vírgulas">
-          <input className={inputClass} value={distances} onChange={(e) => setDistances(e.target.value)} />
+        <Field label="Distâncias" hint="Separadas por vírgulas. Vazio = por confirmar">
+          <input className={inputClass} value={distances} onChange={(e) => setDistances(e.target.value)} placeholder="Ex: 10 km, 5 km" />
         </Field>
 
         {category === 'trofeu_cascais' && (
