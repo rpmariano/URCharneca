@@ -170,7 +170,7 @@ export const TrofeuPage: React.FC = () => {
               rel="noreferrer"
               aria-label="Site oficial do Troféu (abre noutro separador)"
               title="Site oficial"
-              className="w-11 h-11 flex items-center justify-center shrink-0 bg-[#ffffff] text-[#004c94] hover:bg-[#dfe8f3]"
+              className="w-11 h-11 flex items-center justify-center shrink-0 border-2 border-[#ffffff] bg-transparent text-[#ffffff] hover:bg-[#ffffff]/15"
             >
               <Globe className="w-5 h-5" aria-hidden="true" />
             </a>

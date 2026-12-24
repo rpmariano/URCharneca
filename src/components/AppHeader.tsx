@@ -40,8 +40,9 @@ export const HeaderSegmented = <T extends string>({
 )
 
 /**
- * Botão quadrado para usar sobre o bloco azul (alvo de 44 px, foco branco).
- * `accent`: amarelo vivo, liso e maior, para as ações principais (calendário e criar), lado a lado no topo.
+ * Botão quadrado para usar sobre o bloco azul (alvo de 44 px, foco branco), só com contorno, como o "Filtros":
+ * um bloco de cor cheia parecia solto no topo.
+ * `accent`: contorno e ícone em amarelo vivo, e maior, para as ações principais (calendário e criar), lado a lado.
  */
 export const HeaderButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string; accent?: boolean }> = ({
   label,
@@ -56,10 +57,10 @@ export const HeaderButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement
     aria-label={label}
     title={label}
     {...rest}
-    className={`flex items-center justify-center shrink-0 pressable ${
+    className={`flex items-center justify-center shrink-0 pressable border-2 bg-transparent ${
       accent
-        ? 'w-12 h-12 bg-[#ffe014] text-[#0d1726] hover:bg-[#fff06a] active:bg-[#f5d400]'
-        : 'w-11 h-11 bg-[#ffffff] text-[#004c94] hover:bg-[#dfe8f3]'
+        ? 'w-12 h-12 border-[#ffe014] text-[#ffe014] hover:bg-[#ffe014]/15 aria-expanded:bg-[#ffe014]/15'
+        : 'w-11 h-11 border-[#ffffff] text-[#ffffff] hover:bg-[#ffffff]/15'
     } ${className}`}
   >
     {children}

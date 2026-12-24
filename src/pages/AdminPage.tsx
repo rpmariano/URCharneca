@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react'
 import { confirmAction } from '../components/ConfirmHost'
 import { confirmBulk } from '../components/confirmBulk'
 import { needsAction } from '../utils/registrationActions'
-import { AppHeader, HeaderSegmented } from '../components/AppHeader'
+import { AppHeader, HeaderButton, HeaderSegmented } from '../components/AppHeader'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { useUrlTab } from '../layout/useUrlTab'
 import { useRaceOpener } from '../layout/useRaceOpener'
@@ -107,9 +107,9 @@ export const AdminPage: React.FC = () => {
         className={desktop ? '-mx-2' : '-mx-5'}
         title="Gerir a equipa"
         action={
-          <Button size="sm" variant="inverse" onClick={() => setCreateOpen(true)}>
-            <Plus className="w-4 h-4" aria-hidden="true" /> Criar
-          </Button>
+          <HeaderButton accent label="Criar" onClick={() => setCreateOpen(true)}>
+            <Plus className="w-6 h-6" strokeWidth={2.25} aria-hidden="true" />
+          </HeaderButton>
         }
       >
         <div className="px-5">
