@@ -26,7 +26,9 @@ export function carpoolRow(
   const adult = contact?.name ?? guardians[0]
   if (!adult) return { detail: note('Sem contacto na lista da equipa') }
   const other = person?.kind === 'child' || (reg.is_dependent && reg.dependent_id !== reg.athlete_id)
-  const phone = contact?.phone?.trim()
+  // Só se sabe o nome (repetido na equipa ou fora da lista): não se diz que falta o telefone
+  if (!contact) return { detail: note(`A cargo de ${adult}`) }
+  const phone = contact.phone?.trim()
   if (!phone) return { detail: note(other ? `A cargo de ${adult}, sem telefone na ficha` : 'Sem telefone na ficha') }
   return { detail: note(other ? `Fala com ${adult}` : ''), call: { name: adult, phone } }
 }

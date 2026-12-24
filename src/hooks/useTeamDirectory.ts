@@ -7,27 +7,31 @@ export type TeamDirectory = { status: 'loading' | 'error'; members: null } | { s
 
 type Remote = { status: 'loading' | 'error' | 'demo' } | { status: 'ready'; members: TeamMember[] }
 
+/** Pedir a lista, esperar pela rede ou não fazer nada: com a lista já carregada, não se volta a pedir (e a perder). */
+export const directoryStep = (enabled: boolean, status: Remote['status']): 'load' | 'wait' | 'idle' =>
+  !enabled || status === 'ready' || status === 'demo' ? 'idle' : status === 'error' ? 'wait' : 'load'
+
 /** A lista da equipa (página Equipa, boleias). Sem rede fica em erro e volta a tentar quando a ligação regressa. */
 export function useTeamDirectory(enabled = true): TeamDirectory {
   const { profiles, youthAthletes } = useApp()
   const [remote, setRemote] = useState<Remote>({ status: 'loading' })
-  const failed = remote.status === 'error'
+  const step = directoryStep(enabled, remote.status)
 
   useEffect(() => {
-    if (!enabled) return
+    if (step === 'idle') return
     let alive = true
     const load = () =>
       fetchTeamDirectory().then(
         (members) => alive && setRemote(members ? { status: 'ready', members } : { status: 'demo' }),
         () => alive && setRemote({ status: 'error' })
       )
-    if (failed) window.addEventListener('online', load)
+    if (step === 'wait') window.addEventListener('online', load)
     else void load()
     return () => {
       alive = false
       window.removeEventListener('online', load)
     }
-  }, [enabled, failed])
+  }, [step])
 
   // Modo de demonstração (sem servidor): os dados locais. Com servidor, só a lista da função: os perfis locais de um
   // atleta são apenas o dele

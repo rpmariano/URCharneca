@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { Race, RaceRegistration } from '../../src/types'
 import { TRANSPORT_LABELS } from '../../src/types'
+import { directoryStep } from '../../src/hooks/useTeamDirectory'
 import { carpoolRow } from '../../src/utils/carpool'
 import { dayPlan } from '../../src/utils/nextForMe'
 import type { TeamMember } from '../../src/utils/teamDirectory'
@@ -41,6 +42,17 @@ describe('boleias: ligar a quem dá ou precisa', () => {
     expect(carpoolRow(need({ athlete_id: 'jovem' }), 'ana', team)).toEqual({ detail: '' })
     const twins: TeamMember[] = [...team, { kind: 'adult', id: 'ana2', name: 'Ana Pires', phone: '960 000 000' }]
     expect(carpoolRow(need({ athlete_id: 'jovem' }), 'eu', twins).call).toBeUndefined()
+  })
+  it('responsável só conhecido pelo nome: não diz que lhe falta o telefone', () => {
+    const lone: TeamMember[] = [{ kind: 'child', id: 'jovem', name: 'Gil Silva', guardians: ['Zé Silva'] }]
+    expect(carpoolRow(need({ athlete_id: 'jovem' }), 'eu', lone)).toEqual({ detail: 'A cargo de Zé Silva' })
+  })
+  it('a lista da equipa pede-se uma vez; em erro espera pela rede e, já carregada, não se repete', () => {
+    expect(directoryStep(true, 'loading')).toBe('load')
+    expect(directoryStep(true, 'error')).toBe('wait')
+    expect(directoryStep(true, 'ready')).toBe('idle')
+    expect(directoryStep(true, 'demo')).toBe('idle')
+    expect(directoryStep(false, 'loading')).toBe('idle')
   })
   it('sem botão para mim, sem telefone na ficha, fora da lista ou enquanto a lista não chega', () => {
     expect(carpoolRow(reg(), 'ana', team)).toEqual({ detail: 'Leva até 3 pessoas' })
