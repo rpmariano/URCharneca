@@ -268,7 +268,7 @@ const Kids: React.FC<SlideProps> = ({ active }) => {
     <Frame
       tone="gold"
       title="Também para as crianças"
-      text="O administrador cria o perfil da criança. Depois associas-a a ti no Perfil e podes inscrevê-la nas provas abertas a crianças, também na carrinha."
+      text="O administrador cria o perfil da criança. Depois associa-la a ti no Perfil e podes inscrevê-la nas provas abertas a crianças, também na carrinha."
       art={
         <div className="relative w-full px-6 flex flex-col items-center gap-5">
           <div className="flex items-center gap-4">

@@ -144,6 +144,7 @@ describe('introdução', () => {
     const src = readFileSync('src/components/Intro.tsx', 'utf8')
     expect(src).not.toMatch(/Cria o perfil de cada criança|adicionar criança/)
     expect(src).toContain('O administrador cria o perfil da criança')
+    expect(src).toContain('associa-la a ti')
   })
 })
 
