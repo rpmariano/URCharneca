@@ -148,5 +148,7 @@ export function registeredDistance(
   if (!race || !isDistanceTbd([reg.distance])) return reg.distance
   const list = reg.is_dependent && race.children_distances?.length ? race.children_distances : race.distances
   if (list.length !== 1 || isDistanceTbd(list)) return reg.distance
+  // Distância de um escalão jovem e pessoa sem escalão na ficha: não se sabe se é a dela
+  if (parseEscalao(list[0])?.kind === 'sub' && !parseEscalao(reg.escalao)) return reg.distance
   return suggestDistance(list, race.croqui_starts, reg.escalao) || reg.distance
 }
