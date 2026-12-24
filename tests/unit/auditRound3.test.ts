@@ -106,6 +106,8 @@ describe('prova nova sem dados inventados', () => {
   })
   it('uma criança nunca vê a distância de outro escalão', () => {
     const kid = (escalao: string) => ({ distance: 'Por confirmar', is_dependent: true, escalao })
+    // Um só algarismo também é escalão
+    expect(registeredDistance({ distances: ['10 km'], children_distances: ['Sub-8: 200 m'] }, kid('Benjamins B (Sub-12)'))).toBe('Por confirmar')
     for (const only of ['Sub-12: 650 m', 'Sub 12: 650 m']) {
       const race = { distances: ['10 km'], children_distances: [only] }
       expect(registeredDistance(race, kid('Sub-16'))).toBe('Por confirmar')
