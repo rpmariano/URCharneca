@@ -104,8 +104,9 @@ export const CreateRaceModal: React.FC<Props> = ({ race, onClose }) => {
     if (race) {
       updateRace({ ...race, ...payload }, notifyChange && change ? change : undefined, race)
     } else {
-      const created = createRace(payload)
-      showToast(raceCreatedText(created), 'success', { label: 'Ver a prova', onClick: () => navigate(`/prova/${created.id}`) })
+      const created = createRace(payload, (saved) =>
+        showToast(raceCreatedText(saved), 'success', { label: 'Ver a prova', onClick: () => navigate(`/prova/${saved.id}`) })
+      )
       if (alsoRegister) {
         registerForRace(
           {
