@@ -12,7 +12,11 @@ describe('comunicado de inscrições abertas', () => {
     expect(noticeBody('Já te podes inscrever em "X". Há 3 vagas de transporte. Aberta a crianças.', true)).toBe(
       'Já te podes inscrever em "X". Com carrinha do clube. Aberta a crianças.'
     )
-    expect(noticeBody('Há 1 vaga de transporte.', false)).toBe('Com carrinha do clube.')
+    expect(noticeBody('Já te podes inscrever em "Y". Há 1 vaga de transporte.', false)).toContain('Com carrinha do clube.')
+  })
+  it('não mexe no que um administrador escreveu', () => {
+    const manual = 'Para o treino de sábado: Há 2 vagas de transporte. Falem com o Zé.'
+    expect(noticeBody(manual, true)).toBe(manual)
   })
   it('só tira a data do início quando ela já está em evidência', () => {
     expect(noticeBody('2026-12-13 às 09:00 — Quinta', true)).toBe('Quinta')

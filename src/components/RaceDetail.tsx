@@ -592,7 +592,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
     race.open_to_children && race.children_distances?.length && !isDistanceTbd(race.children_distances) && !race.children_distances.every((d) => startOfDistance(race.croqui_starts, d))
       ? race.children_distances.join(' · ')
       : ''
-  const hasFacts = !stage || Boolean(race.meeting_point) || distancesTbd || Boolean(childrenFact) || deadlinePassed || Boolean(race.bib_pickup_info)
+  const hasFacts = !stage || Boolean(race.meeting_point) || distancesTbd || Boolean(childrenFact) || (deadlinePassed && !isPast) || Boolean(race.bib_pickup_info)
   const regState = !registrationOpen
     ? 'Fechadas'
     : race.registration_deadline && !isIndividual
@@ -843,7 +843,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
             )}
             {distancesTbd && <FactRow label="Distâncias" title="Saem no croqui da prova" detail="Ainda não foi publicado." />}
             {childrenFact && <FactRow label="Crianças" title={childrenFact} />}
-            {deadlinePassed && race.registration_deadline && (
+            {deadlinePassed && !isPast && race.registration_deadline && (
               <FactRow label="Prazo" title="Inscrições fechadas" detail={`O prazo terminou a ${formatShortDate(race.registration_deadline)}`} />
             )}
             {race.bib_pickup_info && <FactRow label="Dorsais" title={<span className="font-normal">{tidyText(race.bib_pickup_info)}</span>} />}
@@ -1201,7 +1201,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
             </div>
             <div className="t-small text-[var(--text-2)] truncate">
               {isPast
-                ? `${raceRegs.length} ${raceRegs.length === 1 ? 'inscrito' : 'inscritos'}`
+                ? `${raceRegs.length} ${isIndividual ? 'participante' : 'inscrito'}${raceRegs.length === 1 ? '' : 's'}`
                 : !registrationOpen
                 ? 'Inscrições fechadas'
                 : myVan
