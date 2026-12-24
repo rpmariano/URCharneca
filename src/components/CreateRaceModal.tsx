@@ -31,6 +31,8 @@ export const CreateRaceModal: React.FC<Props> = ({ race, onClose }) => {
   // Uma prova nova começa em branco: uma data, hora ou distância de exemplo acabava publicada a toda a equipa
   const [date, setDate] = useState(race?.date || '')
   const [startTime, setStartTime] = useState(race?.start_time || '')
+  // Só uma prova antiga que nunca teve hora se pode guardar sem ela
+  const needsTime = !race || Boolean(race.start_time)
   const [location, setLocation] = useState(race?.location || '')
   const [distances, setDistances] = useState(distancesToInput(race?.distances))
   const [deadline, setDeadline] = useState(race?.registration_deadline || '')
@@ -161,8 +163,8 @@ export const CreateRaceModal: React.FC<Props> = ({ race, onClose }) => {
           <Field label="Data *">
             <input type="date" className={inputClass} required value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
-          <Field label={editing ? 'Hora de partida' : 'Hora de partida *'}>
-            <input type="time" className={inputClass} required={!editing} value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+          <Field label={needsTime ? 'Hora de partida *' : 'Hora de partida'}>
+            <input type="time" className={inputClass} required={needsTime} value={startTime} onChange={(e) => setStartTime(e.target.value)} />
           </Field>
         </div>
 

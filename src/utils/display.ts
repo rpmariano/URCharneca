@@ -3,7 +3,7 @@
  * A interface não usa travessões: os textos vindos dos dados com " — " mostram-se com vírgula, e os títulos
  * das etapas do Troféu ("1ª Etapa Troféu — 1º GP ...") separam o número da etapa do nome da prova.
  */
-import type { Race, RaceRegistration } from '../types'
+import type { Race } from '../types'
 import { splitList } from './splitList'
 
 /** Troca travessões por vírgulas ("Bairro Irene — Alcabideche" -> "Bairro Irene, Alcabideche"). */
@@ -37,19 +37,6 @@ export const distancesFromInput = (input: string, before?: string[]): string[] =
   const list = splitList(input)
   if (list.length > 0) return list
   return before && isDistanceTbd(before) ? before : [DISTANCE_TBD]
-}
-
-/**
- * Distância de uma inscrição. Quem se inscreveu com ela por confirmar passa a ver a da prova assim que se sabe, se for
- * só uma; com várias, ou com uma que é de um escalão jovem ("Sub-12: 650 m"), continua por escolher.
- */
-export const registeredDistance = (
-  race: Pick<Race, 'distances' | 'children_distances'> | undefined,
-  reg: Pick<RaceRegistration, 'distance' | 'is_dependent'>
-): string => {
-  if (!race || !isDistanceTbd([reg.distance])) return reg.distance
-  const list = reg.is_dependent && race.children_distances?.length ? race.children_distances : race.distances
-  return list.length === 1 && !isDistanceTbd(list) && !/\bsub-?\d/i.test(list[0]) ? list[0] : reg.distance
 }
 
 /** Título numa só linha: "Etapa 2, Corrida da Padroeira" ou o nome da prova. */
