@@ -1,6 +1,7 @@
 import type { AthleteProfile, Race, RaceRegistration, RaceVehicle } from '../types'
 import { TRANSPORT_LABELS } from '../types'
 import { seasonOf, todayISO } from './dates'
+import { registeredDistance } from './display'
 
 const MESES_CURTOS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
 const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
@@ -199,9 +200,10 @@ export function generateWhatsAppSummary(race: Race, regs: RaceRegistration[]): s
   const active = regs.filter((r) => r.status !== 'cancelled')
   const byDist = new Map<string, RaceRegistration[]>()
   for (const r of active) {
-    const list = byDist.get(r.distance) || []
+    const distance = registeredDistance(race, r)
+    const list = byDist.get(distance) || []
     list.push(r)
-    byDist.set(r.distance, list)
+    byDist.set(distance, list)
   }
 
   const lines: string[] = [
@@ -284,7 +286,7 @@ export function generateAdminInscriptionCSV(
       race.title,
       reg.athlete_name,
       reg.escalao,
-      reg.distance,
+      registeredDistance(race, reg),
       birth,
       nif,
       cc,

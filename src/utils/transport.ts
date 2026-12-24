@@ -11,6 +11,17 @@ export function transportOptions(race: Pick<Race, 'van_available'>, child = fals
 /** Transporte com que o formulário abre: a criança cujo adulto dá boleia vai no carro dele. */
 export const startingTransport = (mode: TransportMode, child = false): TransportMode => (child && mode === 'carpool_offer' ? 'own_transport' : mode)
 
+/**
+ * Transporte marcado no formulário de uma pessoa: o que ela escolheu, o da inscrição que já tem ou, enquanto ninguém
+ * mexer, o que se propõe (`proposed`: para uma criança a cargo, o que o adulto acabou de escolher para si).
+ */
+export const formTransport = (
+  picked: TransportMode | undefined,
+  existing: TransportMode | undefined,
+  proposed: TransportMode,
+  child = false
+): TransportMode => startingTransport(picked ?? existing ?? proposed, child)
+
 /** Nome da opção; a de uma criança a cargo fala dela, e não de quem preenche. */
 export function transportLabel(mode: TransportMode, aboutChild = false): string {
   if (aboutChild && mode === 'own_transport') return 'Vai por meios próprios'

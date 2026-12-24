@@ -6,7 +6,7 @@ import { REG_STATUS_LABELS, TRANSPORT_LABELS } from '../types'
 import { computeVanAllocation } from '../utils/formatters'
 import { vanWait } from '../utils/transport'
 import { todayISO } from '../utils/dates'
-import { raceDisplayTitle, tidyText } from '../utils/display'
+import { raceDisplayTitle, registeredDistance, tidyText } from '../utils/display'
 import { ActivityRow, countdownLabel } from '../components/ActivityItems'
 import { useDesktopShell } from '../layout/useDesktopShell'
 import { BP, useMediaQuery } from '../layout/useMediaQuery'
@@ -62,7 +62,7 @@ export const RegistrationsPage: React.FC = () => {
         seed: race.id,
         imageUrl: race.image_url,
         title: raceDisplayTitle(race),
-        detail: `${r.distance} · ${TRANSPORT_LABELS[r.transport_mode].short}`,
+        detail: `${registeredDistance(race, r)} · ${TRANSPORT_LABELS[r.transport_mode].short}`,
         who: r.is_dependent ? r.athlete_name : undefined,
         person: r.is_dependent ? r.dependent_id || r.athlete_id : 'me',
         tag: REG_STATUS_LABELS[r.status],

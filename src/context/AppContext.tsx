@@ -164,7 +164,8 @@ interface AppContextValue {
   isAdminView: boolean
   unreadNotificationsCount: number
   toasts: ToastMessage[]
-  showToast: (text: string, type?: 'success' | 'info' | 'warning') => void
+  /** Com `action`, a mensagem fica mais tempo e leva um botão (ex.: "Ver a prova") */
+  showToast: (text: string, type?: 'success' | 'info' | 'warning', action?: ToastMessage['action']) => void
   /** Mostra uma mensagem com "Anular" e só executa `commit` depois de alguns segundos */
   withUndo: (text: string, commit: () => void, ms?: number) => void
   setCurrentUserById: (id: string) => void
@@ -565,10 +566,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     youthAthletes.find((y) => y.id === id)?.name ??
     teamDirectory.find((d) => d.id === id)?.name
 
-  const showToast = (text: string, type: 'success' | 'info' | 'warning' = 'success') => {
+  const showToast = (text: string, type: 'success' | 'info' | 'warning' = 'success', action?: ToastMessage['action']) => {
     const id = uid('toast')
-    setToasts((prev) => [...prev, { id, text, type }])
-    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3600)
+    const close = () => setToasts((prev) => prev.filter((t) => t.id !== id))
+    const button = action && {
+      label: action.label,
+      onClick: () => {
+        close()
+        action.onClick()
+      },
+    }
+    setToasts((prev) => [...prev, { id, text, type, action: button }])
+    setTimeout(close, action ? 10000 : 3600)
   }
 
   // Ações com "Anular": só são feitas depois de alguns segundos (ou ao sair da página), para dar tempo de voltar atrás
@@ -1321,7 +1330,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     pushNotification({
       title: suggested ? `Prova sugerida por ${currentUser.name}: ${newRace.title}` : `Inscrições abertas: ${newRace.title}`,
       message: suggested
-        ? `${currentUser.name} sugeriu "${newRace.title}" (${formatShortDate(newRace.date)}, ${newRace.location}). Inscrição individual — marca presença na app para irmos juntos.`
+        ? `${currentUser.name} sugeriu "${newRace.title}" (${formatShortDate(newRace.date)}, ${newRace.location}). Inscrição individual: marca presença na app para irmos juntos.`
         : `Já te podes inscrever em "${newRace.title}" (${formatShortDate(newRace.date)}, ${newRace.location}).${
             newRace.van_available ? ' Com carrinha do clube.' : ''
           }${newRace.open_to_children ? ' Aberta a crianças.' : ''}`,
@@ -1329,7 +1338,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       related_race_id: newRace.id,
       pinned: category === 'trofeu_cascais',
     })
-    showToast(suggested ? `Prova "${newRace.title}" sugerida à equipa.` : `Prova "${newRace.title}" publicada.`)
     return newRace
   }
 
