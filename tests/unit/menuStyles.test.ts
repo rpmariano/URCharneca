@@ -36,3 +36,13 @@ describe('erros visíveis corrigidos (auditoria de dezembro de 2026)', () => {
     expect(read('components/EventDetail.tsx')).toMatch(/past \? 'Ninguém marcou presença/)
   })
 })
+
+describe('botões do topo (calendário, criar, partilhar)', () => {
+  it('são só contorno: um bloco de cor cheia parecia solto no topo', () => {
+    const src = read('components/AppHeader.tsx')
+    const block = src.slice(src.indexOf('export const HeaderButton'), src.indexOf('export type HeaderCalendar'))
+    expect(block).toContain('border-2 bg-transparent')
+    expect(block).toContain('border-[#ffe014] text-[#ffe014]')
+    expect(block).not.toMatch(/ bg-\[#[0-9a-f]{6}\](?!\/)/)
+  })
+})
