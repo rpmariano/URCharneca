@@ -2,9 +2,11 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import type { RaceRegistration } from '../../src/types'
+import type { Race, RaceRegistration } from '../../src/types'
 import { TRANSPORT_LABELS } from '../../src/types'
 import { carpoolRow } from '../../src/utils/carpool'
+import { dayPlan } from '../../src/utils/nextForMe'
+import type { TeamMember } from '../../src/utils/teamDirectory'
 import { startStep } from '../../src/utils/escalaoStart'
 import { unregisteredText } from '../../src/utils/registrationActions'
 import { canStartTracking } from '../../src/utils/tracking'
@@ -17,21 +19,33 @@ const reg = (over: Partial<RaceRegistration> = {}) =>
   ({ id: 'r', athlete_id: 'ana', athlete_name: 'Ana Pires', is_dependent: false, transport_mode: 'carpool_offer', carpool_seats: 3, ...over }) as RaceRegistration
 
 describe('boleias: ligar a quem dá ou precisa', () => {
-  const contacts = new Map([
-    ['ana', { name: 'Ana Pires', phone: ' 912 345 678 ' }],
-    ['rui', { name: 'Rui Costa', phone: null }],
-  ])
+  const team: TeamMember[] = [
+    { kind: 'adult', id: 'ana', name: 'Ana Pires', phone: ' 912 345 678 ' },
+    { kind: 'adult', id: 'rui', name: 'Rui Costa', phone: null },
+    { kind: 'child', id: 'jovem', name: 'Leonor Pires', guardians: ['Rui Costa', 'Ana Pires'] },
+    { kind: 'child', id: 'jovem2', name: 'Gil Costa', guardians: ['Rui Costa'] },
+  ]
+  const need = (over: Partial<RaceRegistration>) => reg({ transport_mode: 'carpool_need', carpool_seats: undefined, ...over })
   it('mostra os lugares e a quem ligar', () => {
-    expect(carpoolRow(reg(), 'eu', contacts)).toEqual({ detail: 'Leva até 3 pessoas', call: { name: 'Ana Pires', phone: '912 345 678' } })
-    expect(carpoolRow(reg({ carpool_seats: 1 }), 'eu', contacts).detail).toBe('Leva até 1 pessoa')
+    expect(carpoolRow(reg(), 'eu', team)).toEqual({ detail: 'Leva até 3 pessoas', call: { name: 'Ana Pires', phone: '912 345 678' } })
+    expect(carpoolRow(reg({ carpool_seats: 1 }), 'eu', team).detail).toBe('Leva até 1 pessoa')
   })
   it('por uma criança atende o adulto que a inscreveu', () => {
-    const kid = reg({ athlete_name: 'Tomás Pires', is_dependent: true, dependent_id: 'filho', transport_mode: 'carpool_need', carpool_seats: undefined })
-    expect(carpoolRow(kid, 'eu', contacts)).toEqual({ detail: 'Fala com Ana Pires', call: { name: 'Ana Pires', phone: '912 345 678' } })
+    const kid = need({ athlete_name: 'Tomás Pires', is_dependent: true, dependent_id: 'filho' })
+    expect(carpoolRow(kid, 'eu', team)).toEqual({ detail: 'Fala com Ana Pires', call: { name: 'Ana Pires', phone: '912 345 678' } })
   })
-  it('sem botão para mim, sem telefone na ficha ou enquanto a lista não chega', () => {
-    expect(carpoolRow(reg(), 'ana', contacts)).toEqual({ detail: 'Leva até 3 pessoas' })
-    expect(carpoolRow(reg({ athlete_id: 'rui' }), 'eu', contacts)).toEqual({ detail: 'Leva até 3 pessoas. Sem telefone na ficha' })
+  it('por um jovem com conta própria atende um responsável, o que tiver telefone', () => {
+    expect(carpoolRow(need({ athlete_id: 'jovem' }), 'eu', team)).toEqual({ detail: 'Fala com Ana Pires', call: { name: 'Ana Pires', phone: '912 345 678' } })
+    expect(carpoolRow(need({ athlete_id: 'jovem2' }), 'eu', team)).toEqual({ detail: 'A cargo de Rui Costa, sem telefone na ficha' })
+    // O responsável sou eu, ou há dois adultos com esse nome: sem botão
+    expect(carpoolRow(need({ athlete_id: 'jovem' }), 'ana', team)).toEqual({ detail: '' })
+    const twins: TeamMember[] = [...team, { kind: 'adult', id: 'ana2', name: 'Ana Pires', phone: '960 000 000' }]
+    expect(carpoolRow(need({ athlete_id: 'jovem' }), 'eu', twins).call).toBeUndefined()
+  })
+  it('sem botão para mim, sem telefone na ficha, fora da lista ou enquanto a lista não chega', () => {
+    expect(carpoolRow(reg(), 'ana', team)).toEqual({ detail: 'Leva até 3 pessoas' })
+    expect(carpoolRow(reg({ athlete_id: 'rui' }), 'eu', team)).toEqual({ detail: 'Leva até 3 pessoas. Sem telefone na ficha' })
+    expect(carpoolRow(need({ athlete_id: 'saiu' }), 'eu', team)).toEqual({ detail: 'Sem contacto na lista da equipa' })
     expect(carpoolRow(reg(), 'eu', null)).toEqual({ detail: 'Leva até 3 pessoas' })
   })
 })
@@ -44,6 +58,11 @@ describe('inscrição: o que cada transporte quer dizer nesta prova', () => {
     expect(transportHelp('meeting_point', { ...race, meeting_point: undefined })).toBe('Encontras a equipa às 08:30. O local ainda não está marcado.')
     expect(transportHelp('meeting_point', { ...race, meeting_time: undefined })).toBe('A hora do encontro ainda não está marcada. Local: Tenda da U.R. Charneca.')
     expect(transportHelp('meeting_point', { van_available: true })).toMatch(/ainda não está marcado/)
+  })
+  it('a hora do encontro aparece no Explorar mesmo sem local marcado', () => {
+    const r = { ...race, id: 'p', title: 'Prova', date: '2027-01-10', start_time: '21:30', meeting_point: undefined } as unknown as Race
+    const who = { userId: 'ana', genderOf: () => 'F' as const, waiting: () => false }
+    expect(dayPlan(r, [reg({ transport_mode: 'meeting_point', distance: '10 km', escalao: 'Seniores' })], who).rows).toEqual([{ time: '08:30', text: 'Encontro da equipa' }])
   })
   it('meios próprios só fala da carrinha quando há uma', () => {
     expect(transportHelp('own_transport', race)).not.toMatch(/carrinha/)

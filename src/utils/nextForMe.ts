@@ -84,7 +84,7 @@ export function dayPlan(
   }
   // Só quem tem lugar numa carrinha com hora marcada dispensa o encontro; os outros precisam dessa hora
   const withVan = vanLeaves ? riders.filter((r) => !who.waiting(r)).length : 0
-  if (race.meeting_time && race.meeting_point && withVan < regs.length) at(race.meeting_time, 'Encontro da equipa', race.meeting_point)
+  if (race.meeting_time && withVan < regs.length) at(race.meeting_time, 'Encontro da equipa', race.meeting_point)
 
   for (const reg of regs) {
     const gender = who.genderOf(reg)

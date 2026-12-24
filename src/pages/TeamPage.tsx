@@ -1,68 +1,25 @@
-import React, { useEffect, useMemo, useState } from 'react'
-import { useApp } from '../context/AppContext'
+import React, { useState } from 'react'
 import { AppHeader } from '../components/AppHeader'
 import { CallButton } from '../components/CallButton'
 import { PhotoSheet } from '../components/PhotoZoom'
 import { Avatar, EmptyState, Segmented } from '../components/ui'
-import { fetchTeamDirectory } from '../services/teamService'
+import { useTeamDirectory } from '../hooks/useTeamDirectory'
 import { seasonOf, todayISO } from '../utils/dates'
 import { extraNickname, matchesMember, memberDorsal, type TeamMember } from '../utils/teamDirectory'
 import { plural } from '../utils/formatters'
-
-type Load = { status: 'loading' } | { status: 'error' } | { status: 'demo' } | { status: 'ready'; members: TeamMember[] }
 
 /**
  * Equipa (/equipa): todos os elementos da equipa, com telefone e dorsal do Troféu, para qualquer atleta.
  * Pesquisa por nome, alcunha, escalão ou dorsal. As crianças aparecem sem telefone, com os responsáveis.
  */
 export const TeamPage: React.FC = () => {
-  const { profiles, youthAthletes } = useApp()
   const season = seasonOf(todayISO())
   const [query, setQuery] = useState('')
   const [group, setGroup] = useState<'adult' | 'child'>('adult')
-  const [remote, setRemote] = useState<Load>({ status: 'loading' })
+  const team = useTeamDirectory()
   const [zoom, setZoom] = useState<{ member: TeamMember; caption: string } | null>(null)
 
-  useEffect(() => {
-    let alive = true
-    fetchTeamDirectory().then(
-      (members) => alive && setRemote(members ? { status: 'ready', members } : { status: 'demo' }),
-      () => alive && setRemote({ status: 'error' })
-    )
-    return () => {
-      alive = false
-    }
-  }, [])
-
-  // Modo de demonstração (sem servidor): os dados locais
-  const local = useMemo<TeamMember[]>(
-    () => [
-      ...profiles.filter((p) => !p.inactive).map((p) => ({
-        kind: 'adult' as const,
-        id: p.id,
-        name: p.name,
-        nickname: p.nickname,
-        escalao: p.escalao,
-        phone: p.is_minor_account ? null : p.phone || null,
-        dorsal_trofeu: p.dorsal_trofeu,
-        dorsais_trofeu: p.dorsais_trofeu,
-        photo_url: p.photo_url,
-      })),
-      ...youthAthletes.filter((y) => !y.inactive).map((y) => ({
-        kind: 'child' as const,
-        id: y.id,
-        name: y.name,
-        escalao: y.escalao,
-        dorsal_trofeu: y.dorsal_trofeu,
-        dorsais_trofeu: y.dorsais_trofeu,
-        photo_url: y.photo_url,
-        guardians: y.associated_adult_ids.map((id) => profiles.find((p) => p.id === id)?.name).filter((n): n is string => Boolean(n)),
-      })),
-    ],
-    [profiles, youthAthletes]
-  )
-  // Com servidor, só a lista da função: os perfis locais de um atleta são apenas o dele
-  const all = remote.status === 'ready' ? remote.members : remote.status === 'demo' ? local : []
+  const all = team.members ?? []
   const adults = all.filter((m) => m.kind === 'adult')
   const children = all.filter((m) => m.kind === 'child')
   const list = (group === 'adult' ? adults : children)
@@ -102,11 +59,11 @@ export const TeamPage: React.FC = () => {
         />
       </div>
 
-      {remote.status === 'loading' ? (
+      {team.status === 'loading' ? (
         <p className="t-small text-[var(--text-2)]" role="status">
           A carregar a equipa…
         </p>
-      ) : remote.status === 'error' ? (
+      ) : team.status === 'error' ? (
         <EmptyState title="Não foi possível carregar a equipa" text="Verifica a ligação à internet e volta a abrir esta página." />
       ) : list.length === 0 ? (
         <EmptyState
