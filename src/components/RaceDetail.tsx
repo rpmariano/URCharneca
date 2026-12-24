@@ -20,7 +20,7 @@ import type { VehicleAllocation } from '../utils/formatters'
 import { seasonOf, todayISO } from '../utils/dates'
 import { markRaceSeen } from '../utils/openRaces'
 import { openCreateNotice, openCreateRace } from '../utils/appEvents'
-import { isDistanceTbd, raceTime, raceTitleParts, tidyText } from '../utils/display'
+import { isDistanceTbd, raceDisplayTitle, raceTime, raceTitleParts, tidyText } from '../utils/display'
 import { buildBibListPdf, buildBibRows } from '../utils/bibList'
 import { saveFile } from '../utils/saveFile'
 import { croquiSchedule, formatMeters, isDocNew, unmatchedMaps } from '../utils/croquiSchedule'
@@ -52,6 +52,9 @@ import { Sheet } from './Sheet'
 import { ContextualHint } from './OnboardingCards'
 import { PlaceLink } from './PlaceLink'
 import { DistanceField } from './DistanceField'
+import { confirmBulk } from './confirmBulk'
+import { needsAction } from '../utils/registrationActions'
+import { myVanText, startingTransport, transportHelp, transportLabel, transportOptions, vanOutlook, vanWait } from '../utils/transport'
 import { NotifyTeamToggle } from './NotifyTeamToggle'
 import { useDesktopShell } from '../layout/useDesktopShell'
 import { PersonAvatar } from './PersonAvatar'
@@ -72,16 +75,6 @@ import {
   inputClass,
 } from './ui'
 
-/** O que cada opção de transporte significa, mostrado por baixo do seletor. */
-const TRANSPORT_HELP: Record<TransportMode, string> = {
-  van_roundtrip: 'Vais e voltas na carrinha do clube. Os lugares são dados por ordem de inscrição; os restantes ficam em lista de espera.',
-  van_return_only: 'Vais por ti e voltas na carrinha do clube (ocupa um lugar).',
-  own_transport: 'Tratas tu do transporte: não ocupas lugar na carrinha.',
-  meeting_point: 'Encontras a equipa no ponto de encontro da prova, à hora combinada.',
-  carpool_offer: 'Vais de carro e levas colegas: indica os lugares livres.',
-  carpool_need: 'Precisas de boleia de um colega: aparece na lista de quem pede boleia.',
-}
-
 const STATUS_HELP: Partial<Record<RaceRegistration['status'], string>> = {
   interested: 'O pedido foi enviado. O clube trata da inscrição, confirma e avisa nos Comunicados.',
   enrolled_by_admin: 'O clube já inscreveu. Se não puderes ir, cancela para libertar o lugar.',
@@ -95,9 +88,9 @@ const vanStep = (race: Race, reg: RaceRegistration, van: ReturnType<typeof compu
     reg.transport_mode === 'van_roundtrip' && race.van_departure_time
       ? ` Sai às ${race.van_departure_time.slice(0, 5)}${place ? `, ${place}` : ''}.`
       : ''
-  const wait = van.waitlistPassengers.findIndex((p) => p.id === reg.id)
+  const wait = vanWait(van, reg.id)
   const placed = van.vehicles.find((v) => v.passengers.some((p) => p.id === reg.id))
-  if (wait >= 0) return { label: 'Transporte', text: `em lista de espera (${wait + 1}.º). Sobes se alguém cancelar.${leaves}`, done: false }
+  if (wait > 0) return { label: 'Transporte', text: `em lista de espera (${wait}.º). Sobes se alguém cancelar.${leaves}`, done: false }
   if (placed) return { label: 'Transporte', text: `lugar garantido em ${tidyText(placed.vehicle.name)}.${leaves}`, done: true }
   return { label: 'Transporte', text: `lugar pedido.${leaves}`, done: false }
 }
@@ -150,11 +143,6 @@ const registrationSteps = (race: Race, reg: RaceRegistration, van: ReturnType<ty
       : { label: 'Dorsal', text: 'o clube levanta-o e avisa quando estiver na sede.', done: false }
   )
   return steps
-}
-
-const transportOptions = (race: Race): TransportMode[] => {
-  const base: TransportMode[] = ['own_transport', 'meeting_point', 'carpool_offer', 'carpool_need']
-  return race.van_available ? ['van_roundtrip', 'van_return_only', ...base] : base
 }
 
 /** Linha de facto numa lista em grelha: rótulo à esquerda, valor e nota à direita (data, local, encontro, ...). */
@@ -350,6 +338,8 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
     }
   }, [myRegIdsKey])
   const van = useMemo(() => computeVanAllocation(race, raceRegs), [race, raceRegs])
+  // Quem já pediu carrinha quer saber do seu lugar, e não se ela está cheia
+  const myVan = myVanText(van, myRegs)
   const pendingCount = raceRegs.filter((r) => r.status === 'interested').length
   const pendingBibs = raceRegs.filter((r) => r.bib_status === 'pending').length
 
@@ -363,7 +353,8 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
       else next.add(id)
       return next
     })
-  const runOnSelected = (action: RegistrationBulkAction) => {
+  const runOnSelected = async (action: RegistrationBulkAction) => {
+    if (!(await confirmBulk(action, selectedRegs.filter((r) => needsAction(r, action)).length, raceDisplayTitle(race)))) return
     applyToRegistrations(race.id, [...selected], action)
     setSelected(new Set())
   }
@@ -624,7 +615,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
             {!isPast && <AdminEnroll race={race} raceRegs={raceRegs} vehicles={van.vehicles} />}
             <div className="grid grid-cols-2 gap-2 [&>button]:!whitespace-normal [&>button]:!px-2 [&>button]:py-2 [&>button]:leading-tight [&>button]:text-center">
               {canManage && (
-                <Button variant="secondary" size="sm" disabled={pendingBibs === 0} onClick={() => markAllBibsAtClubForRace(race.id, currentUser.name)}>
+                <Button variant="secondary" size="sm" disabled={pendingBibs === 0} onClick={async () => (await confirmBulk('bib_at_club', pendingBibs, raceDisplayTitle(race), true)) && markAllBibsAtClubForRace(race.id, currentUser.name)}>
                   Dorsais no clube, todos ({pendingBibs})
                 </Button>
               )}
@@ -1209,6 +1200,8 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                 ? 'Prova realizada'
                 : !registrationOpen
                 ? 'Inscrições fechadas'
+                : myVan
+                ? myVan
                 : race.van_available
                 ? van.availableSeats > 0
                   ? `Carrinha: ${van.availableSeats} ${van.availableSeats === 1 ? 'lugar livre' : 'lugares livres'}`
@@ -1220,7 +1213,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
       >
         {/* Admin com pedidos por confirmar: confirmá-los é a ação principal, ao lado da sua própria inscrição */}
         {confirmPending && (
-          <Button className="flex-1 lg:flex-none lg:w-[240px] lg:min-h-[54px] lg:text-[17px]" aria-label={`Confirmar ${pendingCount} ${pendingCount === 1 ? 'pendente' : 'pendentes'}`} onClick={() => confirmAllPendingForRace(race.id)}>
+          <Button className="flex-1 lg:flex-none lg:w-[240px] lg:min-h-[54px] lg:text-[17px]" aria-label={`Confirmar ${pendingCount} ${pendingCount === 1 ? 'pendente' : 'pendentes'}`} onClick={async () => (await confirmBulk('confirm', pendingCount, raceDisplayTitle(race))) && confirmAllPendingForRace(race.id)}>
             <CheckCheck className="w-4 h-4" aria-hidden="true" /> Confirmar {pendingCount}
             {desktop && (pendingCount === 1 ? ' pendente' : ' pendentes')}
           </Button>
@@ -1256,6 +1249,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                     : undefined
                 }
                 existing={myReg}
+                raceRegs={raceRegs}
                 vehicleAllocations={van.vehicles}
                 escalao={currentUser.escalao}
                 gender={currentUser.gender}
@@ -1300,6 +1294,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                           : undefined
                       }
                       existing={reg}
+                      raceRegs={raceRegs}
                       vehicleAllocations={van.vehicles}
                       escalao={child.escalao}
                       distances={distanceOptions(race, true, child.escalao, child.gender)}
@@ -1410,6 +1405,8 @@ const RegistrationRow: React.FC<{
   isSelf?: boolean
   trofeuDorsal?: string
   existing?: RaceRegistration
+  /** todas as inscrições ativas da prova, para dizer já se há lugar na carrinha */
+  raceRegs: RaceRegistration[]
   vehicleAllocations?: VehicleAllocation[]
   distances: string[]
   defaultTransport: TransportMode
@@ -1426,6 +1423,7 @@ const RegistrationRow: React.FC<{
   isSelf,
   trofeuDorsal,
   existing,
+  raceRegs,
   vehicleAllocations = [],
   distances,
   defaultTransport,
@@ -1440,7 +1438,7 @@ const RegistrationRow: React.FC<{
     existing && distances.includes(existing.distance) ? existing.distance : suggestDistance(distances, race.croqui_starts, escalao, gender)
   )
   const needsDistance = distances.length > 0 && !distance
-  const [transport, setTransport] = useState<TransportMode>(existing?.transport_mode || defaultTransport)
+  const [transport, setTransport] = useState<TransportMode>(startingTransport(existing?.transport_mode || defaultTransport, child))
   const [vehicleId, setVehicleId] = useState(existing?.vehicle_id || '')
   const [seats, setSeats] = useState(existing?.carpool_seats || 3)
 
@@ -1469,6 +1467,10 @@ const RegistrationRow: React.FC<{
     ? `Pedir inscrição ${gender === 'F' ? 'da' : gender === 'M' ? 'do' : 'de'} ${firstName}`
     : 'Pedir inscrição'
   const usesVanSeat = Boolean(TRANSPORT_LABELS[transport]?.usesVanSeat)
+  // A criança a cargo é tratada pelo nome; quem se inscreve a si próprio, por tu
+  const aboutChild = Boolean(child) && !isSelf
+  const article = gender === 'F' ? 'a ' : gender === 'M' ? 'o ' : ''
+  const outlook = editing && !locked ? vanOutlook(race, raceRegs, existing, transport) : null
   const existingVehicleName = existing ? seatedVehicleName(vehicleAllocations, existing.id) : undefined
 
   return (
@@ -1508,13 +1510,14 @@ const RegistrationRow: React.FC<{
       {editing && !locked ? (
         <div className="space-y-4">
           <DistanceField options={distances} value={distance} onChange={setDistance} starts={race.croqui_starts} escalao={escalao} gender={gender} />
-          <fieldset className="m-0 p-0 border-0 min-w-0">
+          <fieldset className="m-0 px-0 pt-0 pb-4 border-0 min-w-0">
             <legend className="p-0 w-full">
               <span className="flex items-baseline justify-between gap-3 pb-2">
-                <span className="t-heading text-[var(--text-1)]">Como vais?</span>
+                <span className="t-heading text-[var(--text-1)]">{aboutChild ? `Como vai ${article}${firstName}?` : 'Como vais?'}</span>
                 {race.van_available && vehicleAllocations.length > 0 && (
                   <span className="t-small t-strong text-[var(--link)] text-right">
                     {(() => {
+                      if (existing && outlook?.wait === 0) return 'Com lugar na carrinha'
                       const free = vehicleAllocations.reduce((s, va) => s + Math.max(0, va.availableSeats), 0)
                       return free > 0 ? `${free} ${free === 1 ? 'vaga' : 'vagas'} de transporte` : 'Carrinhas cheias'
                     })()}
@@ -1523,7 +1526,7 @@ const RegistrationRow: React.FC<{
               </span>
             </legend>
             <div className="rule-list">
-              {transportOptions(race).map((t) => (
+              {transportOptions(race, child).map((t) => (
                 <label key={t} className="grid grid-cols-[24px_minmax(0,1fr)] gap-3 items-center min-h-12 py-2 cursor-pointer">
                   <input
                     type="radio"
@@ -1533,11 +1536,21 @@ const RegistrationRow: React.FC<{
                     onChange={() => setTransport(t)}
                     className="w-[22px] h-[22px] m-0"
                   />
-                  <span className="text-[16px] t-strong text-[var(--text-1)] leading-tight">{TRANSPORT_LABELS[t].label}</span>
+                  <span className="text-[16px] t-strong text-[var(--text-1)] leading-tight">{transportLabel(t, aboutChild)}</span>
                 </label>
               ))}
             </div>
-            <p className="t-small text-[var(--text-1)] pt-2.5">{TRANSPORT_HELP[transport]}</p>
+            <p className="t-small text-[var(--text-1)] pt-2.5">{transportHelp(transport, aboutChild)}</p>
+            {/* Dito antes de enviar: com a carrinha cheia, o pedido entra na lista de espera */}
+            <div role="status">
+              {outlook && outlook.wait > 0 && (
+                <div className="pt-3">
+                  <p className="t-body t-strong text-[var(--text-1)] border-2 border-dashed border-[var(--text-2)] px-3 py-2.5">
+                    {aboutChild ? `Carrinha cheia: ${article}${firstName} fica` : 'Carrinha cheia: ficas'} em {outlook.wait}.º na lista de espera.
+                  </p>
+                </div>
+              )}
+            </div>
           </fieldset>
           {race.van_available && usesVanSeat && vehicleAllocations.length > 0 && (
             <VehicleSelectField vehicles={vehicleAllocations} value={vehicleId} onChange={setVehicleId} />
@@ -1752,7 +1765,7 @@ const AdminEnroll: React.FC<{ race: Race; raceRegs: RaceRegistration[]; vehicles
   const [open, setOpen] = useState(false)
   const [who, setWho] = useState('')
   const [pickedDistance, setDistance] = useState('')
-  const [transport, setTransport] = useState<TransportMode>(race.van_available ? 'van_roundtrip' : 'own_transport')
+  const [pickedTransport, setTransport] = useState<TransportMode>(race.van_available ? 'van_roundtrip' : 'own_transport')
   const [vehicleId, setVehicleId] = useState('')
 
   const adultsAvailable = profiles.filter((p) => !raceRegs.some((r) => !r.is_dependent && r.athlete_id === p.id))
@@ -1760,6 +1773,7 @@ const AdminEnroll: React.FC<{ race: Race; raceRegs: RaceRegistration[]; vehicles
     ? youthAthletes.filter((c) => c.associated_adult_ids.length > 0 && !raceRegs.some((r) => r.dependent_id === c.id))
     : []
   const isChild = who.startsWith('c:')
+  const transport = startingTransport(pickedTransport, isChild)
   // A distância segue o escalão do atleta escolhido; sem certeza, o administrador tem de a escolher
   const person = isChild ? youthAthletes.find((c) => c.id === who.slice(2)) : profiles.find((p) => p.id === who.slice(2))
   const distances = distanceOptions(race, isChild, person?.escalao ?? '', person?.gender)
@@ -1853,7 +1867,7 @@ const AdminEnroll: React.FC<{ race: Race; raceRegs: RaceRegistration[]; vehicles
         )}
         <Field label="Transporte">
           <select className={inputClass} value={transport} onChange={(e) => setTransport(e.target.value as TransportMode)}>
-            {transportOptions(race).map((t) => (
+            {transportOptions(race, isChild).map((t) => (
               <option key={t} value={t}>
                 {TRANSPORT_LABELS[t].short}
               </option>

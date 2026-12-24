@@ -11,6 +11,29 @@ export function needsAction(r: Pick<RaceRegistration, 'status' | 'bib_status'>, 
   return r.bib_status !== 'delivered'
 }
 
+/** Pergunta antes de fazer, com a consequência; `null` se a ação não avisa ninguém (dorsais entregues). */
+export function bulkConfirmText(action: RegistrationAction, n: number, where: string, pinned = false): { title: string; details: string[]; confirmLabel: string } | null {
+  const one = n === 1
+  if (action === 'confirm') {
+    return {
+      title: `Confirmar ${n} ${one ? 'inscrição' : 'inscrições'}?`,
+      details: [where, one ? 'O atleta recebe um alerta a dizer que está inscrito.' : 'Cada atleta recebe um alerta a dizer que está inscrito.'],
+      confirmLabel: `Confirmar ${n}`,
+    }
+  }
+  if (action === 'bib_at_club') {
+    return {
+      title: `Marcar ${n} ${one ? 'dorsal' : 'dorsais'} como no clube?`,
+      details: [
+        where,
+        `É publicado um comunicado${pinned ? ' fixado' : ''} a toda a equipa e ${one ? 'o atleta recebe' : 'cada atleta recebe'} um alerta para levantar o dorsal.`,
+      ],
+      confirmLabel: `Marcar ${n}`,
+    }
+  }
+  return null
+}
+
 /** O que dizer depois de feito, com o número das que mudaram mesmo. */
 export function actionDoneText(action: RegistrationAction, n: number): string {
   if (action === 'confirm') return `${n} ${n === 1 ? 'inscrição confirmada' : 'inscrições confirmadas'}.`
