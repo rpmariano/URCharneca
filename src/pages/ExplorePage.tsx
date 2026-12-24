@@ -735,7 +735,7 @@ export const ExplorePage: React.FC = () => {
                   ))}
                 </div>
               ) : (
-                <p className="rule-top pt-3 t-body text-[var(--text-2)]">Não há etapas marcadas.</p>
+                <p className="rule-top pt-3 t-body text-[var(--text-2)]">{races.some((r) => r.category === 'trofeu_cascais' && r.id === shownRaceId) ? 'Não há mais etapas marcadas.' : 'Não há etapas marcadas.'}</p>
               )}
             </section>
 
