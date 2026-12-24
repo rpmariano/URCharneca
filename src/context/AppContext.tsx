@@ -1307,7 +1307,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // ---------------------------------------------------------------------------
   // Provas
   // ---------------------------------------------------------------------------
-  /** `onSaved` corre depois de o servidor aceitar a prova (e de sair o comunicado): só então se diz que está publicada. */
+  /** `onSaved` corre depois de o servidor aceitar a prova e de se pedir o comunicado: só então se diz que está publicada. */
   const createRace = (raceInput: NewRace, onSaved?: (race: Race) => void): Race => {
     // Atletas só podem sugerir provas (inscrição individual)
     const category = isAdminView ? raceInput.category : 'individual'
