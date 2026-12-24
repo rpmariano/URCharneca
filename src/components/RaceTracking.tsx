@@ -2,7 +2,8 @@ import React, { useEffect, useId, useRef, useState } from 'react'
 import { Globe, MapPin } from 'lucide-react'
 import type { RaceRegistration } from '../types'
 import { useApp } from '../context/AppContext'
-import { canEditRegistrationTracking, trackingServiceName } from '../utils/tracking'
+import { todayISO } from '../utils/dates'
+import { canEditRegistrationTracking, canStartTracking, trackingServiceName } from '../utils/tracking'
 import { Button, SectionTitle, inputClass } from './ui'
 import { PersonAvatar } from './PersonAvatar'
 
@@ -26,7 +27,7 @@ const TrackingLink: React.FC<{ url: string; label: string }> = ({ url, label }) 
  * A ligação vem de uma app de partilha (Strava Beacon, Garmin LiveTrack, Google Maps) e costuma ser
  * criada no dia da prova, por isso não depende do prazo de inscrição.
  */
-export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean }> = ({ reg, isChild }) => {
+export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean; raceDate: string }> = ({ reg, isChild, raceDate }) => {
   const { setRegistrationTracking, showToast, currentUser, isAdminView, youthAthletes } = useApp()
   const [open, setOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -40,6 +41,8 @@ export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean 
   }, [open])
   const [value, setValue] = useState('')
   const [error, setError] = useState('')
+  // Acabou de retirar a ligação: até à véspera não há botão, e o bloco não pode sumir debaixo dos dedos
+  const [removed, setRemoved] = useState(false)
   const id = useId()
   const who = firstNameOf(reg.athlete_name)
 
@@ -52,6 +55,7 @@ export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean 
     setError('')
     setOpen(false)
     setValue('')
+    setRemoved(!next)
     showToast(res.message, 'success')
     // "Remover" não passa pelo editor aberto: o botão desaparece, por isso o foco vai para o bloco
     window.setTimeout(() => wrapRef.current?.focus(), 0)
@@ -142,6 +146,14 @@ export const TrackingEditor: React.FC<{ reg: RaceRegistration; isChild: boolean 
         </div>
       </div>
     )
+  }
+
+  if (!canStartTracking(raceDate, todayISO())) {
+    return removed ? (
+      <div ref={wrapRef} tabIndex={-1} role="group" aria-label={`Ligação em direto de ${who}`} className="pl-[60px]">
+        <p className="t-small text-[var(--text-2)]">Ligação retirada. Podes partilhar outra na véspera da prova.</p>
+      </div>
+    ) : null
   }
 
   return (

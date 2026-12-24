@@ -447,32 +447,32 @@ export const CATEGORIA_LABELS: Record<RaceCategory, { label: string; badge: stri
 export const TRANSPORT_LABELS: Record<TransportMode, { label: string; short: string; usesVanSeat: boolean }> = {
   van_roundtrip: {
     label: 'Carrinha, ida e volta',
-    short: 'Carrinha (Ida/Volta)',
+    short: 'Carrinha ida e volta',
     usesVanSeat: true,
   },
   van_return_only: {
     label: 'Carrinha, só regresso',
-    short: 'Carrinha (Só Regresso)',
+    short: 'Carrinha só regresso',
     usesVanSeat: true,
   },
   meeting_point: {
     label: 'Ponto de encontro',
-    short: 'Ponto de Encontro',
+    short: 'Ponto de encontro',
     usesVanSeat: false,
   },
   carpool_offer: {
     label: 'Levo carro e dou boleia',
-    short: 'Dou Boleia',
+    short: 'Dá boleia',
     usesVanSeat: false,
   },
   carpool_need: {
     label: 'Preciso de boleia',
-    short: 'Precisa Boleia',
+    short: 'Precisa de boleia',
     usesVanSeat: false,
   },
   own_transport: {
     label: 'Vou por meios próprios',
-    short: 'Meios Próprios',
+    short: 'Meios próprios',
     usesVanSeat: false,
   },
 }

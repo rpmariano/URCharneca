@@ -140,7 +140,7 @@ const Frame: React.FC<{ art: React.ReactNode; title: string; text: string; tone?
 const Welcome: React.FC<SlideProps> = ({ name }) => (
   <Frame
     tone="gold"
-    title={`Bem-vindo, ${name}`}
+    title={`Olá, ${name}`}
     text="Esta é a app da equipa de atletismo da U.R. Charneca: provas, treinos, carrinha e avisos, num só sítio."
     art={
       <div className="absolute inset-0 block-blue flex items-center justify-center">

@@ -130,11 +130,11 @@ export const ProfilePage: React.FC = () => {
                 <HeroTag>
                   {(() => {
                     const [yr, num] = Object.entries(currentUser.dorsais_trofeu).sort((a, b) => b[0].localeCompare(a[0]))[0]
-                    return `Troféu ${yr} · #${num}`
+                    return `Dorsal ${yr}: ${num}`
                   })()}
                 </HeroTag>
               ) : (
-                <HeroTag>Sem dorsal Troféu 26/27</HeroTag>
+                <HeroTag>Sem dorsal 26/27</HeroTag>
               ))}
           </div>
         </div>
@@ -151,12 +151,12 @@ export const ProfilePage: React.FC = () => {
       {/* Classificações no Troféu de Cascais (por época) */}
       <section className="space-y-3">
         <SectionTitle
-          title="Troféu por época"
-          action="Ver Troféu"
+          title="Troféu de Cascais"
+          action="Ver classificação"
           onAction={() => navigate('/trofeu')}
         />
         <p className="t-small text-[var(--text-3)]">
-          O dorsal do Troféu só serve para as provas do Troféu de Cascais e muda todos os anos.
+          O dorsal é só para estas provas e muda todos os anos.
         </p>
         {olderBibs.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
@@ -169,7 +169,7 @@ export const ProfilePage: React.FC = () => {
         )}
         {myTrofeuHistory.length === 0 ? (
           <p className="rule-top pt-3 t-small text-[var(--text-2)]">
-            Ainda sem pontuação registada no Troféu de Cascais para este perfil ou crianças a cargo.
+            {myChildren.length > 0 ? 'Ainda sem pontuação, tua ou das crianças a teu cargo.' : 'Ainda sem pontuação.'}
           </p>
         ) : (
           <div className="rule-list">
@@ -249,7 +249,7 @@ export const ProfilePage: React.FC = () => {
                         {child.name}
                         {(child.dorsais_trofeu?.['2026/2027'] || child.dorsal_trofeu) && (
                           <span className="ml-2 t-small font-bold text-[var(--link)]">
-                            Troféu 26/27 #{child.dorsais_trofeu?.['2026/2027'] || child.dorsal_trofeu}
+                            Dorsal 26/27: {child.dorsais_trofeu?.['2026/2027'] || child.dorsal_trofeu}
                           </span>
                         )}
                       </div>
@@ -274,7 +274,7 @@ export const ProfilePage: React.FC = () => {
               </Button>
             )}
             <Button variant="secondary" size="sm" onClick={() => void openLink()}>
-              <Link2 className="w-4 h-4" aria-hidden="true" /> Associar existente
+              <Link2 className="w-4 h-4" aria-hidden="true" /> Associar criança já registada
             </Button>
           </div>
         </section>

@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { LogIn } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { Button, Field, inputClass } from '../components/ui'
+import { Button, Field, Segmented, inputClass } from '../components/ui'
 
 const GoogleIcon: React.FC = () => (
   <svg className="w-5 h-5 shrink-0" viewBox="0 0 48 48" aria-hidden="true">
@@ -39,6 +39,12 @@ export const LoginPage: React.FC = () => {
     } finally {
       setSubmitting(false)
     }
+  }
+
+  const goTo = (next: Mode) => {
+    setMode(next)
+    setConfirm('')
+    setMessage(null)
   }
 
   const needsConfirm = recoveryMode || mode === 'signup'
@@ -93,6 +99,16 @@ export const LoginPage: React.FC = () => {
         <div className="space-y-5">
           {!recoveryMode && mode !== 'reset' && (
             <>
+              {/* Em cima: quem entra pela primeira vez não passava do formulário para ver a opção no fundo */}
+              <Segmented<Mode>
+                label="Já entraste na app?"
+                value={mode}
+                onChange={goTo}
+                options={[
+                  { value: 'signin', label: 'Já tenho conta' },
+                  { value: 'signup', label: 'Primeiro acesso' },
+                ]}
+              />
               <Button type="button" variant="secondary" block disabled={submitting} onClick={() => void run(loginWithGoogle)}>
                 <GoogleIcon /> Continuar com Google
               </Button>
@@ -172,27 +188,10 @@ export const LoginPage: React.FC = () => {
             </Button>
           </form>
 
-          {!recoveryMode && (
-            <div className="rule-top pt-2">
-            <div className="flex flex-wrap gap-x-2 gap-y-1 -ml-4">
-
-              {mode !== 'signin' && (
-                <Button type="button" variant="ghost" size="sm" onClick={() => { setMode('signin'); setConfirm(''); setMessage(null) }}>
-                  Já tenho conta
-                </Button>
-              )}
-              {mode !== 'signup' && (
-                <Button type="button" variant="ghost" size="sm" onClick={() => { setMode('signup'); setConfirm(''); setMessage(null) }}>
-                  Primeiro acesso
-                </Button>
-              )}
-              {mode !== 'reset' && (
-                <Button type="button" variant="ghost" size="sm" onClick={() => { setMode('reset'); setConfirm(''); setMessage(null) }}>
-                  Esqueci a palavra-passe
-                </Button>
-              )}
-            </div>
-            </div>
+          {!recoveryMode && mode !== 'signup' && (
+            <Button type="button" variant="ghost" size="sm" className="-ml-4" onClick={() => goTo(mode === 'reset' ? 'signin' : 'reset')}>
+              {mode === 'reset' ? 'Voltar à entrada' : 'Esqueci a palavra-passe'}
+            </Button>
           )}
         </div>
 
