@@ -20,6 +20,13 @@ export function memberDorsal(m: Pick<TeamMember, 'dorsal_trofeu' | 'dorsais_trof
   return (m.dorsais_trofeu?.[season] || m.dorsal_trofeu || '').trim()
 }
 
+/** Alcunha a mostrar ao lado do nome; vazia quando só repete uma parte dele ("Ana" em "Ana Ferreira"). */
+export function extraNickname(m: Pick<TeamMember, 'name' | 'nickname'>): string {
+  const nick = (m.nickname ?? '').trim()
+  const words = normalizeSearch(m.name).split(/\s+/)
+  return normalizeSearch(nick).split(/\s+/).every((w) => words.includes(w)) ? '' : nick
+}
+
 const digitsOf = (s: string) => s.replace(/\D/g, '')
 
 /**

@@ -92,11 +92,11 @@ const Filters: React.FC<{
       </select>
     </label>
     <label className="relative block">
-      <span className="sr-only">Procurar atleta ou clube</span>
+      <span className="sr-only">Pesquisar atleta ou clube</span>
       <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-2)]" aria-hidden="true" />
       <input
         type="search"
-        className={`${inputClass} !pl-9 !pr-10`}
+        className={`own-clear ${inputClass} !pl-9 !pr-10`}
         placeholder="Atleta, clube ou dorsal"
         value={query}
         onChange={(e) => onQuery(e.target.value)}
@@ -404,7 +404,7 @@ export const StageResultsPanel: React.FC<{ season: TrofeuSeasonData; stage: stri
 
       {view === 'equipa' && (
         <label className="relative block">
-          <span className="sr-only">Procurar atleta ou clube de qualquer equipa</span>
+          <span className="sr-only">Pesquisar atleta ou clube de qualquer equipa</span>
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-2)]" aria-hidden="true" />
           <input
             ref={searchRef}

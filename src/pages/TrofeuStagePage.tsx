@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ChevronLeft, Globe } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { AppHeader, HeaderButton } from '../components/AppHeader'
 import { StageResultsPanel } from '../components/TrofeuFullResults'
@@ -69,7 +69,7 @@ export const TrofeuStagePage: React.FC = () => {
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 {race && (
                   <button type="button" className="inline-flex items-center gap-1.5 min-h-11 t-small t-strong text-[var(--link)] underline underline-offset-4 cursor-pointer" onClick={() => navigate(`/prova/${race.id}`)}>
-                    Ver a prova <Globe className="w-3.5 h-3.5" aria-hidden="true" />
+                    Ver a prova <ChevronRight className="w-4 h-4" aria-hidden="true" />
                   </button>
                 )}
                 {canRefresh && <RefreshStageResultsButton onDone={() => setReloadNonce((n) => n + 1)} />}

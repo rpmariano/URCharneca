@@ -6,7 +6,7 @@ import { PhotoSheet } from '../components/PhotoZoom'
 import { Avatar, EmptyState, Segmented } from '../components/ui'
 import { fetchTeamDirectory } from '../services/teamService'
 import { seasonOf, todayISO } from '../utils/dates'
-import { matchesMember, memberDorsal, telHref, type TeamMember } from '../utils/teamDirectory'
+import { extraNickname, matchesMember, memberDorsal, telHref, type TeamMember } from '../utils/teamDirectory'
 import { plural } from '../utils/formatters'
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'demo' } | { status: 'ready'; members: TeamMember[] }
@@ -134,15 +134,15 @@ export const TeamPage: React.FC = () => {
                   >
                     <Avatar name={m.name} photo={m.photo_url || undefined} child={m.kind === 'child'} size={44} />
                     <span className="block min-w-0">
-                      <span className="block t-body t-strong text-[var(--text-1)] truncate">
+                      <span className="block t-body t-strong text-[var(--text-1)] break-words">
                         {m.name}
-                        {m.nickname && m.nickname !== m.name ? <span className="font-normal text-[var(--text-2)]"> ({m.nickname})</span> : null}
+                        {extraNickname(m) && <span className="font-normal text-[var(--text-2)]"> ({extraNickname(m)})</span>}
                       </span>
                       {/* Escalão e dorsal em linhas próprias: com o botão do telefone ao lado, uma linha só cortava o dorsal */}
                       {m.escalao && <span className="block t-small text-[var(--text-2)] truncate">{m.escalao}</span>}
                       {dorsal && <span className="block t-small t-strong text-[var(--text-1)] t-num">Dorsal {dorsal}</span>}
                       {m.kind === 'child' && (
-                        <span className="block t-small text-[var(--text-2)] truncate">
+                        <span className="block t-small text-[var(--text-2)]">
                           {m.guardians && m.guardians.length > 0 ? `Responsáveis: ${m.guardians.join(' e ')}` : 'Sem responsável associado'}
                         </span>
                       )}
@@ -151,14 +151,15 @@ export const TeamPage: React.FC = () => {
                   {m.phone ? (
                     <a
                       href={telHref(m.phone)}
-                      className="min-h-11 px-3 inline-flex items-center gap-1.5 border-2 border-[var(--text-1)] t-small t-strong text-[var(--text-1)] whitespace-nowrap pressable"
+                      className="min-h-11 min-w-11 px-2.5 sm:px-3 inline-flex items-center justify-center gap-1.5 border-2 border-[var(--text-1)] t-small t-strong text-[var(--text-1)] whitespace-nowrap pressable"
                       aria-label={`Ligar a ${m.name}, ${m.phone}`}
                     >
-                      <Phone className="w-4 h-4" aria-hidden="true" />
-                      <span className="t-num">{m.phone}</span>
+                      <Phone className="w-5 h-5 sm:w-4 sm:h-4" aria-hidden="true" />
+                      {/* No telemóvel só o ícone: o número tirava espaço ao nome e aparece ao tocar */}
+                      <span className="t-num hidden sm:inline">{m.phone}</span>
                     </a>
                   ) : (
-                    <span className="t-small text-[var(--text-3)]">{m.kind === 'child' ? '' : 'Sem telefone'}</span>
+                    <span className="t-small text-[var(--text-3)] hidden sm:inline">{m.kind === 'child' ? '' : 'Sem telefone'}</span>
                   )}
                 </li>
               )

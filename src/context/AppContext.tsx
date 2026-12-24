@@ -1323,7 +1323,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       message: suggested
         ? `${currentUser.name} sugeriu "${newRace.title}" (${formatShortDate(newRace.date)}, ${newRace.location}). Inscrição individual — marca presença na app para irmos juntos.`
         : `Já te podes inscrever em "${newRace.title}" (${formatShortDate(newRace.date)}, ${newRace.location}).${
-            newRace.van_available ? ` Há ${newRace.van_capacity} ${newRace.van_capacity === 1 ? 'vaga' : 'vagas'} de transporte.` : ''
+            newRace.van_available ? ' Com carrinha do clube.' : ''
           }${newRace.open_to_children ? ' Aberta a crianças.' : ''}`,
       type: suggested ? 'individual_share' : 'race_open',
       related_race_id: newRace.id,
@@ -1544,35 +1544,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         promoted = before.waitlistPassengers[0].athlete_name
       }
     }
+    // Avisar só depois de gravado: sem rede, dizia que cancelou e logo a seguir que tinha falhado
+    const announce = () => {
+      // o clube já tinha tratado desta inscrição (ou tem a carrinha em jogo): avisa a equipa, para o admin saber
+      if (race && !isAdminView && (reg.status === 'enrolled_by_admin' || reg.bib_status !== 'pending' || promoted)) {
+        pushNotification({
+          title: `Cancelamento: ${race.title}`,
+          message: `${reg.athlete_name} cancelou a inscrição${reg.status === 'enrolled_by_admin' ? ' que o clube já tinha confirmado' : ''}${
+            reg.bib_status !== 'pending' ? ' (o dorsal já estava no clube)' : ''
+          }.${promoted ? ` ${promoted} sobe da lista de espera da carrinha.` : ''} O clube deve verificar.`,
+          type: 'general',
+          related_race_id: race.id,
+          // aviso para o clube: aparece nos comunicados, sem alerta para a equipa toda
+          push: false,
+        })
+      }
+      showToast(`Inscrição de ${reg.athlete_name} cancelada.${promoted ? ` ${promoted} sobe da lista de espera.` : ''}`, 'info')
+    }
     if (configured && currentUser.role !== 'admin') {
       // Só o admin apaga linhas: o atleta cancela marcando a inscrição como cancelada (as listas ignoram-nas)
       const cancelled: RaceRegistration = { ...reg, status: 'cancelled' }
       setRegistrations((prev) => prev.map((r) => (r.id === regId ? cancelled : r)))
-      persist(
+      persistThen(
         () => saveRegistration(cancelled, { create: false, asAdmin: false, before: reg }),
-        () => restoreItem(setRegistrations, regId, reg)
+        () => restoreItem(setRegistrations, regId, reg),
+        announce
       )
     } else {
       setRegistrations((prev) => prev.filter((r) => r.id !== regId))
-      persist(
+      persistThen(
         () => deleteRegistrationById(regId),
-        () => restoreItem(setRegistrations, regId, reg)
+        () => restoreItem(setRegistrations, regId, reg),
+        announce
       )
     }
-    // o clube já tinha tratado desta inscrição (ou tem a carrinha em jogo): avisa a equipa, para o admin saber
-    if (race && !isAdminView && (reg.status === 'enrolled_by_admin' || reg.bib_status !== 'pending' || promoted)) {
-      pushNotification({
-        title: `Cancelamento: ${race.title}`,
-        message: `${reg.athlete_name} cancelou a inscrição${reg.status === 'enrolled_by_admin' ? ' que o clube já tinha confirmado' : ''}${
-          reg.bib_status !== 'pending' ? ' (o dorsal já estava no clube)' : ''
-        }.${promoted ? ` ${promoted} sobe da lista de espera da carrinha.` : ''} O clube deve verificar.`,
-        type: 'general',
-        related_race_id: race.id,
-        // aviso para o clube: aparece nos comunicados, sem alerta para a equipa toda
-        push: false,
-      })
-    }
-    showToast(`Inscrição de ${reg.athlete_name} cancelada.${promoted ? ` ${promoted} sobe da lista de espera.` : ''}`, 'info')
   }
 
   const setRegistrationTracking = (regId: string, url: string): ActionResult => {

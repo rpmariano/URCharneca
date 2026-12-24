@@ -561,6 +561,11 @@ body:has([aria-modal="true"]) .toast-region {
 /* =========================================================================
    Formulários
    ========================================================================= */
+/* Campos com o nosso "Limpar pesquisa": sem a cruz do navegador, para não haver duas */
+.own-clear::-webkit-search-cancel-button {
+  display: none;
+}
+
 input[type="text"],
 input[type="date"],
 input[type="time"],
