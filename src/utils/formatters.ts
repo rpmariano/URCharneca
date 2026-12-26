@@ -2,6 +2,7 @@ import type { AthleteProfile, Race, RaceRegistration, RaceVehicle } from '../typ
 import { TRANSPORT_LABELS } from '../types'
 import { getDaysFromReference, seasonOf, todayISO } from './dates'
 import { registeredDistance } from './escalaoStart'
+import { rosterGroups } from './roster'
 
 const MESES_CURTOS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
 const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
@@ -190,13 +191,6 @@ export function computeVanAllocation(
 
 export function generateWhatsAppSummary(race: Race, regs: RaceRegistration[]): string {
   const active = regs.filter((r) => r.status !== 'cancelled')
-  const byDist = new Map<string, RaceRegistration[]>()
-  for (const r of active) {
-    const distance = registeredDistance(race, r)
-    const list = byDist.get(distance) || []
-    list.push(r)
-    byDist.set(distance, list)
-  }
 
   const lines: string[] = [
     `🏃‍♂️ *U.R. CHARNECA ATLETISMO* 🏃‍♀️`,
@@ -205,8 +199,8 @@ export function generateWhatsAppSummary(race: Race, regs: RaceRegistration[]): s
     ``,
   ]
 
-  for (const [dist, list] of byDist.entries()) {
-    lines.push(`*${dist} (${list.length}):*`)
+  for (const { title, note, regs: list } of rosterGroups(race, active)) {
+    lines.push(`*${title}${note ? `, ${note.toLowerCase()}` : ''} (${list.length}):*`)
     for (const item of list) {
       const bibTag = item.bib_number ? ` [Dorsal #${item.bib_number}]` : ''
       lines.push(`• ${item.athlete_name}${bibTag}`)

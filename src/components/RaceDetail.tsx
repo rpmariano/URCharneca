@@ -55,6 +55,7 @@ import { PlaceLink } from './PlaceLink'
 import { DistanceField } from './DistanceField'
 import { confirmBulk } from './confirmBulk'
 import { needsAction, unregisteredText } from '../utils/registrationActions'
+import { bibText, rosterGroups } from '../utils/roster'
 import { formTransport, myVanText, startingTransport, transportHelp, transportLabel, transportOptions, vanOutlook, vanWait } from '../utils/transport'
 import { NotifyTeamToggle } from './NotifyTeamToggle'
 import { useDesktopShell } from '../layout/useDesktopShell'
@@ -443,17 +444,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
     }
   }
 
-  // Inscritos agrupados por distância
-  const byDistance = useMemo(() => {
-    const map = new Map<string, RaceRegistration[]>()
-    for (const r of raceRegs) {
-      const distance = registeredDistance(race, r)
-      const list = map.get(distance) || []
-      list.push(r)
-      map.set(distance, list)
-    }
-    return [...map.entries()]
-  }, [race, raceRegs])
+  const roster = useMemo(() => rosterGroups(race, raceRegs), [race, raceRegs])
 
   const registerChild = (child: YouthAthlete, distance: string, transport: TransportMode, vehicleId?: string) =>
     registerForRace({
@@ -1135,10 +1126,13 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
               <Chip onClick={() => setSelected(new Set(raceRegs.map((r) => r.id)))}>Todos ({raceRegs.length})</Chip>
             </div>
           )}
-          {(!isPast || rosterOpen) && byDistance.map(([dist, list]) => (
-            <div key={dist}>
-              <h3 className="flex items-baseline justify-between gap-3 pb-1.5 t-body t-strong text-[var(--text-1)]">
-                <span>{dist}</span>
+          {(!isPast || rosterOpen) && roster.map(({ title, note, regs: list }) => (
+            <div key={title}>
+              <h3 className="flex items-end justify-between gap-3 pb-1.5 t-body t-strong text-[var(--text-1)]">
+                <span>
+                  {title}
+                  {note && <span className="block t-small font-normal text-[var(--text-2)]">{note}</span>}
+                </span>
                 <span className="num-wide text-[20px] text-[var(--link)]">{list.length}</span>
               </h3>
               <div className="rule-list">
@@ -1713,13 +1707,16 @@ const RosterRow: React.FC<{
         >
           <PersonAvatar id={reg.dependent_id || reg.athlete_id} name={reg.athlete_name} child={reg.is_dependent} size={36} />
           <div className="min-w-0 flex-1">
-            <div className="t-body t-strong text-[var(--text-1)] truncate">{reg.athlete_name}</div>
-            <div className="t-small text-[var(--text-3)] truncate">
-              {reg.is_dependent && reg.parent_name ? `Resp. ${reg.parent_name} · ` : ''}
-              {TRANSPORT_LABELS[reg.transport_mode].short}
-              {reg.bib_status !== 'pending' || reg.bib_number
-                ? ` · dorsal${reg.bib_number ? ' ' + reg.bib_number : ''}${admin && reg.bib_status !== 'pending' ? ' · ' + BIB_STATUS_LABELS[reg.bib_status].short.toLowerCase() : ''}`
-                : ''}
+            <div className="t-body t-strong text-[var(--text-1)] break-words">{reg.athlete_name}</div>
+            <div className="t-small text-[var(--text-3)] break-words">
+              {/* Cada parte muda de linha inteira: "dorsal 1129 entregue" não se parte a meio */}
+              {[reg.is_dependent && reg.parent_name ? `Resp. ${reg.parent_name}` : '', TRANSPORT_LABELS[reg.transport_mode].short, bibText(reg, admin)]
+                .filter(Boolean)
+                .map((part, i, all) => (
+                  <React.Fragment key={part}>
+                    <span className="inline-block max-w-full">{i < all.length - 1 ? `${part}\u00a0·` : part}</span>{' '}
+                  </React.Fragment>
+                ))}
             </div>
           </div>
           <Tag tone={REG_STATUS_LABELS[reg.status].tone}>{REG_STATUS_LABELS[reg.status].label}</Tag>
