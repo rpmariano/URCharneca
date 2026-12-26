@@ -1127,7 +1127,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
             </div>
           )}
           {(!isPast || rosterOpen) && roster.map(({ title, note, regs: list }) => (
-            <div key={title}>
+            <div key={`${title}|${note ?? ''}`}>
               <h3 className="flex items-end justify-between gap-3 pb-1.5 t-body t-strong text-[var(--text-1)]">
                 <span>
                   {title}
@@ -1700,16 +1700,17 @@ const RosterRow: React.FC<{
         )}
         <button
           type="button"
-          className="flex-1 min-w-0 min-h-14 py-2 flex items-center gap-3 text-left cursor-pointer disabled:cursor-default row-link"
+          className="flex-1 min-w-0 min-h-14 py-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-left cursor-pointer disabled:cursor-default row-link"
           disabled={!editable}
           aria-expanded={editable ? open : undefined}
           onClick={() => setOpen((v) => !v)}
         >
           <PersonAvatar id={reg.dependent_id || reg.athlete_id} name={reg.athlete_name} child={reg.is_dependent} size={36} />
-          <div className="min-w-0 flex-1">
+          {/* Em ecrãs estreitos o estado passa para baixo, em vez de apertar o nome até partir as palavras */}
+          <div className="min-w-0 flex-1 basis-32">
             <div className="t-body t-strong text-[var(--text-1)] break-words">{reg.athlete_name}</div>
             <div className="t-small text-[var(--text-3)] break-words">
-              {/* Cada parte muda de linha inteira: "dorsal 1129 entregue" não se parte a meio */}
+              {/* Cada parte muda de linha inteira, se couber: "dorsal 1129 entregue" */}
               {[reg.is_dependent && reg.parent_name ? `Resp. ${reg.parent_name}` : '', TRANSPORT_LABELS[reg.transport_mode].short, bibText(reg, admin)]
                 .filter(Boolean)
                 .map((part, i, all) => (
@@ -1719,7 +1720,9 @@ const RosterRow: React.FC<{
                 ))}
             </div>
           </div>
-          <Tag tone={REG_STATUS_LABELS[reg.status].tone}>{REG_STATUS_LABELS[reg.status].label}</Tag>
+          <span className="ml-auto">
+            <Tag tone={REG_STATUS_LABELS[reg.status].tone}>{REG_STATUS_LABELS[reg.status].label}</Tag>
+          </span>
         </button>
       </div>
       {open && editable && (

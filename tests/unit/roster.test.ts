@@ -32,6 +32,10 @@ describe('quem vai: separar os inscritos', () => {
       ['Crianças', 'Distância por confirmar', ['Rafael']],
     ])
   })
+  it('uma distância com número continua a separar, mesmo que falte confirmar o percurso', () => {
+    const regs = [reg('Bruno', { distance: '10 km (a confirmar)' }), reg('Rui', { distance: '5 km (a confirmar)' }), reg('Ana', { distance: ' ' })]
+    expect(shape(race(), regs).map((g) => g[0])).toEqual(['10 km (a confirmar)', '5 km (a confirmar)', 'Distância por confirmar'])
+  })
   it('o resumo do WhatsApp usa os mesmos grupos', () => {
     const text = generateWhatsAppSummary(race(), [reg('Bruno'), kid('Rafael')])
     expect(text).toContain('*Adultos, distância por confirmar (1):*\n• Bruno')
