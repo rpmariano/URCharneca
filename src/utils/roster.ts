@@ -22,7 +22,8 @@ export function rosterGroups(race: Race, regs: readonly RaceRegistration[]): Ros
   const children: RaceRegistration[] = []
   for (const r of regs) {
     const distance = registeredDistance(race, r)
-    if (!distance.trim() || isDistanceTbd([distance])) (r.is_dependent ? children : adults).push(r)
+    // "10 km (a confirmar)" já diz qual é a prova da pessoa: só o texto sem números é provisório
+    if (!distance.trim() || (isDistanceTbd([distance]) && !/\d/.test(distance))) (r.is_dependent ? children : adults).push(r)
     else known.set(distance, [...(known.get(distance) ?? []), r])
   }
   const groups: RosterGroup[] = [...known].map(([title, list]) => ({ title, regs: list }))
