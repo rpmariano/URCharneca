@@ -898,7 +898,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                 ))}
               </div>
             )}
-            <p className="t-small text-[var(--text-3)]">{hasCroqui ? 'Do croqui oficial da prova. A partida, a meta e o sentido estão marcados no croqui.' : 'Do regulamento da prova. O croqui ainda não saiu e pode trazer alterações.'}</p>
+            <p className="t-small text-[var(--text-3)]">{hasCroqui ? (race.course_maps?.length ? 'Do croqui oficial da prova. A partida, a meta e o sentido estão marcados no croqui.' : 'Dos documentos oficiais da prova. Confirma no croqui.') : 'Do regulamento da prova. O croqui ainda não saiu e pode trazer alterações.'}</p>
           </section>
         )}
         {mapOpen && (

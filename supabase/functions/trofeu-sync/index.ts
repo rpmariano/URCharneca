@@ -51,6 +51,7 @@ import {
   isPlaceholderDistances,
   parseCroquiStarts,
   parseRegulationStarts,
+  autoDistancePatch,
   distancesFromStarts,
   validateHistoryCompetitions,
   type HistoryCompetition,
@@ -375,6 +376,7 @@ interface DocRaceRow {
   trofeu_competition_id: number | null
   documents: Array<{ id: string; url: string; type?: string; title?: string }> | null
   distances: string[] | null
+  children_distances: string[] | null
   croqui_starts: CroquiStart[] | null
   course_maps: unknown[] | null
 }
@@ -386,7 +388,7 @@ interface DocRaceRow {
 async function handleDocs(db: Db, raceId: string | undefined, scanAhead: number, cors: Record<string, string>): Promise<Response> {
   const { data: allRaces, error } = await db
     .from('races')
-    .select('id,title,date,trophy_stage_number,trofeu_competition_id,documents,distances,croqui_starts,course_maps')
+    .select('id,title,date,trophy_stage_number,trofeu_competition_id,documents,distances,children_distances,croqui_starts,course_maps')
     .eq('category', 'trofeu_cascais')
   if (error) throw new HttpError(500, 'Não foi possível ler as provas do Troféu.')
   const races = (allRaces ?? []) as DocRaceRow[]
@@ -462,10 +464,10 @@ async function handleDocs(db: Db, raceId: string | undefined, scanAhead: number,
       const latest = [...existing, ...fresh].filter((d) => d.type === 'croqui').pop() ?? croqui
       const dist = await distancesFromCroqui(latest.url)
       if (dist) {
-        // As distâncias só se reescrevem com um croqui novo ou se ainda estão por definir (respeita correções à mão)
-        // (as que vieram do regulamento também dão lugar às do croqui)
-        if (rewriteDistances || distancesFromStarts(race.distances, race.croqui_starts)) {
-          Object.assign(patch, croquiDistancePatch(dist))
+        // Um croqui novo manda; a voltar a ler o mesmo, só muda o que está por definir ou veio da sincronização
+        const change = freshCroqui ? croquiDistancePatch(dist) : autoDistancePatch(race, dist)
+        Object.assign(patch, change)
+        if (change.distances || change.children_distances) {
           distancesSet.push({ race_id: race.id, stage: race.trophy_stage_number, distances: dist.distances, children: dist.children })
         }
         patch.croqui_starts = dist.starts
@@ -481,16 +483,25 @@ async function handleDocs(db: Db, raceId: string | undefined, scanAhead: number,
       }
     }
     // Enquanto o croqui não sai (ou não se consegue ler), valem as distâncias e horas do regulamento da prova
-    const regulation = [...existing, ...fresh].filter((d) => d.type === 'regulamento_prova').pop()
-    const freshRegulation = fresh.some((d) => d.type === 'regulamento_prova')
-    const replacesOld = freshRegulation && !croqui && distancesFromStarts(race.distances, race.croqui_starts)
-    if (regulation && !patch.distances && (isPlaceholderDistances(race.distances) || replacesOld)) {
-      const starts = await startsFromRegulation(regulation.url)
+    // Lê-se em cada verificação: assim uma versão corrigida que falhe uma vez volta a ser tentada
+    const regulations = [...existing, ...fresh].filter((d) => d.type === 'regulamento_prova').reverse()
+    const automatic = !croqui && distancesFromStarts(race.distances, race.croqui_starts)
+    if (regulations.length > 0 && !patch.distances && (isPlaceholderDistances(race.distances) || automatic)) {
+      let starts: CroquiStart[] | null = null
+      for (const [i, d] of regulations.entries()) {
+        starts = await startsFromRegulation(d.url)
+        if (starts) break
+        // O mais recente não se lê e já havia horas de um anterior: podem estar desatualizadas
+        if (i === 0 && automatic) warnings.push(`Etapa ${race.trophy_stage_number ?? '?'}: não foi possível ler as horas e distâncias do regulamento mais recente.`)
+      }
       if (starts) {
         const read = croquiDistances(starts)
-        Object.assign(patch, croquiDistancePatch(read))
+        const change = autoDistancePatch(race, read)
+        Object.assign(patch, change)
         patch.croqui_starts = starts
-        distancesSet.push({ race_id: race.id, stage: race.trophy_stage_number, distances: read.distances, children: read.children })
+        if (change.distances || change.children_distances) {
+          distancesSet.push({ race_id: race.id, stage: race.trophy_stage_number, distances: read.distances, children: read.children })
+        }
       }
     }
     const { error: upErr } = await db.from('races').update(patch).eq('id', race.id)

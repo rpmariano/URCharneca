@@ -53,7 +53,7 @@ describe('trofeu-sync: o croqui não estraga distâncias corrigidas à mão', ()
   it('só reescreve as distâncias com um croqui novo ou por definir; horários e mapas lêem-se uma vez', () => {
     const src = readFileSync('supabase/functions/trofeu-sync/index.ts', 'utf8')
     expect(src).toContain('const rewriteDistances = freshCroqui || isPlaceholderDistances(race.distances)')
-    expect(src).toMatch(/if \(rewriteDistances \|\| distancesFromStarts\(race\.distances, race\.croqui_starts\)\) \{\s*Object\.assign\(patch, croquiDistancePatch\(dist\)\)/)
+    expect(src).toContain('freshCroqui ? croquiDistancePatch(dist) : autoDistancePatch(race, dist)')
     expect(src).toContain('const noMaps = race.course_maps == null')
   })
   it('um croqui só com partidas de adultos não mexe nas distâncias das crianças (nem grava null, que a coluna não aceita)', () => {
