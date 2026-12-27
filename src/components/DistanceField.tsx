@@ -30,7 +30,7 @@ export const DistanceField: React.FC<{
   return (
     <Field
       label="Distância"
-      hint={own ? `No croqui, ${escalao} corre ${formatMeters(own.meters)} às ${own.time}.` : !value ? 'Escolhe a distância para continuar.' : undefined}
+      hint={own ? `No horário oficial, ${escalao} corre ${formatMeters(own.meters)} às ${own.time}.` : !value ? 'Escolhe a distância para continuar.' : undefined}
     >
       <select className={inputClass} required value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="" disabled>

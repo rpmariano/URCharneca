@@ -1219,6 +1219,47 @@ export function parseCroquiStarts(text: string): CroquiStart[] {
   return starts.sort((a, b) => a.time.localeCompare(b.time))
 }
 
+const REG_START = /(?<!\d)(\d{1,2})\s*[h:]\s*(\d{2})(?!\d)[\s\-–:,]*(?:\(at[eé]\)\s*)?(\d{1,2}(?:[.,]\d{1,3})?\s*km|\d{1,2}\.\d{3}\s*m|\d{2,5}\s*m)(?![a-z])/gi
+const REG_ESCALAO = /^[\s,;]*(?:(sub)\s*-?\s*(\d{1,2})\s*([MF](?:\s*\/\s*[MF])?)?(?![a-z\d])|(s[eé]n)(?:ior(?:es)?|\.)?\s*([MF](?:\s*\/\s*[MF])?)(?![a-z\d])|(?:vet(?:eranos)?\.?\s*)?([MF])\s?(\d{2})(?!\d))/i
+
+/**
+ * Partidas lidas do regulamento da prova, que costuma sair antes do croqui. Cada uma tem a hora, a distância e os
+ * escalões seguidos: "09:30 - 6200m - Sub20M, M35" ou "1ª Prova-09H30 4100m (Três voltas) Sub23 M; Sen. M; M35".
+ * Tudo ou nada: se uma partida não se perceber, devolve [] (antes sem distância do que com uma errada). A corrida aberta
+ * das crianças (até 100 m, sem inscrição) não conta.
+ */
+export function parseRegulationStarts(text: string): CroquiStart[] {
+  const flat = text.replace(/\s+/g, ' ')
+  const hits = [...flat.matchAll(REG_START)]
+  const starts: CroquiStart[] = []
+  for (const [i, hit] of hits.entries()) {
+    const km = /km$/i.test(hit[3])
+    const digits = hit[3].replace(/\s*k?m$/i, '')
+    const meters = km ? Math.round(parseFloat(digits.replace(',', '.')) * 1000) : parseInt(digits.replace(/\./g, ''), 10)
+    if (meters <= 100) continue
+    let rest = flat.slice(hit.index! + hit[0].length, hits[i + 1]?.index).replace(/^[\s\-–:,]*(?:\([^)]*\))?[\s\-–:,]*/, '')
+    const escaloes: string[] = []
+    for (let m = REG_ESCALAO.exec(rest); m; m = REG_ESCALAO.exec(rest)) {
+      const gender = (g: string) => g.toUpperCase().replace(/\s/g, '')
+      escaloes.push(m[1] ? `SUB ${m[2]}${m[3] ? ` ${gender(m[3])}` : ''}` : m[4] ? `SENIORES ${gender(m[5])}` : `${gender(m[6])}${m[7]}`)
+      rest = rest.slice(m[0].length)
+    }
+    // Sem escalões, ou com a lista cortada por algo que não se percebeu
+    if (escaloes.length === 0 || /^\s*[,;]\s*\S/.test(rest)) return []
+    starts.push({ time: `${hit[1].padStart(2, '0')}:${hit[2]}`, meters, escaloes: escaloes.join(', ') })
+  }
+  // O mesmo escalão em duas partidas quer dizer que a leitura falhou
+  const all = starts.flatMap((s) => s.escaloes.split(', '))
+  if (new Set(all).size !== all.length) return []
+  return starts.sort((a, b) => a.time.localeCompare(b.time))
+}
+
+/** As distâncias da prova são as que a sincronização escreveu a partir destas partidas? (Se não, foram corrigidas à mão.) */
+export function distancesFromStarts(distances: string[] | null | undefined, starts: CroquiStart[] | null | undefined): boolean {
+  if (!starts?.length || !distances?.length) return false
+  return croquiDistances(starts).distances.join('|') === distances.join('|')
+}
+
 const isYouthOnly = (escaloes: string) => {
   const parts = escaloes.split(/,/).map((p) => p.trim()).filter(Boolean)
   return parts.length > 0 && parts.every((p) => /^SUB\s*-?\s*1[246]\b/i.test(p))
