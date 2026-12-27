@@ -152,7 +152,8 @@ export function registeredDistance(
   // O horário oficial não tem o escalão desta pessoa: nem a única distância que há se pode dar como sua
   const me = parseEscalao(reg.escalao)
   const parts = (race.croqui_starts ?? []).flatMap((s) => (s.escaloes ?? '').split(',').map(parseEscalao))
-  if (me && parts.some(Boolean) && !parts.some((g) => g?.kind === me.kind && (g.age === me.age || g.open || me.open))) return reg.distance
+  const sameSex = (g: Group) => !me?.genders.length || !g.genders.length || g.genders.some((x) => me.genders.includes(x))
+  if (me && parts.some(Boolean) && !parts.some((g) => g?.kind === me.kind && sameSex(g) && (g.age === me.age || g.open || me.open))) return reg.distance
   // Distância de um escalão jovem e pessoa sem escalão na ficha: não se sabe se é a dela
   if (list.length === 1 && parseEscalao(list[0])?.kind === 'sub' && !parseEscalao(reg.escalao)) return reg.distance
   return suggestDistance(list, race.croqui_starts, reg.escalao) || reg.distance
