@@ -50,6 +50,9 @@ import {
   croquiDistancePatch,
   isPlaceholderDistances,
   parseCroquiStarts,
+  parseRegulationStarts,
+  autoDistancePatch,
+  distancesFromStarts,
   validateHistoryCompetitions,
   type HistoryCompetition,
   rankAthletes,
@@ -331,6 +334,21 @@ async function distancesFromCroqui(
   }
 }
 
+/** Partidas lidas do regulamento da prova (PDF). null se não for possível ler com segurança. */
+async function startsFromRegulation(url: string): Promise<CroquiStart[] | null> {
+  try {
+    const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
+    if (!res.ok) return null
+    const bytes = new Uint8Array(await res.arrayBuffer())
+    if (String.fromCharCode(...bytes.slice(0, 4)) !== '%PDF') return null
+    const { text } = await extractText(await getDocumentProxy(bytes), { mergePages: false })
+    const starts = parseRegulationStarts(Array.isArray(text) ? text.join(' ') : text)
+    return croquiDistances(starts).distances.length > 0 ? starts : null
+  } catch {
+    return null
+  }
+}
+
 /** Grava os mapas no armazenamento público (pasta croquis/<prova>/) e devolve os endereços. */
 async function saveCourseMaps(db: Db, raceId: string, croquiUrl: string, maps: CroquiMap[]): Promise<{ url: string; times: string[] }[]> {
   const out: { url: string; times: string[] }[] = []
@@ -358,7 +376,8 @@ interface DocRaceRow {
   trofeu_competition_id: number | null
   documents: Array<{ id: string; url: string; type?: string; title?: string }> | null
   distances: string[] | null
-  croqui_starts: unknown[] | null
+  children_distances: string[] | null
+  croqui_starts: CroquiStart[] | null
   course_maps: unknown[] | null
 }
 
@@ -369,7 +388,7 @@ interface DocRaceRow {
 async function handleDocs(db: Db, raceId: string | undefined, scanAhead: number, cors: Record<string, string>): Promise<Response> {
   const { data: allRaces, error } = await db
     .from('races')
-    .select('id,title,date,trophy_stage_number,trofeu_competition_id,documents,distances,croqui_starts,course_maps')
+    .select('id,title,date,trophy_stage_number,trofeu_competition_id,documents,distances,children_distances,croqui_starts,course_maps')
     .eq('category', 'trofeu_cascais')
   if (error) throw new HttpError(500, 'Não foi possível ler as provas do Troféu.')
   const races = (allRaces ?? []) as DocRaceRow[]
@@ -445,9 +464,10 @@ async function handleDocs(db: Db, raceId: string | undefined, scanAhead: number,
       const latest = [...existing, ...fresh].filter((d) => d.type === 'croqui').pop() ?? croqui
       const dist = await distancesFromCroqui(latest.url)
       if (dist) {
-        // As distâncias só se reescrevem com um croqui novo ou se ainda estão por definir (respeita correções à mão)
-        if (rewriteDistances) {
-          Object.assign(patch, croquiDistancePatch(dist))
+        // Um croqui novo manda; a voltar a ler o mesmo, só muda o que está por definir ou veio da sincronização
+        const change = freshCroqui ? croquiDistancePatch(dist) : autoDistancePatch(race, dist)
+        Object.assign(patch, change)
+        if (change.distances || change.children_distances) {
           distancesSet.push({ race_id: race.id, stage: race.trophy_stage_number, distances: dist.distances, children: dist.children })
         }
         patch.croqui_starts = dist.starts
@@ -460,6 +480,31 @@ async function handleDocs(db: Db, raceId: string | undefined, scanAhead: number,
         }
       } else if (freshCroqui) {
         warnings.push(`Etapa ${race.trophy_stage_number ?? '?'}: não foi possível ler as distâncias do croqui.`)
+      }
+    }
+    // Enquanto o croqui não sai (ou não se consegue ler), valem as distâncias e horas do regulamento da prova
+    // Lê-se em cada verificação: assim uma versão corrigida que falhe uma vez volta a ser tentada
+    const regulations = [...existing, ...fresh].filter((d) => d.type === 'regulamento_prova').reverse()
+    const automatic = !croqui && distancesFromStarts(race.distances, race.croqui_starts)
+    if (regulations.length > 0 && !patch.distances && (isPlaceholderDistances(race.distances) || automatic)) {
+      let starts: CroquiStart[] | null = null
+      for (const d of regulations) {
+        starts = await startsFromRegulation(d.url)
+        if (starts) break
+        // Já havia horas e o mais recente não se lê: ficam as que estão. Nunca se volta às de um regulamento mais antigo
+        if (automatic) {
+          warnings.push(`Etapa ${race.trophy_stage_number ?? '?'}: não foi possível ler as horas e distâncias do regulamento mais recente.`)
+          break
+        }
+      }
+      if (starts) {
+        const read = croquiDistances(starts)
+        const change = autoDistancePatch(race, read)
+        Object.assign(patch, change)
+        patch.croqui_starts = starts
+        if (change.distances || change.children_distances) {
+          distancesSet.push({ race_id: race.id, stage: race.trophy_stage_number, distances: read.distances, children: read.children })
+        }
       }
     }
     const { error: upErr } = await db.from('races').update(patch).eq('id', race.id)

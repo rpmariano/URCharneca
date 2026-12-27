@@ -2,12 +2,13 @@ import React, { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { REG_STATUS_LABELS, type RaceRegistration } from '../types'
+import type { RaceRegistration } from '../types'
 import { croquiTimesHold, startOfRegistration } from '../utils/escalaoStart'
 import { computeVanAllocation, formatDayMonth, formatShortDate } from '../utils/formatters'
 import { raceDisplayTitle, tidyText } from '../utils/display'
 import { vanWait } from '../utils/transport'
 import { dayPlan, type NextItem } from '../utils/nextForMe'
+import { myRegStates } from '../utils/myRegStates'
 import { RsvpButtons, countdownLabel } from './ActivityItems'
 import { Button, DateBlock, HeroTag } from './ui'
 
@@ -17,10 +18,10 @@ const placeOf = (i: NextItem) => tidyText(i.kind === 'race' ? i.race.location : 
 /** Estado das minhas inscrições na prova: "Inscrito", ou com o nome quando é de uma criança a cargo. Diz também se espera lugar na carrinha. */
 const regLabels = (i: Extract<NextItem, { kind: 'race' }>, userId: string, all: RaceRegistration[]) => {
   const van = computeVanAllocation(i.race, all.filter((r) => r.race_id === i.id))
-  return i.regs.flatMap((r) => {
-    const child = r.is_dependent && r.dependent_id !== userId ? `${r.athlete_name.split(' ')[0]}: ` : ''
-    const wait = vanWait(van, r.id)
-    return [`${child}${REG_STATUS_LABELS[r.status].label}`, ...(wait > 0 ? [`${child || 'Carrinha: '}${wait}.º em espera${child ? ' na carrinha' : ''}`] : [])]
+  return myRegStates(i.regs, userId).flatMap((s) => {
+    const child = s.child && `${s.child}: `
+    const wait = vanWait(van, s.id)
+    return [s.label, ...(wait > 0 ? [`${child || 'Carrinha: '}${wait}.º em espera${child ? ' na carrinha' : ''}`] : [])]
   })
 }
 
@@ -48,7 +49,7 @@ export const NextForMe: React.FC<{ first: NextItem; then?: NextItem; desktop: bo
   // Croqui e hora da prova não batem certo: mostram-se as duas, para ninguém chegar depois da partida
   const inDoubt = (i: NextItem) => i.kind === 'race' && !croquiTimesHold(i.race)
   const thenStart = then && startFor(then)
-  const thenTime = then && (thenStart && inDoubt(then) ? `${then.time.slice(0, 5)} (croqui: ${thenStart})` : (thenStart ?? then.time.slice(0, 5)))
+  const thenTime = then && (thenStart && inDoubt(then) ? `${then.time.slice(0, 5)} (oficial: ${thenStart})` : (thenStart ?? then.time.slice(0, 5)))
 
   // O que decide a que horas se sai de casa: carrinha, encontro e partida de cada um, incluindo as crianças a cargo
   const plan = useMemo(() => {

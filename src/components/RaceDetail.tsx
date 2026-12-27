@@ -845,7 +845,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
             {(race.meeting_point || race.meeting_time) && (
               <FactRow label="Encontro" title={race.meeting_time ? `Às ${race.meeting_time.slice(0, 5)}` : 'Hora a definir'} detail={tidyText(race.meeting_point) || 'Local a definir'} />
             )}
-            {waitsForCroqui && <FactRow label="Distâncias" title={hasCroqui ? 'Por confirmar' : 'Saem no croqui da prova'} detail={hasCroqui ? 'Vê o croqui em Documentos e croqui.' : 'Ainda não foi publicado.'} />}
+            {waitsForCroqui && <FactRow label="Distâncias" title={hasCroqui ? 'Por confirmar' : 'Saem no regulamento ou no croqui'} detail={hasCroqui ? 'Vê o croqui em Documentos e croqui.' : 'O croqui ainda não foi publicado.'} />}
             {childrenFact && <FactRow label="Crianças" title={childrenFact} />}
             {deadlinePassed && !isPast && race.registration_deadline && (
               <FactRow label="Prazo" title="Inscrições fechadas" detail={`O prazo terminou a ${formatShortDate(race.registration_deadline)}`} />
@@ -854,7 +854,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
           </dl>
         </section>}
 
-        {/* Horários por escalão (lidos do croqui) */}
+        {/* Horários por escalão (lidos do croqui; até ele sair, do regulamento) */}
         {schedule.length > 0 && (
           <section className="py-6 space-y-3">
             <SectionTitle title="Horários" />
@@ -898,7 +898,7 @@ export const RaceDetail: React.FC<{ race: Race; onBack: () => void }> = ({ race,
                 ))}
               </div>
             )}
-            <p className="t-small text-[var(--text-3)]">Do croqui oficial da prova. A partida, a meta e o sentido estão marcados no croqui.</p>
+            <p className="t-small text-[var(--text-3)]">{hasCroqui ? (race.course_maps?.length ? 'Do croqui oficial da prova. A partida, a meta e o sentido estão marcados no croqui.' : 'Dos documentos oficiais da prova. Confirma no croqui.') : 'Do regulamento da prova. O croqui ainda não saiu e pode trazer alterações.'}</p>
           </section>
         )}
         {mapOpen && (

@@ -1219,6 +1219,75 @@ export function parseCroquiStarts(text: string): CroquiStart[] {
   return starts.sort((a, b) => a.time.localeCompare(b.time))
 }
 
+const REG_START = /(?<!\d)(\d{1,2})\s*[h:]\s*(\d{2})(?!\d)[\s\-–:,]*(?:\(at[eé]\)\s*)?(\d{1,2}(?:[.,]\d{1,3})?\s*km|\d{1,2}\.\d{3}\s*m(?:etros)?|\d{2,5}\s*m(?:etros)?)(?![a-z])/gi
+const REG_ESCALAO = /^[\s,;/]*(?:e\s+)?(?:(sub)\s*-?\s*(\d{1,2})\s*([MF](?:\s*\/\s*[MF](?!\d))?)?(?![a-z\d])|(s[eé]n)(?:ior(?:es)?|\.)?\s*([MF](?:\s*\/\s*[MF](?!\d))?)(?![a-z\d])|(?:vet(?:eranos)?\.?\s*)?([MF])\s?(\d{2})(?!\d)(\+)?)/i
+/** Qualquer sinal de escalão: se sobrar algum por ler, a leitura não é de confiança. */
+const REG_LEFTOVER = /\bsub\s*-?\s*\d|\bs[eé]n(?:ior|\.|\s+[MF]\b)|\b[MF]\s?\d{2}(?!\d)|\bvet(?:eran|\.)|femin|mascul|\d\s*[h:]\s*\d{2}(?!\d)/i
+/** "M35 a 65" ou "M35 40 45": idades a seguir ao último escalão lido ("14- Prémios" é um número de artigo). */
+const REG_CUT_RANGE = /^\s*(?:a|at[eé]|[-–])?\s*\d{2}(?!\d|\s*[-–.ªº)])/i
+const REG_ESCALAO_BEFORE = /(?:\bsub\s*-?\s*\d{1,2}\s*(?:[MF](?:\s*\/\s*[MF])?)?|\bs[eé]n(?:ior(?:es)?|\.)?\s*[MF](?:\s*\/\s*[MF])?|\b[MF]\s?\d{2}\+?)(?:\s*\([^)]*\))?[\s\-–:,;•]*$/i
+
+/**
+ * Partidas lidas do regulamento da prova, que costuma sair antes do croqui. Cada uma tem a hora, a distância e os
+ * escalões seguidos: "09:30 - 6200m - Sub20M, M35" ou "1ª Prova-09H30 4100m (Três voltas) Sub23 M; Sen. M; M35".
+ * Tudo ou nada: se sobrar uma hora ou um escalão por ler, se os escalões vierem antes da hora ou se faltarem os
+ * Seniores, devolve [] (antes sem distância do que com uma errada). A corrida aberta das crianças (até 100 m) não conta.
+ */
+export function parseRegulationStarts(text: string): CroquiStart[] {
+  const flat = text.replace(/\s+/g, ' ')
+  const hits = [...flat.matchAll(REG_START)]
+  if (hits.length === 0 || REG_ESCALAO_BEFORE.test(flat.slice(Math.max(0, hits[0].index! - 80), hits[0].index))) return []
+  const starts: CroquiStart[] = []
+  for (const [i, hit] of hits.entries()) {
+    const last = i === hits.length - 1
+    let rest = flat.slice(hit.index! + hit[0].length, hits[i + 1]?.index)
+    // A seguir à última partida costuma vir a tabela dos anos de nascimento ("ESCALÃO ANO NASC."), que não é do horário
+    if (last) rest = rest.split(/escal(?:ão|ao|ões|oes)\b/i)[0]
+    const digits = hit[3].replace(/\s*(?:km|m(?:etros)?)$/i, '')
+    const meters = /km$/i.test(hit[3]) ? Math.round(parseFloat(digits.replace(',', '.')) * 1000) : parseInt(digits.replace(/\./g, ''), 10)
+    if (meters <= 100) {
+      if (/\d\s*[h:]\s*\d{2}(?!\d)/i.test(rest)) return []
+      continue
+    }
+    rest = rest.replace(/^[\s\-–:,]*(?:\([^)]*\))?[\s\-–:,]*/, '')
+    const escaloes: string[] = []
+    const gender = (g: string) => g.toUpperCase().replace(/\s/g, '')
+    for (let m = REG_ESCALAO.exec(rest); m; m = REG_ESCALAO.exec(rest)) {
+      escaloes.push(m[1] ? `SUB ${m[2]}${m[3] ? ` ${gender(m[3])}` : ''}` : m[4] ? `SENIORES ${gender(m[5])}` : `${gender(m[6])}${m[7]}${m[8] ?? ''}`)
+      rest = rest.slice(m[0].length)
+    }
+    if (escaloes.length === 0 || /^\s*[,;/+]\s*\S/.test(rest) || REG_CUT_RANGE.test(rest) || REG_LEFTOVER.test(rest)) return []
+    starts.push({ time: `${hit[1].padStart(2, '0')}:${hit[2]}`, meters, escaloes: escaloes.join(', ') })
+  }
+  // O mesmo escalão em duas partidas, ou nenhuma partida para os Seniores, quer dizer que a leitura falhou
+  const all = starts.flatMap((s) => s.escaloes.split(', '))
+  const seniors = all.filter((e) => e.startsWith('SENIORES')).join(' ').slice('SENIORES'.length)
+  if (new Set(all).size !== all.length || !/M/.test(seniors) || !/F/.test(seniors)) return []
+  return starts.sort((a, b) => a.time.localeCompare(b.time))
+}
+
+const sameList = (a: string[] | null | undefined, b: string[]) => b.length > 0 && (a ?? []).join('|') === b.join('|')
+
+/** As distâncias da prova são as que a sincronização escreveu a partir destas partidas? (Se não, foram corrigidas à mão.) */
+export function distancesFromStarts(distances: string[] | null | undefined, starts: CroquiStart[] | null | undefined): boolean {
+  return sameList(distances, croquiDistances(starts ?? []).distances)
+}
+
+/**
+ * O que se grava depois de voltar a ler um documento já conhecido. Adultos e crianças decidem-se em separado: só muda o
+ * que está por definir ou o que a sincronização escreveu. O que alguém corrigiu à mão fica. Sem alterações, vem vazio.
+ */
+export function autoDistancePatch(
+  race: { distances?: string[] | null; children_distances?: string[] | null; croqui_starts?: CroquiStart[] | null },
+  read: { distances: string[]; children: string[] }
+): { distances?: string[]; children_distances?: string[] } {
+  const old = croquiDistances(race.croqui_starts ?? [])
+  const patch: { distances?: string[]; children_distances?: string[] } = {}
+  if (!sameList(race.distances, read.distances) && (isPlaceholderDistances(race.distances) || sameList(race.distances, old.distances))) patch.distances = read.distances
+  if (read.children.length > 0 && !sameList(race.children_distances, read.children) && (isPlaceholderDistances(race.children_distances) || sameList(race.children_distances, old.children))) patch.children_distances = read.children
+  return patch
+}
+
 const isYouthOnly = (escaloes: string) => {
   const parts = escaloes.split(/,/).map((p) => p.trim()).filter(Boolean)
   return parts.length > 0 && parts.every((p) => /^SUB\s*-?\s*1[246]\b/i.test(p))
