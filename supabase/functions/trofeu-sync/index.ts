@@ -488,11 +488,14 @@ async function handleDocs(db: Db, raceId: string | undefined, scanAhead: number,
     const automatic = !croqui && distancesFromStarts(race.distances, race.croqui_starts)
     if (regulations.length > 0 && !patch.distances && (isPlaceholderDistances(race.distances) || automatic)) {
       let starts: CroquiStart[] | null = null
-      for (const [i, d] of regulations.entries()) {
+      for (const d of regulations) {
         starts = await startsFromRegulation(d.url)
         if (starts) break
-        // O mais recente não se lê e já havia horas de um anterior: podem estar desatualizadas
-        if (i === 0 && automatic) warnings.push(`Etapa ${race.trophy_stage_number ?? '?'}: não foi possível ler as horas e distâncias do regulamento mais recente.`)
+        // Já havia horas e o mais recente não se lê: ficam as que estão. Nunca se volta às de um regulamento mais antigo
+        if (automatic) {
+          warnings.push(`Etapa ${race.trophy_stage_number ?? '?'}: não foi possível ler as horas e distâncias do regulamento mais recente.`)
+          break
+        }
       }
       if (starts) {
         const read = croquiDistances(starts)

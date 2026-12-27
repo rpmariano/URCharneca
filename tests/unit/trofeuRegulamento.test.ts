@@ -40,6 +40,18 @@ describe('distâncias do regulamento', () => {
     expect(parseRegulationStarts('09:30 - 6200m - Senior M, M35 10:20 - três quilómetros - Senior F')).toEqual([])
     expect(parseRegulationStarts('09:30 - 6200m - Senior M, M35, M40')).toEqual([])
   })
+  it('não corta intervalos de idades nem se deixa enganar por parênteses antes da hora', () => {
+    for (const range of ['M35 a 65', 'M35 40 45 60', 'M35-65']) {
+      expect(parseRegulationStarts(`09:30 - 6200m - Senior M, ${range} 10:20 - 3300m - Senior F, M70`)).toEqual([])
+    }
+    expect(parseRegulationStarts('Sub12 M/F (1 volta) 09:30 650m Sub14 M/F 10:00 1200m Senior M 10:30 6200m Senior F 11:30 100m')).toEqual([])
+    // O número do artigo a seguir não é uma idade
+    expect(parseRegulationStarts('09:30 - 6200m - Senior M 10:20 - 3300m - Senior F, M65 14- Cedência de imagem')).toHaveLength(2)
+  })
+  it('um regulamento mais antigo nunca substitui horas já lidas', () => {
+    const src = readFileSync('supabase/functions/trofeu-sync/index.ts', 'utf8')
+    expect(src).toMatch(/if \(automatic\) \{\s*warnings\.push\([^\n]+\)\s*break/)
+  })
   it('lê "metros", "e" e barras entre escalões sem perder nenhum', () => {
     const text = '09:30 - 6200m - Senior M, M50, M55 e M60 10:20 - 3300 metros - Senior F/M65/M70'
     expect(parseRegulationStarts(text).map((s) => s.escaloes)).toEqual(['SENIORES M, M50, M55, M60', 'SENIORES F, M65, M70'])
@@ -77,5 +89,9 @@ describe('cada inscrito passa a ver a distância do seu escalão', () => {
     const one = { distances: ['6,2 km às 09:30'], croqui_starts: [{ time: '09:30', meters: 6200, escaloes: 'SENIORES M, M35' }] }
     expect(registeredDistance(one, { distance: 'A confirmar', is_dependent: false, escalao: 'Veteranos M45' })).toBe('A confirmar')
     expect(registeredDistance(one, { distance: 'A confirmar', is_dependent: false, escalao: 'Veteranos M35' })).toBe('6,2 km às 09:30')
+    expect(registeredDistance(one, { distance: 'A confirmar', is_dependent: false, escalao: 'Seniores F' })).toBe('A confirmar')
+    // Distância das crianças escrita à mão, com um horário só de adultos: é a delas
+    const kids = { ...one, children_distances: ['Sub-12: 650 m'] }
+    expect(registeredDistance(kids, { distance: 'A confirmar', is_dependent: true, escalao: 'Benjamins B (Sub-12)' })).toBe('Sub-12: 650 m')
   })
 })

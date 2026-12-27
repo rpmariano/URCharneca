@@ -149,10 +149,12 @@ export function registeredDistance(
   if (!race || !isDistanceTbd([reg.distance])) return reg.distance
   const list = distanceOptions(race, reg.is_dependent, reg.escalao)
   if (list.length === 0 || isDistanceTbd(list)) return reg.distance
-  // O horário oficial não tem o escalão desta pessoa: nem a única distância que há se pode dar como sua
+  // A única distância é a de uma partida do horário oficial onde o escalão desta pessoa não corre: não é a sua. (Uma
+  // distância escrita à mão, que não está no horário, continua a valer.)
   const me = parseEscalao(reg.escalao)
   const parts = (race.croqui_starts ?? []).flatMap((s) => (s.escaloes ?? '').split(',').map(parseEscalao))
-  if (me && parts.some(Boolean) && !parts.some((g) => g?.kind === me.kind && (g.age === me.age || g.open || me.open))) return reg.distance
+  const sameSex = (g: Group) => !me?.genders.length || !g.genders.length || g.genders.some((x) => me.genders.includes(x))
+  if (me && list.length === 1 && startOfDistance(race.croqui_starts, list[0]) && parts.some(Boolean) && !parts.some((g) => g?.kind === me.kind && sameSex(g) && (g.age === me.age || g.open || me.open))) return reg.distance
   // Distância de um escalão jovem e pessoa sem escalão na ficha: não se sabe se é a dela
   if (list.length === 1 && parseEscalao(list[0])?.kind === 'sub' && !parseEscalao(reg.escalao)) return reg.distance
   return suggestDistance(list, race.croqui_starts, reg.escalao) || reg.distance

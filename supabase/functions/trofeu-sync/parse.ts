@@ -1223,7 +1223,9 @@ const REG_START = /(?<!\d)(\d{1,2})\s*[h:]\s*(\d{2})(?!\d)[\s\-–:,]*(?:\(at[e�
 const REG_ESCALAO = /^[\s,;/]*(?:e\s+)?(?:(sub)\s*-?\s*(\d{1,2})\s*([MF](?:\s*\/\s*[MF](?!\d))?)?(?![a-z\d])|(s[eé]n)(?:ior(?:es)?|\.)?\s*([MF](?:\s*\/\s*[MF](?!\d))?)(?![a-z\d])|(?:vet(?:eranos)?\.?\s*)?([MF])\s?(\d{2})(?!\d)(\+)?)/i
 /** Qualquer sinal de escalão: se sobrar algum por ler, a leitura não é de confiança. */
 const REG_LEFTOVER = /\bsub\s*-?\s*\d|\bs[eé]n(?:ior|\.|\s+[MF]\b)|\b[MF]\s?\d{2}(?!\d)|\bvet(?:eran|\.)|femin|mascul|\d\s*[h:]\s*\d{2}(?!\d)/i
-const REG_ESCALAO_BEFORE = /(?:\bsub\s*-?\s*\d{1,2}\s*(?:[MF](?:\s*\/\s*[MF])?)?|\bs[eé]n(?:ior(?:es)?|\.)?\s*[MF](?:\s*\/\s*[MF])?|\b[MF]\s?\d{2}\+?)[\s\-–:,;•]*$/i
+/** "M35 a 65" ou "M35 40 45": idades a seguir ao último escalão lido ("14- Prémios" é um número de artigo). */
+const REG_CUT_RANGE = /^\s*(?:a|at[eé]|[-–])?\s*\d{2}(?!\d|\s*[-–.ªº)])/i
+const REG_ESCALAO_BEFORE = /(?:\bsub\s*-?\s*\d{1,2}\s*(?:[MF](?:\s*\/\s*[MF])?)?|\bs[eé]n(?:ior(?:es)?|\.)?\s*[MF](?:\s*\/\s*[MF])?|\b[MF]\s?\d{2}\+?)(?:\s*\([^)]*\))?[\s\-–:,;•]*$/i
 
 /**
  * Partidas lidas do regulamento da prova, que costuma sair antes do croqui. Cada uma tem a hora, a distância e os
@@ -1234,7 +1236,7 @@ const REG_ESCALAO_BEFORE = /(?:\bsub\s*-?\s*\d{1,2}\s*(?:[MF](?:\s*\/\s*[MF])?)?
 export function parseRegulationStarts(text: string): CroquiStart[] {
   const flat = text.replace(/\s+/g, ' ')
   const hits = [...flat.matchAll(REG_START)]
-  if (hits.length === 0 || REG_ESCALAO_BEFORE.test(flat.slice(Math.max(0, hits[0].index! - 40), hits[0].index))) return []
+  if (hits.length === 0 || REG_ESCALAO_BEFORE.test(flat.slice(Math.max(0, hits[0].index! - 80), hits[0].index))) return []
   const starts: CroquiStart[] = []
   for (const [i, hit] of hits.entries()) {
     const last = i === hits.length - 1
@@ -1254,7 +1256,7 @@ export function parseRegulationStarts(text: string): CroquiStart[] {
       escaloes.push(m[1] ? `SUB ${m[2]}${m[3] ? ` ${gender(m[3])}` : ''}` : m[4] ? `SENIORES ${gender(m[5])}` : `${gender(m[6])}${m[7]}${m[8] ?? ''}`)
       rest = rest.slice(m[0].length)
     }
-    if (escaloes.length === 0 || /^\s*[,;/+]\s*\S/.test(rest) || REG_LEFTOVER.test(rest)) return []
+    if (escaloes.length === 0 || /^\s*[,;/+]\s*\S/.test(rest) || REG_CUT_RANGE.test(rest) || REG_LEFTOVER.test(rest)) return []
     starts.push({ time: `${hit[1].padStart(2, '0')}:${hit[2]}`, meters, escaloes: escaloes.join(', ') })
   }
   // O mesmo escalão em duas partidas, ou nenhuma partida para os Seniores, quer dizer que a leitura falhou
