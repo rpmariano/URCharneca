@@ -1,11 +1,12 @@
 import React, { useState } from 'react'
 import { useApp } from '../context/AppContext'
 import type { Race, TeamEvent } from '../types'
-import { EVENT_TYPE_LABELS, REG_STATUS_LABELS } from '../types'
+import { EVENT_TYPE_LABELS } from '../types'
 import { getDaysFromReference } from '../utils/dates'
 import { computeVanAllocation, formatShortDate } from '../utils/formatters'
 import { myVanText } from '../utils/transport'
 import { isMyRegistration } from '../utils/nextForMe'
+import { myRegStates } from '../utils/myRegStates'
 import { todayISO } from '../utils/dates'
 import { raceDisplayTitle, raceTitleParts, tidyText } from '../utils/display'
 import { DateBlock, KindMark, KIND_SINGULAR, Tag, kindOfEvent } from './ui'
@@ -85,16 +86,15 @@ export const ActivityRow: React.FC<{
 const NewTag: React.FC = () => <Tag tone="danger">Nova</Tag>
 
 const useRaceRowData = (race: Race) => {
-  const { registrations, isAdminView } = useApp()
+  const { registrations, isAdminView, currentUser } = useApp()
   const regs = registrations.filter((r) => r.race_id === race.id && r.status !== 'cancelled')
   const mine = useMyRaceRegs(race.id)
   const van = computeVanAllocation(race, regs)
   const pending = regs.filter((r) => r.status === 'interested').length
   const countdown = countdownLabel(race.date)
   const past = race.date < todayISO()
-  // Com várias inscrições mostra-se o número; com uma, o mesmo estado que na página da prova
-  const myState = mine.length === 1 ? REG_STATUS_LABELS[mine[0].status] : undefined
-  const myLabel = myState?.label ?? (mine.length > 1 ? `${mine.length} inscrições` : '')
+  // Uma etiqueta por pessoa: a minha e a de cada criança a cargo, com o nome dela
+  const myStates = myRegStates(mine, currentUser.id)
   const who =
     regs.length === 0
       ? mine.length > 0
@@ -125,14 +125,16 @@ const useRaceRowData = (race: Race) => {
     ],
     tags: (
       <>
-        {myLabel && <Tag tone={past ? 'neutral' : myState?.tone ?? 'neutral'}>{myLabel}</Tag>}
+        {myStates.map((s) => (
+          <Tag key={s.id} tone={past ? 'neutral' : s.tone}>{s.label}</Tag>
+        ))}
         {waiting && <Tag tone="warn">{waiting}</Tag>}
         {forChildren && <Tag>Crianças</Tag>}
         {isAdminView && pending > 0 && <Tag tone="danger">{pending} por confirmar</Tag>}
       </>
     ),
-    hasTags: Boolean(myLabel || forChildren || (isAdminView && pending > 0)),
-    ariaLabel: [title, formatShortDate(race.date), race.start_time, tidyText(race.location), myLabel, waiting].filter(Boolean).join(', '),
+    hasTags: Boolean(myStates.length > 0 || forChildren || (isAdminView && pending > 0)),
+    ariaLabel: [title, formatShortDate(race.date), race.start_time, tidyText(race.location), ...myStates.map((s) => s.label), waiting].filter(Boolean).join(', '),
   }
 }
 
@@ -168,16 +170,16 @@ export const RaceCard: React.FC<{ race: Race; onOpen?: () => void; isNew?: boole
 /** Etapa do Troféu numa lista ("A seguir no Troféu"): número da etapa grande, nome e data. */
 export const TrophyStageRow: React.FC<{ race: Race; onOpen: () => void; wide?: boolean }> = ({ race, onOpen, wide }) => {
   const { stage, name } = raceTitleParts(race)
-  const { registrations } = useApp()
+  const { registrations, currentUser } = useApp()
   const mine = useMyRaceRegs(race.id)
   const myVan = myVanText(computeVanAllocation(race, registrations.filter((r) => r.race_id === race.id)), mine)
   const waiting = myVan.includes('espera') ? myVan : ''
-  const myState = mine.length === 1 ? REG_STATUS_LABELS[mine[0].status] : undefined
+  const myStates = myRegStates(mine, currentUser.id)
   return (
     <button
       type="button"
       onClick={onOpen}
-      aria-label={[stage ? `Etapa ${stage}` : '', name, formatShortDate(race.date), myState?.label, waiting].filter(Boolean).join(', ')}
+      aria-label={[stage ? `Etapa ${stage}` : '', name, formatShortDate(race.date), ...myStates.map((s) => s.label), waiting].filter(Boolean).join(', ')}
       className={`row-link w-full grid items-center text-left ${
         wide ? 'grid-cols-[60px_minmax(0,1fr)_auto] gap-[18px] min-h-[88px]' : 'grid-cols-[52px_minmax(0,1fr)_auto] gap-3.5 min-h-[66px]'
       } py-2`}
@@ -185,7 +187,13 @@ export const TrophyStageRow: React.FC<{ race: Race; onOpen: () => void; wide?: b
       <DateBlock date={race.date} />
       <span className="min-w-0 flex flex-col items-start gap-1">
         <span className={`t-strong text-[var(--text-1)] leading-[1.3] ${wide ? 'text-[18px]' : 'text-[16px]'}`}>{name}</span>
-        {myState && <Tag tone={myState.tone}>{myState.label}</Tag>}
+        {myStates.length > 0 && (
+          <span className="flex flex-wrap gap-1.5">
+            {myStates.map((s) => (
+              <Tag key={s.id} tone={s.tone}>{s.label}</Tag>
+            ))}
+          </span>
+        )}
         {waiting && <Tag tone="warn">{waiting}</Tag>}
       </span>
       <span className="t-small t-strong text-[var(--link)] whitespace-nowrap" aria-hidden="true">
