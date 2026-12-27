@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { croquiDistances, distancesFromStarts, parseCroquiStarts, parseRegulationStarts } from '../../supabase/functions/trofeu-sync/parse'
+import { autoDistancePatch, croquiDistances, distancesFromStarts, parseCroquiStarts, parseRegulationStarts } from '../../supabase/functions/trofeu-sync/parse'
 import { registeredDistance } from '../../src/utils/escalaoStart'
 
 // Texto extraído (unpdf) dos regulamentos oficiais das etapas 1, 2 e 3 de 2026/27
@@ -34,7 +34,24 @@ describe('distâncias do regulamento', () => {
     expect(parseRegulationStarts('09:30 - 6,2 km - Sénior M, M35 10:20 - 3.300 m - Senior F')).toHaveLength(2)
     expect(parseRegulationStarts('09:30 - 6200m - Sénior M 10:20 - 3300m - Todas as mulheres')).toEqual([])
     expect(parseRegulationStarts('09:30 - 6200m - Sénior M, Elite 10:20 - 3300m - Senior F')).toEqual([])
-    expect(parseRegulationStarts('09:30 - 6200m - M35 10:20 - 3300m - M35')).toEqual([])
+    expect(parseRegulationStarts('09:30 - 6200m - Sénior M, M35 10:20 - 3300m - Senior F, M35')).toEqual([])
+    expect(parseRegulationStarts('Senior M 09:30 6200m Senior F 10:20 3300m Sub12 M/F 11:20 650m Sub8 12:00 100m')).toEqual([])
+    expect(parseRegulationStarts('09:30 - 6200m - Senior M, M35 a M55 10:20 - 3300m - Senior F')).toEqual([])
+    expect(parseRegulationStarts('09:30 - 6200m - Senior M, M35 10:20 - três quilómetros - Senior F')).toEqual([])
+    expect(parseRegulationStarts('09:30 - 6200m - Senior M, M35, M40')).toEqual([])
+  })
+  it('lê "metros", "e" e barras entre escalões sem perder nenhum', () => {
+    const text = '09:30 - 6200m - Senior M, M50, M55 e M60 10:20 - 3300 metros - Senior F/M65/M70'
+    expect(parseRegulationStarts(text).map((s) => s.escaloes)).toEqual(['SENIORES M, M50, M55, M60', 'SENIORES F, M65, M70'])
+  })
+  it('o que foi escrito à mão fica: adultos e crianças em separado', () => {
+    const read = { distances: ['5 km às 09:30'], children: ['Sub-12: 500 m'] }
+    const auto = { distances: nazaRace.distances, children_distances: nazaRace.children_distances, croqui_starts: naza }
+    expect(autoDistancePatch(auto, read)).toEqual({ distances: read.distances, children_distances: read.children })
+    expect(autoDistancePatch(auto, { distances: auto.distances, children: auto.children_distances })).toEqual({})
+    expect(autoDistancePatch({ distances: ['A confirmar'], children_distances: ['Sub-12: 600 m'] }, read)).toEqual({ distances: read.distances })
+    expect(autoDistancePatch({ ...auto, children_distances: ['Sub-12: 600 m'] }, read)).toEqual({ distances: read.distances })
+    expect(autoDistancePatch({ ...auto, distances: ['4 km'] }, read)).toEqual({ children_distances: read.children })
   })
   it('distingue as distâncias automáticas das corrigidas à mão', () => {
     expect(distancesFromStarts(nazaRace.distances, naza)).toBe(true)
@@ -56,5 +73,9 @@ describe('cada inscrito passa a ver a distância do seu escalão', () => {
     // M60 e M70 correm em partidas diferentes; Sub-20 sem se saber o sexo também
     for (const e of ['Veteranos M60+', 'Juniores (Sub-20)', '']) expect(of(e)).toContain('A confirmar')
     expect(of('Benjamins A (Sub-10)', true)).toContain('A confirmar')
+    // Uma só distância, mas o horário não tem o escalão da pessoa
+    const one = { distances: ['6,2 km às 09:30'], croqui_starts: [{ time: '09:30', meters: 6200, escaloes: 'SENIORES M, M35' }] }
+    expect(registeredDistance(one, { distance: 'A confirmar', is_dependent: false, escalao: 'Veteranos M45' })).toBe('A confirmar')
+    expect(registeredDistance(one, { distance: 'A confirmar', is_dependent: false, escalao: 'Veteranos M35' })).toBe('6,2 km às 09:30')
   })
 })

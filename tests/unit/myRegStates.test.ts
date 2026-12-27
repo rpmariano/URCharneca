@@ -20,6 +20,9 @@ describe('estado das minhas inscrições numa prova', () => {
   it('crianças com o mesmo primeiro nome mostram o apelido', () => {
     expect(labels([kid('c1', 'Maria Costa'), kid('c2', 'Maria João Lopes')])).toEqual(['Maria Costa: Inscrito', 'Maria Lopes: Inscrito'])
   })
+  it('a mesma criança com duas inscrições não passa por duas crianças com o mesmo nome', () => {
+    expect(labels([kid('a', 'João Silva', { dependent_id: 'c1' }), kid('b', 'João Silva', { dependent_id: 'c1' })])).toEqual(['João: Inscrito', 'João: Inscrito'])
+  })
   it('sem inscrições, nenhuma etiqueta', () => {
     expect(labels([])).toEqual([])
   })
