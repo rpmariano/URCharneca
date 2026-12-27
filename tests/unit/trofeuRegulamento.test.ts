@@ -90,5 +90,8 @@ describe('cada inscrito passa a ver a distância do seu escalão', () => {
     expect(registeredDistance(one, { distance: 'A confirmar', is_dependent: false, escalao: 'Veteranos M45' })).toBe('A confirmar')
     expect(registeredDistance(one, { distance: 'A confirmar', is_dependent: false, escalao: 'Veteranos M35' })).toBe('6,2 km às 09:30')
     expect(registeredDistance(one, { distance: 'A confirmar', is_dependent: false, escalao: 'Seniores F' })).toBe('A confirmar')
+    // Distância das crianças escrita à mão, com um horário só de adultos: é a delas
+    const kids = { ...one, children_distances: ['Sub-12: 650 m'] }
+    expect(registeredDistance(kids, { distance: 'A confirmar', is_dependent: true, escalao: 'Benjamins B (Sub-12)' })).toBe('Sub-12: 650 m')
   })
 })
