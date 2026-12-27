@@ -20,7 +20,7 @@ export function myRegStates(regs: readonly RaceRegistration[], userId: string): 
   const children = regs.filter(isChild)
   const shortName = (r: RaceRegistration) => {
     const [first, ...rest] = words(r.athlete_name)
-    const repeated = children.some((c) => c.id !== r.id && words(c.athlete_name)[0] === first)
+    const repeated = children.some((c) => c.dependent_id !== r.dependent_id && words(c.athlete_name)[0] === first)
     return repeated && rest.length > 0 ? `${first} ${rest[rest.length - 1]}` : first
   }
   return [...regs.filter((r) => !isChild(r)), ...children].map((r) => {

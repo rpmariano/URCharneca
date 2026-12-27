@@ -49,7 +49,7 @@ export const NextForMe: React.FC<{ first: NextItem; then?: NextItem; desktop: bo
   // Croqui e hora da prova não batem certo: mostram-se as duas, para ninguém chegar depois da partida
   const inDoubt = (i: NextItem) => i.kind === 'race' && !croquiTimesHold(i.race)
   const thenStart = then && startFor(then)
-  const thenTime = then && (thenStart && inDoubt(then) ? `${then.time.slice(0, 5)} (croqui: ${thenStart})` : (thenStart ?? then.time.slice(0, 5)))
+  const thenTime = then && (thenStart && inDoubt(then) ? `${then.time.slice(0, 5)} (oficial: ${thenStart})` : (thenStart ?? then.time.slice(0, 5)))
 
   // O que decide a que horas se sai de casa: carrinha, encontro e partida de cada um, incluindo as crianças a cargo
   const plan = useMemo(() => {

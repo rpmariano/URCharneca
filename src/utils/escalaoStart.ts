@@ -107,8 +107,8 @@ export function croquiTimesHold(race: { start_time?: string | null; croqui_start
 export const startDoubt = (own: string, race: { start_time: string; croqui_starts?: CroquiStart[] | null }): string => {
   const first = (race.croqui_starts ?? []).map((s) => s.time).sort()[0] ?? own
   // As horas a comparar são as da primeira partida; a da pessoa pode ser uma hora mais tarde sem haver erro nenhum
-  const croqui = own === first ? `o croqui diz ${own}` : `às ${own} pelo croqui, que começa às ${first}`
-  return `${croqui}, mas na app a prova está às ${race.start_time.slice(0, 5)}. Confirma a hora com o clube.`
+  const official = own === first ? `o horário oficial diz ${own}` : `às ${own} pelo horário oficial, que começa às ${first}`
+  return `${official}, mas na app a prova está às ${race.start_time.slice(0, 5)}. Confirma a hora com o clube.`
 }
 
 /** Partida de uma inscrição: a da distância inscrita; se ainda não se sabe qual é, a do escalão. */
@@ -138,18 +138,19 @@ export function distanceOptions(
 }
 
 /**
- * Distância de uma inscrição. Quem se inscreveu com ela por confirmar passa a ver a da prova assim que se sabe, se for
- * só uma e não for de outro escalão ("Sub-12: 650 m" não serve a um Sub-16); com várias, continua por escolher.
+ * Distância de uma inscrição. Quem se inscreveu com ela por confirmar passa a ver a da prova assim que se sabe: a única
+ * que há, se não for de outro escalão ("Sub-12: 650 m" não serve a um Sub-16), ou, com várias, a da partida do escalão
+ * da pessoa. Sem certeza continua por confirmar.
  */
 export function registeredDistance(
   race: { distances: string[]; children_distances?: string[]; croqui_starts?: CroquiStart[] | null } | undefined,
   reg: { distance: string; is_dependent: boolean; escalao: string }
 ): string {
   if (!race || !isDistanceTbd([reg.distance])) return reg.distance
-  const list = reg.is_dependent && race.children_distances?.length ? race.children_distances : race.distances
-  if (list.length !== 1 || isDistanceTbd(list)) return reg.distance
+  const list = distanceOptions(race, reg.is_dependent, reg.escalao)
+  if (list.length === 0 || isDistanceTbd(list)) return reg.distance
   // Distância de um escalão jovem e pessoa sem escalão na ficha: não se sabe se é a dela
-  if (parseEscalao(list[0])?.kind === 'sub' && !parseEscalao(reg.escalao)) return reg.distance
+  if (list.length === 1 && parseEscalao(list[0])?.kind === 'sub' && !parseEscalao(reg.escalao)) return reg.distance
   return suggestDistance(list, race.croqui_starts, reg.escalao) || reg.distance
 }
 
